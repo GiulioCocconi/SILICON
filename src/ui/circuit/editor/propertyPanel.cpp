@@ -16,6 +16,7 @@
  */
 
 #include "propertyPanel.hpp"
+#include "propertyDomain.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -47,7 +48,7 @@
 
 #include <utils/num_formatting.hpp>
 
-#include <ui/circuit/components/graphicalLogicComponent.hpp>
+#include <ui/circuit/diagram/graphicalComponent.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
 #include <ui/project/projectDocumentPolicy.hpp>
@@ -58,6 +59,23 @@ namespace SILICON::ui {
 using namespace SILICON::core;
 
 namespace {
+  struct EditorField {
+    const PropertyDefinition*  definition;
+    std::vector<PropertyValue> acceptedValues;
+    PropertyConstraints        constraints;
+    PropertyValue              value;
+    PropertyPresentation       presentation;
+  };
+
+  const std::string& fieldKey(const EditorField& field)
+  {
+    return field.definition->key;
+  }
+  bool readOnly(const EditorField& field)
+  {
+    return field.definition->access != PropertyAccess::Editable;
+  }
+
 QLabel* wrappingLabel(QString text, QWidget* parent)
 {
   auto* label = new QLabel(std::move(text), parent);
@@ -243,26 +261,44 @@ void PropertyPanel::refresh()
   }
 
   // Components supply presentation and visibility; only common fields are edited.
-  std::vector<std::vector<PropertyInfo>> descriptions;
+  std::vector<std::vector<EditorField>> descriptions;
   for (auto* node : selectedNodes) {
-    descriptions.push_back(node->propertyInfo());
+    std::vector<EditorField> fields;
+    for (const auto& definition : node->propertyDefinitions()) {
+      const auto presentation = node->propertyPresentation(definition.key);
+      if (const auto value = node->getProperty(definition.key);
+          value && !presentation.hidden)
+        fields.push_back({&definition, definition.acceptedValues, definition.constraints,
+                          *value, presentation});
+    }
+    descriptions.push_back(std::move(fields));
     propertyConnections.push_back(QObject::connect(
         node, &GraphicalComponent::propertiesChanged, container, callbacks.guard([this] {
           QTimer::singleShot(0, callbacks.context(), [this] { refresh(); });
         })));
   }
   auto commonFields = descriptions.front();
-  for (std::size_t index = 0; index < selectedNodes.size(); ++index) {
-    const auto& fields = descriptions[index];
-    std::erase_if(commonFields, [&](const PropertyInfo& field) {
-      const auto it = std::ranges::find(fields, field.key, &PropertyInfo::key);
-      return selectedNodes[index]->isPropertyHidden(field.key) || it == fields.end()
-             || it->value.index() != field.value.index()
-             || it->readOnly != field.readOnly;
-    });
-    for (auto& field : commonFields)
-      field.advanced &=
-          std::ranges::find(fields, field.key, &PropertyInfo::key)->advanced;
+  for (const auto& fields : descriptions | std::views::drop(1)) {
+    std::vector<EditorField> matchingFields;
+    matchingFields.reserve(commonFields.size());
+    for (auto& field : commonFields) {
+      const auto match = std::ranges::find(fields, field.definition->key, fieldKey);
+      if (match == fields.end() || match->value.index() != field.value.index()
+          || match->definition->access != field.definition->access)
+        continue;
+
+      if (field.definition->type != match->definition->type)
+        continue;
+      if (!intersectPropertyDomains(field.constraints, field.acceptedValues,
+                                    *match->definition))
+        continue;
+
+      field.presentation.advanced &= match->presentation.advanced;
+      if (field.presentation.editor != match->presentation.editor)
+        field.presentation.editor = PropertyEditor::Automatic;
+      matchingFields.push_back(std::move(field));
+    }
+    commonFields = std::move(matchingFields);
   }
   if (commonFields.empty()) {
     layout->addRow(wrappingLabel(tr("No common configurable properties among selection."),
@@ -289,14 +325,6 @@ void PropertyPanel::refresh()
       // Keep ownership if redo() throws before QUndoStack accepts the command.
       undoStack->push(command.get());
       static_cast<void>(command.release());
-      if (key == "portOrientation") {
-        for (const auto* node : selectedNodes) {
-          if (const auto* logic = category_cast<GraphicalLogicComponent>(
-                  node, ItemCategory::LogicComponent);
-              logic && logic->getComponent())
-            diagramScene->rememberIoPlacementOrientation(*logic->getComponent());
-        }
-      }
     } catch (const std::exception& e) {
       const QString message = e.what();
       QTimer::singleShot(0, callbacks.context(), [this, message] {
@@ -308,13 +336,13 @@ void PropertyPanel::refresh()
 
   QFormLayout* advancedLayout = nullptr;
   for (const auto& field : commonFields) {
-    const auto& key          = field.key;
+    const auto& key            = field.definition->key;
     const auto& initialValue = field.value;
     const bool  isMixed      = std::ranges::any_of(descriptions, [&](const auto& fields) {
-      return std::ranges::find(fields, key, &PropertyInfo::key)->value != initialValue;
+      return std::ranges::find(fields, key, fieldKey)->value != initialValue;
     });
     auto*       propertyLayout = layout;
-    if (field.advanced) {
+    if (field.presentation.advanced) {
       if (!advancedLayout) {
         auto* toggle = new QToolButton(container);
         toggle->setText(tr("Advanced properties"));
@@ -335,13 +363,15 @@ void PropertyPanel::refresh()
       propertyLayout = advancedLayout;
     }
     auto fieldLabel = [&] {
-      auto* label = wrappingLabel(
-          QString::fromStdString(field.label.empty() ? key : field.label), container);
-      label->setToolTip(QString::fromStdString(field.help));
+      auto* label = wrappingLabel(QString::fromStdString(field.definition->label.empty()
+                                                             ? key
+                                                             : field.definition->label),
+                                  container);
+      label->setToolTip(QString::fromStdString(field.definition->description));
       return label;
     };
-    if (field.readOnly) {
-      const auto display = std::visit(
+    if (readOnly(field)) {
+      auto display = std::visit(
           [](const auto& value) -> QString {
             using T = std::decay_t<decltype(value)>;
             if constexpr (std::is_same_v<T, std::string>)
@@ -354,9 +384,44 @@ void PropertyPanel::refresh()
               return QString::number(value);
           },
           initialValue);
+      if (field.presentation.formatValue)
+        display = field.presentation.formatValue(initialValue);
       auto* value = wrappingLabel(isMixed ? tr("Mixed values") : display, container);
       value->setObjectName(QString::fromStdString(key));
       propertyLayout->addRow(fieldLabel(), value);
+      continue;
+    }
+
+    if (!field.acceptedValues.empty()) {
+      auto* comboBox = new QComboBox(container);
+      comboBox->setObjectName(QString::fromStdString(key));
+      for (const auto& option : field.acceptedValues) {
+        const auto label = std::visit(
+            [](const auto& value) -> QString {
+              using T = std::decay_t<decltype(value)>;
+              if constexpr (std::is_same_v<T, std::string>)
+                return QString::fromStdString(value);
+              else if constexpr (std::is_same_v<T, BusValue>)
+                return QString::fromStdString(formatValue(value, BusValueFormat::Raw));
+              else if constexpr (std::is_same_v<T, bool>)
+                return value ? tr("True") : tr("False");
+              else
+                return QString::number(value);
+            },
+            option);
+        comboBox->addItem(label);
+      }
+      const auto current = std::ranges::find(field.acceptedValues, initialValue);
+      comboBox->setPlaceholderText(tr("Mixed values"));
+      comboBox->setCurrentIndex(isMixed || current == field.acceptedValues.end()
+                                    ? -1
+                                    : current - field.acceptedValues.begin());
+      callbacks.connect(comboBox, &QComboBox::currentIndexChanged,
+                        [applyProperty, key, choices = field.acceptedValues](int index) {
+                          if (index >= 0)
+                            applyProperty(key, choices.at(index));
+                        });
+      propertyLayout->addRow(fieldLabel(), comboBox);
       continue;
     }
 
@@ -386,7 +451,8 @@ void PropertyPanel::refresh()
         constexpr int MIN_VAL = std::numeric_limits<int>::min();
         constexpr int MAX_VAL = std::numeric_limits<int>::max();
 
-        spinBox->setRange(MIN_VAL, MAX_VAL);
+        spinBox->setRange(field.constraints.minimum.value_or(MIN_VAL),
+                          field.constraints.maximum.value_or(MAX_VAL));
         spinBox->setKeyboardTracking(false);
 
         if (isMixed) {
@@ -402,38 +468,18 @@ void PropertyPanel::refresh()
           applyProperty(key, val);
         });
 
+        // Typing the minimum into a mixed editor may keep its underlying value
+        // unchanged, so valueChanged alone cannot commit that edit.
+        callbacks.connect(spinBox, &QSpinBox::editingFinished, [=] {
+          if (spinBox->isMixed() && !spinBox->text().isEmpty()) {
+            spinBox->setMixed(false);
+            applyProperty(key, spinBox->value());
+          }
+        });
+
         propertyLayout->addRow(fieldLabel(), spinBox);
       } else if constexpr (std::is_same_v<T, std::string>) {
-        const auto stringOptions = selectedNodes.front()->getStringPropertyOptions(key);
-        if (stringOptions) {
-          auto* comboBox = new QComboBox(container);
-          comboBox->setObjectName(QString::fromStdString(key));
-
-          for (const std::string& option : stringOptions->get()) {
-            comboBox->addItem(QString::fromStdString(option));
-          }
-
-          if (isMixed) {
-            comboBox->setPlaceholderText(tr("Mixed values"));
-            comboBox->setCurrentIndex(-1);
-          } else {
-            comboBox->setCurrentText(QString::fromStdString(arg));
-          }
-
-          callbacks.connect(comboBox, &QComboBox::currentTextChanged,
-                  [=](const QString& text) {
-                    if (text.isEmpty())
-                      return;
-                    applyProperty(key, text.toStdString());
-                  });
-
-          propertyLayout->addRow(fieldLabel(), comboBox);
-          return;
-        }
-
-        if (std::ranges::all_of(selectedNodes, [&key](const auto* node) {
-              return node->isMultilineProperty(key);
-            })) {
+        if (field.presentation.editor == PropertyEditor::Multiline) {
           auto* textEdit = new DescriptionEdit(container);
           textEdit->setObjectName(QString::fromStdString(key));
           textEdit->setMinimumHeight(90);

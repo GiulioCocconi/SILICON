@@ -441,9 +441,12 @@ Your type needs:
   before native JSON reconnects its buses;
 - clearly indexed input/output buses, preferably using scoped `Inputs` and `Outputs`
   enums;
-- `defineProperty()` calls for configurable `int`, `bool`, or `std::string` values;
-- validation/property callbacks that reject invalid values and reshape core buses when a
-  property changes topology; and
+- immutable `PropertyDefinition` declarations for `int`, `bool`, `std::string`, or
+  `BusValue` properties, registered in the intended display order;
+- `portDescriptions()` for logical port names, directions, indices, widths, and
+  descriptions, including configurations with no attached buses;
+- validation/property callbacks that check dependent constraints before changing state
+  or reshaping core buses; and
 - `simulate()` logic that reads component state and writes through
   `simulation::Simulator::updateWire()`, including the component as the source and any intended
   propagation delay.
@@ -467,8 +470,9 @@ public:
 };
 ```
 
-`Multiplexer` declares `selectionSize`, `busSize`, and `delay`. Its callbacks validate the
-candidate value and call `setSelectionSize()`/`setBusSize()` so serialized property
+`Multiplexer` declares `selectionSize`, `busSize`, `delay`, and `selectionTable`. Its
+callbacks validate the candidate value and call `setSelectionSize()`/`setBusSize()` so
+serialized property
 application and direct property edits produce the same bus topology. Keep this invariant:
 properties, buses, and behavior must agree even when no GUI exists.
 
@@ -527,17 +531,108 @@ metadata and lets scene deserialization construct both halves correctly.
 
 ### 4. Let declared properties flow through the UI and native JSON
 
-No property-dock widget or per-property JSON code is required for ordinary properties.
-The dock visits every declared `int`, `bool`, and `std::string` property and creates a
-spin box, check box, line edit, or constrained string selector. `Circuit::serialize()`
-writes the same property map, and native deserialization calls `setProperty()` so type
-checks, allowed string values, validation, and callbacks still apply.
+#### Declare schemas separately from instance values
+
+A `PropertyDefinition` describes a property's stable key, label, description, semantic
+`PropertyType`, declared default, accepted values, `PropertyConstraints`, and
+`PropertyAccess`. Current values live separately in the component's `PropertyMap`.
+Use `propertyDefinition()` for typed defaults and scalar bounds, and
+`stringPropertyDefinition()` for constrained string choices.
+
+Share immutable definitions with static storage duration and register them through the
+template overload:
+
+```cpp
+ExampleComponent::ExampleComponent()
+{
+  static const auto widthDefinition = propertyDefinition(
+      "width", 4, "Configured data width in bits.",
+      {.minimum = 1, .maximum = MaxBusWidth});
+  defineProperty<widthDefinition>();
+}
+```
+
+`defineProperty<definition>()` borrows the static declaration. An instance-specific
+initial value can be supplied as the second argument, for example
+`defineProperty<widthDefinition>(nullptr, PropertyValue{8})`; the declared default
+remains 4. Use `defineProperty(definition)` when a declaration must be constructed at
+runtime: that overload takes an owning copy, so a local definition cannot dangle.
+Ordinary component declarations should use the shared static form.
+
+#### Access, conditional visibility, and introspection
+
+`PropertyAccess::Editable` permits edits. `ReadOnly` describes a stored value that
+cannot be edited through the property API. `Derived` declares a computed field: implement
+`getProperty()` to supply its value, without adding it to the stored property map.
+
+Override `isPropertyActive(key)` for conditional applicability, delegating unknown keys
+to the base implementation. For example, memory initialization fields depend on whether
+RAM or ROM is selected and which initialization policy is active. The declaration's
+`availability` string explains the condition; the predicate evaluates it.
+
+The core provides these introspection queries:
+
+- `declaredProperties()` returns every declaration, including inactive and derived
+  fields, in registration order.
+- `propertyDefinitions()` returns the active declarations in the same order. `Component`
+  performs the filtering through `isPropertyActive()`; derived components implement the
+  predicate rather than their own filtered collection.
+- `propertyDeclaration(key)` returns a single declaration by reference.
+- `getProperties()` returns stored values, including inactive properties and excluding
+  derived fields. Making a property inactive does not discard its value.
+
+The declaration views reference existing definitions, which remain valid for the
+component's lifetime. The active view captures applicability when queried; query again
+after an applicability change. Use the owning snapshots from `describe()`,
+`ComponentRegistry::describeType()`, or `describeConfiguration()` when the result must
+outlive the component. Type descriptions include the complete schema; configuration
+and instance descriptions include active definitions and current values, including
+available active derived values.
+
+`portDescriptions()` describes the logical interface without wiring or simulating the
+component. `describe()` combines it with property introspection and uses actual widths
+for attached buses. These semantic APIs remain independent of Qt and documentation
+rendering.
+
+#### Validation, compound edits, and persistence
+
+`PropertyDefinition::normalize()` checks types, accepted values, and inclusive numeric
+bounds. Bounds reject out-of-range values by default; opt into
+`PropertyNormalization::Clamp` when clamping is part of the component's contract.
+Callbacks handle relationships and transformations that cannot be expressed in the
+static declaration. They also run when installed to normalize the current value.
+Validate before changing internal state or buses: a rejected callback must leave the
+component unchanged.
+
+The base `setProperties()` checks all supplied keys and local constraints before
+applying scalar edits, followed by bus-value edits so dimensions settle first. When
+properties have dependent constraints, override it to validate the complete candidate
+configuration before publishing changes. Memory stages its configuration and content;
+splitters, mergers, and multiplexers validate on unwired candidates before updating the
+live component. Do not rely on sequential setters to make a dependent edit atomic.
+
+`Circuit::serialize()` writes stored values, rather than definitions or derived fields.
+Native deserialization applies values through `setProperty()`, preserving validation
+and callbacks. Keep property keys and value types compatible with saved circuits, and
+keep declaration defaults independent of constructor-supplied values and later edits.
+
+#### Keep editor presentation in the graphical component
+
+The property dock obtains active definitions from the core and creates editors for
+editable values; read-only and derived values are displayed as labels. Override
+`GraphicalComponent::propertyPresentation(key)` for UI-only preferences such as hidden
+or advanced fields, multiline editing, and value formatting. These preferences do not
+change the semantic schema or its applicability rules.
+
+For multiple selection, the dock uses common properties with compatible types and
+access, intersects accepted values and numeric bounds, and omits editors whose accepted
+domains have no intersection. It preserves the first component's declaration order.
 
 Add a graphical property callback only when the graphical representation must change:
 shape bounds, labels, port count, port placement, or a special GUI-to-core port mapping.
-That callback must preserve core validation and reshaping, usually by delegating to a
-core mutator as `GraphicalMultiplexer` does. A purely behavioral property such as a
-fixed-shape component's delay should remain a core-only callback.
+Preserve core validation and reshaping, usually by delegating to a core mutator as
+`GraphicalMultiplexer` does. A purely behavioral property such as a fixed-shape
+component's delay should remain a core-only callback.
 
 ### 5. Make three independent Yosys interoperability decisions
 
