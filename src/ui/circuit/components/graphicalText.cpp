@@ -1,7 +1,18 @@
 /*
   Copyright (c) 2026. Giulio Cocconi
 
-  SPDX-License-Identifier: GPL-3.0-or-later
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
 #include "graphicalText.hpp"
@@ -33,8 +44,6 @@
 
 namespace SILICON::ui {
 namespace {
-
-  const StringPropertyOptions FontOptions{"Quicksand", "Chango", "NovaMono"};
 
   // Inline objects let Qt wrap prose around vector-rendered equations and include
   // their full height when measuring annotations and resizing them.
@@ -316,36 +325,48 @@ namespace {
 
 GraphicalText::GraphicalText(QGraphicsItem* parent) : GraphicalComponent(nullptr, parent)
 {
-  hiddenProperties.insert("wrapWidth");
+  for (const auto& definition : propertyDefinitions())
+    properties.emplace(definition.key, *definition.defaultValue);
   // Keep annotations above circuit components and wires, regardless of insertion order.
   setZValue(1);
   setProperties(properties);
 }
 
-std::optional<std::reference_wrapper<const StringPropertyOptions>>
-GraphicalText::getStringPropertyOptions(std::string_view key) const
+PropertyDefinitionView GraphicalText::propertyDefinitions() const
 {
-  if (key == "font")
-    return std::cref(FontOptions);
-  return std::nullopt;
+  static const std::array definitions{
+      stringPropertyDefinition("font", "Quicksand", {"Quicksand", "Chango", "NovaMono"},
+                               "Annotation font family."),
+      propertyDefinition("size", 12, "Font size in points.", {.minimum = 1}),
+      propertyDefinition("text", std::string("Text"),
+                         "Annotation text, supporting bold, italics and LaTeX math."),
+      propertyDefinition("wrapWidth", 0,
+                         "Text wrapping width; zero uses automatic width.",
+                         {.minimum = 0})};
+  static const std::vector<const PropertyDefinition*> references = [] {
+    std::vector<const PropertyDefinition*> result;
+    for (const auto& definition : definitions)
+      result.push_back(&definition);
+    return result;
+  }();
+  return propertyDefinitionView(references);
+}
+
+PropertyPresentation GraphicalText::propertyPresentation(std::string_view key) const
+{
+  return {.hidden = key == "wrapWidth",
+          .editor =
+              key == "text" ? PropertyEditor::Multiline : PropertyEditor::Automatic};
 }
 
 void GraphicalText::setProperties(PropertyMap next)
 {
+  for (const auto& definition : propertyDefinitions())
+    next.at(definition.key) = definition.normalize(next.at(definition.key));
   const auto* text      = std::get_if<std::string>(&next.at("text"));
   const auto* size      = std::get_if<int>(&next.at("size"));
   const auto* font      = std::get_if<std::string>(&next.at("font"));
   const auto* wrapWidth = std::get_if<int>(&next.at("wrapWidth"));
-  if (!text || !size || !font || !wrapWidth)
-    throw std::invalid_argument(
-        "Text properties require text, integer size, font, and integer wrapWidth");
-  if (*size <= 0)
-    throw std::invalid_argument("Text size must be a positive number of points");
-  if (*wrapWidth < 0)
-    throw std::invalid_argument("Text wrapWidth must be non-negative");
-  if (!std::ranges::contains(FontOptions, *font))
-    throw std::invalid_argument("Text font must be Quicksand, Chango, or NovaMono");
-
   if (auto* existing = dynamic_cast<TextShape*>(getItemShape());
       existing && next.at("text") == properties.at("text")
       && next.at("size") == properties.at("size")
