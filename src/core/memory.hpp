@@ -122,6 +122,9 @@ public:
 
   Memory();
 
+  [[nodiscard]] std::vector<DocumentationConfiguration>
+  documentationConfigurations() const override;
+
   [[nodiscard]] std::string_view  typeName() const override { return Type; }
   [[nodiscard]] ComponentMetadata metadata() const override
   {
@@ -129,7 +132,9 @@ public:
         .displayName = "Memory",
         .description =
             "Asynchronous read memory with an optional masked synchronous write port.",
-        .category = ComponentCategory::Memory};
+        .category                = ComponentCategory::Memory,
+        .configurationProperties = {"type", "addressWidth", "dataWidth", "readPorts",
+                                    "initialization", "padding"}};
   }
 
   using Component::simulate;

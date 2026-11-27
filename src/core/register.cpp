@@ -56,6 +56,23 @@ Register::Register()
   initializeProperties();
 }
 
+std::vector<DocumentationConfiguration> Register::documentationConfigurations() const
+{
+  return {{"piso",
+           "Parallel input, serial output (PISO)",
+           "The load pin selects parallel capture or serial shifting.",
+           {{"outputType", std::string(SERIAL_TYPE)}}},
+          {"sipo",
+           "Serial input, parallel output (SIPO)",
+           "Serial data shifts into the register and is exposed as a parallel word.",
+           {{"inputType", std::string(SERIAL_TYPE)}}},
+          {"siso",
+           "Serial input, serial output (SISO)",
+           "Both data ports transfer one bit at a time.",
+           {{"inputType", std::string(SERIAL_TYPE)},
+            {"outputType", std::string(SERIAL_TYPE)}}}};
+}
+
 Register::Register(Bus data, Wire_ptr clock, Wire_ptr enable, Wire_ptr clear, Bus output)
   : Register()
 {
@@ -297,8 +314,8 @@ std::vector<PortDescription> Register::portDescriptions() const
   auto       result     = std::vector<PortDescription>{
       {parallelInput() ? "d" : "si", PortDirection::Input, busIndex(Inputs::Data),
        dataBusSize(inputType, size),
-       "Parallel word to load, or serial bit shifted into the most-significant "
-                 "position."},
+       parallelInput() ? "Parallel word to capture when enabled."
+                                 : "Serial bit shifted into the most-significant position."},
       {"clk", PortDirection::Input, busIndex(Inputs::Clock), 1,
                  "Rising-edge capture clock."},
       {"en", PortDirection::Input, busIndex(Inputs::Enable), 1,
@@ -313,7 +330,7 @@ std::vector<PortDescription> Register::portDescriptions() const
   result.push_back(
       {parallelOutput() ? "q" : "so", PortDirection::Output, busIndex(Outputs::Out),
        registerOutputBusSize(outputType, size),
-       "Stored word in parallel mode, or its least-significant bit in serial mode."});
+       parallelOutput() ? "Complete stored word." : "Least-significant stored bit."});
   return result;
 }
 
