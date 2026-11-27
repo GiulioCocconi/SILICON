@@ -74,7 +74,10 @@ struct ComponentMetadata {
   std::string       displayName;
   std::string       description;
   ComponentCategory category;
-  PortRole          portRole = PortRole::None;
+  PortRole          portRole            = PortRole::None;
+  bool              ignoreDocumentation = false;
+  /** Properties shown beside documentation previews and explained for shared layouts. */
+  std::vector<std::string> configurationProperties{};
 };
 
 }  // namespace SILICON::core
@@ -145,6 +148,14 @@ using PropertyValue = std::variant<int, bool, std::string, BusValue>;
 /** @brief Map from property names to their values */
 using PropertyMap = std::unordered_map<std::string, PropertyValue, TransparentStringHash,
                                        TransparentStringEqual>;
+
+/** Named documentation example; overrides are applied to editor-default properties. */
+struct DocumentationConfiguration {
+  std::string id;
+  std::string title;
+  std::string description;
+  PropertyMap properties;
+};
 
 inline constexpr int MaxBusWidth = std::numeric_limits<unsigned short>::max();
 
@@ -725,6 +736,13 @@ public:
    * @return Display name, description, and category for UI catalogs.
    */
   [[nodiscard]] virtual ComponentMetadata metadata() const;
+
+  /** Additional configurations to illustrate in the generated component reference. */
+  [[nodiscard]] virtual std::vector<DocumentationConfiguration>
+  documentationConfigurations() const
+  {
+    return {};
+  }
 
   /**
    * @brief Lower this component into native Yosys netlist cells.

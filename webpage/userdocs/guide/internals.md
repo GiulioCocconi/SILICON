@@ -634,6 +634,41 @@ Preserve core validation and reshaping, usually by delegating to a core mutator 
 `GraphicalMultiplexer` does. A purely behavioral property such as a fixed-shape
 component's delay should remain a core-only callback.
 
+#### Component reference and pin configurations
+
+The component reference is generated from the core registry, property schemas,
+and port descriptions, together with the editor's graphical components. Keep
+semantic metadata and configuration examples in the component implementations;
+the documentation generator consumes those declarations and renders the previews.
+
+The reference covers distinct pin configurations across the component catalog.
+Set `ComponentMetadata::configurationProperties` to the editable property keys
+that determine the component's pins or behavior. Captions show their effective
+values, including settings inherited from editor defaults. Property descriptions
+and accepted options explain behavior variants that share a pin layout, such as
+signed and unsigned arithmetic, without repeating identical diagrams.
+
+Override `Component::documentationConfigurations()` in the component's `.cpp` file
+to supply additional layouts with a stable ID, title, description, and property
+overrides. Include every distinct layout and use representative numeric values
+where widths or counts scale. Each example starts from a fresh editor-default
+component and applies overrides through the editor's property API. Generation
+validates the resulting pins against core introspection and checks that the
+requested settings were applied.
+
+The default and additional previews share one row, scaling to the available width.
+They stack vertically when each preview would receive less than 10rem. Each caption
+links to its configuration's pin table, which records the actual names, editor
+labels, widths, and descriptions. Registers cover PIPO, PISO, SIPO, and SISO;
+memory covers ROM/RAM and multiple read ports; gates and routing components
+illustrate their alternative bus layouts. Previews are rendered separately in
+both themes.
+
+See the [reference generator](https://github.com/GiulioCocconi/SILICON/blob/main/tools/component_docs/reference.cpp)
+for the generation and validation pipeline, and
+[Build the documentation](./contributing/build.md#build-the-documentation)
+for commands and development environments.
+
 ### 5. Make three independent Yosys interoperability decisions
 
 Adding a native component requires three separate decisions. None implies either of the
