@@ -38,7 +38,7 @@ inline bool intersectPropertyDomains(core::PropertyConstraints&        bounds,
     return false;
   const bool constrained = !choices.empty() || !other.acceptedValues.empty();
   if (choices.empty())
-    choices = other.acceptedValues;
+    choices = std::vector<core::PropertyValue>(other.acceptedValues);
   else if (!other.acceptedValues.empty())
     std::erase_if(choices, [&](const auto& value) {
       return !std::ranges::contains(other.acceptedValues, value);
