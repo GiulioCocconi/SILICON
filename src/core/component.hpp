@@ -185,7 +185,7 @@ struct PropertyDefinition {
   PropertyType                 type = PropertyType::Integer;
   std::optional<PropertyValue> defaultValue{};
   std::vector<PropertyValue>   acceptedValues{};
-  PropertyConstraints          constraints{};
+  PropertyConstraints          constraints = PropertyConstraints();
   PropertyAccess               access = PropertyAccess::Editable;
   /** Human-readable applicability; active queries evaluate component-specific rules. */
   std::string availability{};
