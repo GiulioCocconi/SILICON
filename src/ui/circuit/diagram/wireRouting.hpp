@@ -23,6 +23,7 @@
 
 #include <QPointF>
 #include <QRectF>
+#include <libavoid/connend.h>
 
 namespace Avoid {
 class ConnRef;
@@ -42,6 +43,10 @@ void configureOrthogonalRouter(Avoid::Router& router, qreal gridSize);
 /** @brief Extracts, grid-snaps, and canonicalizes a libavoid display route. */
 [[nodiscard]] std::vector<QPointF> extractOrthogonalRoute(Avoid::ConnRef& connector,
                                                           qreal           gridSize);
+
+/** @brief Checks whether an outward segment follows an allowed endpoint direction. */
+[[nodiscard]] bool matchesConnectionDirection(QPointF             delta,
+                                              Avoid::ConnDirFlags direction);
 
 /** @brief Returns whether every consecutive route segment is axis-aligned. */
 [[nodiscard]] bool isOrthogonalRoute(std::span<const QPointF> points);
@@ -95,6 +100,8 @@ mergeOrthogonalRoutes(const std::vector<std::vector<QPointF>>& routes,
 
 [[nodiscard]] std::vector<QPointF>
 routeOrthogonalWire(QPointF start, QPointF end, const std::vector<QRectF>& obstacleRects,
-                    qreal gridSize);
+                    qreal               gridSize,
+                    Avoid::ConnDirFlags startDirection = Avoid::ConnDirAll,
+                    Avoid::ConnDirFlags endDirection   = Avoid::ConnDirAll);
 
 }  // namespace SILICON::core

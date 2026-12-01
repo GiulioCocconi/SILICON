@@ -6,6 +6,7 @@
 #include <map>
 
 #include "wireRouting.hpp"
+#include <utils/ranges_wrapper.hpp>
 
 namespace SILICON::ui {
 namespace {
@@ -274,6 +275,19 @@ bool LocalWireEditor::valid(std::span<const RoutedSegment> routes,
     if (!candidate.contains(segment.id))
       continue;
     for (const auto& component : components) {
+      for (const auto [i, port] : component.ports | SILICON::views::enumerate) {
+        if (points.front() != port && points.back() != port)
+          continue;
+        const QPointF next =
+            points.front() == port ? points[1] : points[points.size() - 2];
+        const PortSide side =
+            static_cast<std::size_t>(i) < component.portSides.size()
+                ? component.portSides[i]
+                : nearestPortSide(port.toPoint(), component.bounds.toRect()).first;
+        const QPointF delta = next - port;
+        if (!core::matchesConnectionDirection(delta, libavoidConnend(side)))
+          return false;
+      }
       const std::array obstacle{component.bounds};
       if (core::orthogonalRouteCrossesObstacleInterior(points, obstacle)
           && !core::orthogonalRouteCrossesObstacleInterior(segment.points, obstacle))

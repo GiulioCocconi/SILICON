@@ -32,6 +32,7 @@
 
 #include <libavoid/libavoid.h>
 #include <libavoid/qtgeomtypes.h>
+#include <utils/ranges_wrapper.hpp>
 
 namespace SILICON::core {
 
@@ -123,6 +124,21 @@ std::vector<QPointF> extractOrthogonalRoute(Avoid::ConnRef& connector,
   points = snapOrthogonalRoute(std::move(points), gridSize);
   Q_ASSERT(isOrthogonalRoute(points));
   return points;
+}
+
+bool matchesConnectionDirection(const QPointF delta, const Avoid::ConnDirFlags direction)
+{
+  if (direction == Avoid::ConnDirAll)
+    return true;
+  if (delta.y() == 0 && delta.x() < 0)
+    return bool(direction & Avoid::ConnDirLeft);
+  if (delta.y() == 0 && delta.x() > 0)
+    return bool(direction & Avoid::ConnDirRight);
+  if (delta.x() == 0 && delta.y() < 0)
+    return bool(direction & Avoid::ConnDirUp);
+  if (delta.x() == 0 && delta.y() > 0)
+    return bool(direction & Avoid::ConnDirDown);
+  return false;
 }
 
 bool isOrthogonalRoute(const std::span<const QPointF> points)
@@ -584,7 +600,9 @@ mergeOrthogonalRoutes(const std::vector<std::vector<QPointF>>& routes,
 
 std::vector<QPointF> routeOrthogonalWire(const QPointF start, const QPointF end,
                                          const std::vector<QRectF>& obstacleRects,
-                                         const qreal                gridSize)
+                                         const qreal                gridSize,
+                                         const Avoid::ConnDirFlags  startDirection,
+                                         const Avoid::ConnDirFlags  endDirection)
 {
   if (start == end)
     return {start};
@@ -597,11 +615,14 @@ std::vector<QPointF> routeOrthogonalWire(const QPointF start, const QPointF end,
 
   for (const QRectF& obstacleRect : obstacleRects) {
     const QRectF normalized = obstacleRect.normalized();
-    routedStart             = nearestPointOutside(routedStart, normalized);
-    routedEnd               = nearestPointOutside(routedEnd, normalized);
+    if (startDirection == Avoid::ConnDirAll)
+      routedStart = nearestPointOutside(routedStart, normalized);
+    if (endDirection == Avoid::ConnDirAll)
+      routedEnd = nearestPointOutside(routedEnd, normalized);
   }
 
   std::vector<Avoid::Rectangle> obstacles;
+  std::vector<QRectF>           shapeBounds;
   obstacles.reserve(obstacleRects.size());
 
   for (const QRectF& obstacleRect : obstacleRects) {
@@ -610,6 +631,7 @@ std::vector<QPointF> routeOrthogonalWire(const QPointF start, const QPointF end,
       continue;
 
     obstacles.push_back(Avoid::rectangleFromQRectF(normalized));
+    shapeBounds.push_back(normalized);
   }
 
   std::vector<Avoid::ShapeRef*> shapeRefs;
@@ -620,9 +642,21 @@ std::vector<QPointF> routeOrthogonalWire(const QPointF start, const QPointF end,
     shapeRefs.push_back(new Avoid::ShapeRef(&router, obstacle, nextId++));
   }
 
-  auto* connector =
-      new Avoid::ConnRef(&router, Avoid::ConnEnd(Avoid::pointFromQPointF(routedStart)),
-                         Avoid::ConnEnd(Avoid::pointFromQPointF(routedEnd)), nextId);
+  auto makeEnd = [&](QPointF point, Avoid::ConnDirFlags direction, unsigned int pinId) {
+    if (direction != Avoid::ConnDirAll) {
+      for (const auto [i, shape] : shapeRefs | SILICON::views::enumerate) {
+        const auto bounds = shapeBounds[i];
+        if (!bounds.contains(point))
+          continue;
+        new Avoid::ShapeConnectionPin(shape, pinId, point.x() - bounds.left(),
+                                      point.y() - bounds.top(), false, 0.0, direction);
+        return Avoid::ConnEnd(shape, pinId);
+      }
+    }
+    return Avoid::ConnEnd(Avoid::pointFromQPointF(point), direction);
+  };
+  auto* connector = new Avoid::ConnRef(&router, makeEnd(routedStart, startDirection, 1),
+                                       makeEnd(routedEnd, endDirection, 2), nextId);
   connector->setRoutingType(Avoid::ConnType_Orthogonal);
 
   if (!router.processTransaction())
@@ -630,7 +664,8 @@ std::vector<QPointF> routeOrthogonalWire(const QPointF start, const QPointF end,
 
   auto routedPoints = extractOrthogonalRoute(*connector, gridSize);
 
-  if (routedPoints.empty())
+  if (routedPoints.empty() || !connector->hasValidRoute()
+      || connector->hasCrossingObstacles())
     return {};
 
   // Snapping a projected terminal can place it back on the actual port. In that
@@ -649,7 +684,20 @@ std::vector<QPointF> routeOrthogonalWire(const QPointF start, const QPointF end,
 
   // Only the actual ports are fixed terminals. Projected collision-boundary
   // coordinates can be fractional and must be snapped after restoring the ports.
-  return snapOrthogonalRoute(std::move(routedPoints), gridSize);
+  routedPoints = snapOrthogonalRoute(std::move(routedPoints), gridSize);
+  if (routedPoints.size() < 2 || !isOrthogonalRoute(routedPoints))
+    return {};
+  if (!matchesConnectionDirection(routedPoints[1] - routedPoints.front(), startDirection)
+      || !matchesConnectionDirection(
+          routedPoints[routedPoints.size() - 2] - routedPoints.back(), endDirection))
+    return {};
+  for (const QRectF& obstacle : obstacleRects) {
+    if (obstacle.contains(start) || obstacle.contains(end))
+      continue;
+    if (orthogonalRouteCrossesObstacleInterior(routedPoints, std::span(&obstacle, 1)))
+      return {};
+  }
+  return routedPoints;
 }
 
 }  // namespace SILICON::core

@@ -139,10 +139,13 @@ namespace {
     const QRectF pinBounds(QPointF(left, top), QPointF(right, bottom));
     auto*        shape = new Avoid::ShapeRef(
         &router, Avoid::rectangleFromQRectF(pinBounds.translated(displacement)));
-    for (const QPointF port : component.ports) {
+    for (const auto [i, port] : component.ports | SILICON::views::enumerate) {
+      const auto    side   = static_cast<std::size_t>(i) < component.portSides.size()
+                                 ? component.portSides[i]
+                                 : nearestPortSide(port.toPoint(), original.toRect()).first;
       const QPointF offset = port - pinBounds.topLeft();
       new Avoid::ShapeConnectionPin(shape, pinId, offset.x(), offset.y(), false, 0.0,
-                                    Avoid::ConnDirAll);
+                                    libavoidConnend(side));
       // Lookup uses snapshot coordinates; the pin follows the translated shape.
       portEnds.emplace(key(port), Avoid::ConnEnd(shape, pinId++));
     }

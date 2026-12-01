@@ -697,17 +697,6 @@ namespace {
     return orientations;
   }
 
-  Avoid::ConnDirFlags portConnDir(const PortSide side)
-  {
-    switch (side) {
-      case PortSide::LEFT: return Avoid::ConnDirLeft;
-      case PortSide::RIGHT: return Avoid::ConnDirRight;
-      case PortSide::UP: return Avoid::ConnDirUp;
-      case PortSide::DOWN: return Avoid::ConnDirDown;
-    }
-    std::unreachable();
-  }
-
   PortSide effectivePortSide(GraphicalLogicComponent* component, const Port* port,
                              const OrientationMap& orientations)
   {
@@ -861,10 +850,11 @@ namespace {
             movedPortPosition(component, port, placements.at(component), &orientations);
         const PortSide     side       = effectivePortSide(component, port, orientations);
         const unsigned int pinClassId = nextPinClassId++;
-        auto*              pin        = new Avoid::ShapeConnectionPin(
-            obstacle->second.shape, pinClassId,
-            position.x() - obstacle->second.bounds.left(),
-            position.y() - obstacle->second.bounds.top(), false, 0.0, portConnDir(side));
+        auto*              pin =
+            new Avoid::ShapeConnectionPin(obstacle->second.shape, pinClassId,
+                                          position.x() - obstacle->second.bounds.left(),
+                                          position.y() - obstacle->second.bounds.top(),
+                                          false, 0.0, libavoidConnend(side));
         if (useTerminalTrees)
           pin->setExclusive(false);
         terminals.emplace_back(obstacle->second.shape, pinClassId);

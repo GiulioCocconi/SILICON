@@ -473,8 +473,8 @@ set_target_properties(silicon_ui PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
 target_compile_options(silicon_ui PRIVATE -Werror)
 target_include_directories(silicon_ui PUBLIC "${src_dir}")
 target_link_libraries(silicon_ui
-        PUBLIC silicon_core silicon_style Qt6::Widgets Qt6::SvgWidgets
-        PRIVATE OGDF avoid JKQTPlotter6::JKQTMathText6)
+        PUBLIC silicon_core silicon_style Qt6::Widgets Qt6::SvgWidgets avoid
+        PRIVATE OGDF JKQTPlotter6::JKQTMathText6)
 
 # Qt propagates static-library resource objects to each consuming executable.
 # https://doc.qt.io/qt-6/qt-add-resources.html
