@@ -328,9 +328,8 @@ QPointF DiagramScene::resolveWireTarget(const QPointF scenePoint) const
   const auto& registeredSegments = wireManager.getSegments();
   const GraphicalWireSegment* bestSegment = nullptr;
 
-  auto updateBest = [&](const QPointF candidate,
+  auto updateBest = [&](const QPointF candidate, const qreal distance,
                         const GraphicalWireSegment* segment = nullptr) {
-    const qreal distance = QLineF(scenePoint, candidate).length();
     if (distance > bestDistance)
       return;
     if (distance == bestDistance) {
@@ -356,8 +355,22 @@ QPointF DiagramScene::resolveWireTarget(const QPointF scenePoint) const
     if (!component || std::ranges::contains(visitedComponents, component))
       continue;
     visitedComponents.push_back(component);
-    forEachPortAnchor(*component,
-                      [&](const auto& anchor) { updateBest(anchor.position); });
+    for (const auto* port : component->getPorts()) {
+      const auto    line          = port->connectionLine();
+      const QPointF start         = port->mapToScene(line.p1());
+      const QPointF end           = port->mapToScene(line.p2());
+      const QPointF delta         = end - start;
+      const qreal   lengthSquared = QPointF::dotProduct(delta, delta);
+      const qreal   fraction =
+          lengthSquared > 0
+                ? std::clamp(QPointF::dotProduct(scenePoint - start, delta) / lengthSquared,
+                             qreal(0), qreal(1))
+                : 0;
+      // The entire physical stem targets its electrical endpoint. Labels and bus
+      // decorations are deliberately excluded from this hit area.
+      updateBest(component->mapToScene(port->getPosition()),
+                 QLineF(scenePoint, start + fraction * delta).length());
+    }
   }
 
   for (const auto* item : nearby) {
@@ -372,8 +385,10 @@ QPointF DiagramScene::resolveWireTarget(const QPointF scenePoint) const
         && !std::ranges::contains(registeredSegments, segment))
       continue;
     const auto points = segment->getScenePoints();
-    for (const auto& [a, b] : points | SILICON::views::adjacent<2>)
-      updateBest(snappedEdgePoint(scenePoint, a, b), segment);
+    for (const auto& [a, b] : points | SILICON::views::adjacent<2>) {
+      const auto candidate = snappedEdgePoint(scenePoint, a, b);
+      updateBest(candidate, QLineF(scenePoint, candidate).length(), segment);
+    }
   }
   return bestPoint;
 }
