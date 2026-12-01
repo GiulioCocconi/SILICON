@@ -93,7 +93,6 @@ private:
   /** @brief Whether the net associated with this port has an error */
   bool inputAssignmentError = false;
 
-  [[nodiscard]] QLineF connectionLine() const;
   [[nodiscard]] QTransform labelTransform(const QRectF& rect, bool insideShape) const;
   void prepareBoundsChange();
 
@@ -121,6 +120,9 @@ public:
 
   /** @brief Gets the port position */
   QPoint getPosition() const { return this->position; }
+
+  /** @brief Gets the physical stem from endpoint to component in port coordinates. */
+  [[nodiscard]] QLineF connectionLine() const;
 
   /** @brief Gets the port name */
   [[nodiscard]] QString getName() const { return this->name; }
