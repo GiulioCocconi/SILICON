@@ -868,7 +868,7 @@ namespace {
         if (useTerminalTrees)
           pin->setExclusive(false);
         terminals.emplace_back(obstacle->second.shape, pinClassId);
-        net.terminals.push_back(DiagramScene::snapToGrid(position));
+        net.terminals.push_back(position);
       }
       if (terminals.size() < 2)
         return std::nullopt;

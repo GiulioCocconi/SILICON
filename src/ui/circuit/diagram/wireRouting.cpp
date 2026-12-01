@@ -37,6 +37,25 @@ namespace SILICON::core {
 
 namespace {
 
+  std::vector<QPointF> snapOrthogonalRoute(std::vector<QPointF> points,
+                                           const qreal          gridSize)
+  {
+    Q_ASSERT(gridSize > 0);
+    if (points.size() < 2)
+      return {};
+
+    const QPointF first      = points.front();
+    const QPointF last       = points.back();
+    const auto    coordinate = [gridSize](qreal value, qreal a, qreal b) {
+      return value == a ? a : value == b ? b : std::round(value / gridSize) * gridSize;
+    };
+    for (auto& point : points)
+      point = {coordinate(point.x(), first.x(), last.x()),
+               coordinate(point.y(), first.y(), last.y())};
+
+    return canonicalizeOrthogonalRoute(std::move(points));
+  }
+
   QPointF nearestPointOutside(const QPointF point, const QRectF& rect)
   {
     const QRectF normalized = rect.normalized();
@@ -96,18 +115,12 @@ std::vector<QPointF> extractOrthogonalRoute(Avoid::ConnRef& connector,
   if (route.size() < 2)
     return {};
 
-  auto snapCoordinate = [gridSize](const qreal value) {
-    return std::round(value / gridSize) * gridSize;
-  };
-
   std::vector<QPointF> points;
   points.reserve(route.size());
-  for (std::size_t i = 0; i < route.size(); ++i) {
-    const QPointF point = Avoid::toQPointF(route.at(i));
-    points.emplace_back(snapCoordinate(point.x()), snapCoordinate(point.y()));
-  }
+  for (std::size_t i = 0; i < route.size(); ++i)
+    points.push_back(Avoid::toQPointF(route.at(i)));
 
-  points = canonicalizeOrthogonalRoute(std::move(points));
+  points = snapOrthogonalRoute(std::move(points), gridSize);
   Q_ASSERT(isOrthogonalRoute(points));
   return points;
 }
@@ -634,7 +647,9 @@ std::vector<QPointF> routeOrthogonalWire(const QPointF start, const QPointF end,
   if (routedPoints.back() != end)
     routedPoints.push_back(end);
 
-  return canonicalizeOrthogonalRoute(std::move(routedPoints));
+  // Only the actual ports are fixed terminals. Projected collision-boundary
+  // coordinates can be fractional and must be snapped after restoring the ports.
+  return snapOrthogonalRoute(std::move(routedPoints), gridSize);
 }
 
 }  // namespace SILICON::core
