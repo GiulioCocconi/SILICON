@@ -1291,8 +1291,6 @@ void DiagramScene::updateWirePreview(const QPointF scenePoint)
     route.clear();
   if (route.size() > 1)
     route.erase(route.begin());
-  for (QPointF& point : route)
-    point = QPointF(snapToGrid(point.x()), snapToGrid(point.y()));
   wireSegmentToBeDrawn->setShowPoints(route);
   update();
 }
