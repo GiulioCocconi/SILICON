@@ -281,17 +281,16 @@ TEST(InteractiveWireRouterTest, TerminalEdgeAddsDoglegWithoutMovingTerminals)
   EXPECT_TRUE(pointOnOrthogonalRoute(QPointF(30, 20), routed->front().points));
 }
 
-TEST(InteractiveWireRouterTest, EdgeDragKeepsComponentPinsAttached)
+TEST(InteractiveWireRouterTest, TerminalEdgeDragRejectsWrongPortDirections)
 {
   InteractiveWireRouter router(
       {{1, QRectF(-20, -10, 20, 20), {{0, 0}}},
        {2, QRectF(100, -10, 20, 20), {{100, 0}}}},
       {{11, 1, {{0, 0}, {100, 0}}}}, 10);
   const auto routed = router.routeWireEdge(11, 0, QPointF(0, 20));
-  ASSERT_TRUE(routed);
-  EXPECT_EQ(routed->front().points.front(), QPointF(0, 0));
-  EXPECT_EQ(routed->front().points.back(), QPointF(100, 0));
-  EXPECT_TRUE(pointOnOrthogonalRoute(QPointF(50, 20), routed->front().points));
+  // Translating the complete terminal span would leave both ports vertically,
+  // although their outward directions are horizontal.
+  EXPECT_FALSE(routed);
 }
 
 TEST(InteractiveWireRouterTest, DragLeavesAnotherNetFixed)

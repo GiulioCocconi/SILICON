@@ -23,6 +23,7 @@
 #include <QPoint>
 #include <QRect>
 
+#include <libavoid/connend.h>
 
 namespace SILICON::ui {
 enum class PortSide {
@@ -110,6 +111,28 @@ struct RectEdges {
   if (nearest == topDistance)
     return {PortSide::UP, QPoint(pt.x(), edges.top)};
   return {PortSide::DOWN, QPoint(pt.x(), edges.bottom)};
+}
+
+[[nodiscard]] inline Avoid::ConnDirFlag libavoidConnend(const PortSide side)
+{
+  switch (side) {
+    case PortSide::LEFT: return Avoid::ConnDirLeft;
+    case PortSide::RIGHT: return Avoid::ConnDirRight;
+    case PortSide::UP: return Avoid::ConnDirUp;
+    case PortSide::DOWN: return Avoid::ConnDirDown;
+    default: return Avoid::ConnDirNone;
+  }
+}
+
+[[nodiscard]] constexpr std::string_view portOrientationName(const PortSide side)
+{
+  switch (side) {
+    case PortSide::UP: return "UP";
+    case PortSide::DOWN: return "DOWN";
+    case PortSide::LEFT: return "LEFT";
+    case PortSide::RIGHT: return "RIGHT";
+  }
+  std::unreachable();
 }
 
 }  // namespace SILICON::ui

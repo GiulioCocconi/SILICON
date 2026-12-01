@@ -48,11 +48,7 @@ constexpr int              IO_PORT_EXTENSION         = 2 * DiagramScene::GRID_SI
 constexpr int              CONSTANT_SIZE             = 4 * DiagramScene::GRID_SIZE;
 constexpr int              CONSTANT_PORT_EXTENSION    = 2 * DiagramScene::GRID_SIZE;
 constexpr std::string_view PORT_ORIENTATION_PROPERTY = "portOrientation";
-constexpr std::string_view PORT_ORIENTATION_UP       = "UP";
-constexpr std::string_view PORT_ORIENTATION_DOWN     = "DOWN";
-constexpr std::string_view PORT_ORIENTATION_LEFT     = "LEFT";
-constexpr std::string_view PORT_ORIENTATION_RIGHT    = "RIGHT";
-constexpr std::string_view DEFAULT_PORT_ORIENTATION  = PORT_ORIENTATION_DOWN;
+constexpr std::string_view DEFAULT_PORT_ORIENTATION = portOrientationName(PortSide::DOWN);
 
 // Re-use static fonts to prevent allocations
 const QFont& getWidthFont()
@@ -307,11 +303,11 @@ QRectF busIoNamedBounds(QGraphicsItem* itemShape, const QString& name,
 
 IoPortOrientation parsePortOrientation(const std::string_view orientation)
 {
-  if (orientation == PORT_ORIENTATION_UP)
+  if (orientation == portOrientationName(PortSide::UP))
     return IoPortOrientation::Up;
-  if (orientation == PORT_ORIENTATION_LEFT)
+  if (orientation == portOrientationName(PortSide::LEFT))
     return IoPortOrientation::Left;
-  if (orientation == PORT_ORIENTATION_RIGHT)
+  if (orientation == portOrientationName(PortSide::RIGHT))
     return IoPortOrientation::Right;
   return IoPortOrientation::Down;
 }
@@ -347,18 +343,6 @@ QPoint ioPortPosition(const QRectF& shapeRect, const IoPortOrientation orientati
   }
   std::unreachable();
 }
-
-std::string_view portOrientationName(const PortSide side)
-{
-  switch (side) {
-    case PortSide::UP: return PORT_ORIENTATION_UP;
-    case PortSide::DOWN: return PORT_ORIENTATION_DOWN;
-    case PortSide::LEFT: return PORT_ORIENTATION_LEFT;
-    case PortSide::RIGHT: return PORT_ORIENTATION_RIGHT;
-  }
-  std::unreachable();
-}
-
 }  // namespace
 
 // --- Constant

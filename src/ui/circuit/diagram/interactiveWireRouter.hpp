@@ -13,12 +13,15 @@
 #include <QPointF>
 #include <QRectF>
 
+#include "portGeometry.hpp"
+
 namespace SILICON::ui {
 
 struct RoutingComponent {
   uint64_t             id;
   QRectF               bounds;
   std::vector<QPointF> ports;
+  std::vector<PortSide> portSides{};
 };
 
 struct RoutingSegment {

@@ -61,6 +61,22 @@ namespace {
 
   constexpr qreal INITIAL_SCENE_HALF_EXTENT = 60.0 * DiagramScene::GRID_SIZE;
 
+  PortSide scenePortSide(const GraphicalComponent& component, const Port& port)
+  {
+    QPointF direction;
+    switch (port.getDirection()) {
+      case PortSide::LEFT: direction = {-1, 0}; break;
+      case PortSide::RIGHT: direction = {1, 0}; break;
+      case PortSide::UP: direction = {0, -1}; break;
+      case PortSide::DOWN: direction = {0, 1}; break;
+    }
+    direction = component.mapToScene(QPointF(port.getPosition()) + direction)
+                - component.mapToScene(port.getPosition());
+    return std::abs(direction.x()) > std::abs(direction.y())
+               ? (direction.x() < 0 ? PortSide::LEFT : PortSide::RIGHT)
+               : (direction.y() < 0 ? PortSide::UP : PortSide::DOWN);
+  }
+
   template <typename Visitor>
   void forEachPortAnchor(const GraphicalComponent& component, Visitor&& visit)
   {
@@ -379,9 +395,11 @@ std::unique_ptr<InteractiveWireRouter> DiagramScene::makeInteractiveRouter() con
         .ports = {}};
     snapshot.ports.reserve(component->getInputPorts().size()
                            + component->getOutputPorts().size());
-    forEachPortAnchor(*component, [&](const auto& anchor) {
-      snapshot.ports.push_back(anchor.position);
-    });
+    for (const auto* port : component->getPorts()) {
+      const QPointF position = component->mapToScene(port->getPosition());
+      snapshot.ports.push_back(position);
+      snapshot.portSides.push_back(scenePortSide(*component, *port));
+    }
     components.push_back(std::move(snapshot));
   }
 
@@ -1284,7 +1302,29 @@ void DiagramScene::updateWirePreview(const QPointF scenePoint)
       tipKeepouts.push_back(keepout);
     }
   }
-  auto route = core::routeOrthogonalWire(lastPoint, scenePoint, obstacles, GRID_SIZE);
+  auto directionAt = [&](const QPointF position) -> Avoid::ConnDirFlags {
+    for (const auto* item : items()) {
+      const auto* component =
+          category_cast<GraphicalComponent>(item, ItemCategory::Component);
+      if (!component || !component->participatesInCollisions())
+        continue;
+      for (const auto* port : component->getPorts()) {
+        if (component->mapToScene(port->getPosition()) != position)
+          continue;
+        return libavoidConnend(scenePortSide(*component, *port));
+      }
+    }
+    return Avoid::ConnDirAll;
+  };
+  // Try the port orientations first so wires normally leave and enter naturally.
+  auto route = core::routeOrthogonalWire(lastPoint, scenePoint, obstacles, GRID_SIZE,
+                                         directionAt(lastPoint), directionAt(scenePoint));
+  // If the preferred route fails, allow any direction at both endpoints.
+  // Keep the same obstacle and wire-tip checks for the fallback route.
+  if (route.empty()) {
+    route = core::routeOrthogonalWire(lastPoint, scenePoint, obstacles, GRID_SIZE,
+                                      Avoid::ConnDirAll, Avoid::ConnDirAll);
+  }
   wirePreviewRouteValid = !route.empty()
       && !orthogonalRouteCrossesObstacleInterior(route, tipKeepouts);
   if (!wirePreviewRouteValid)
