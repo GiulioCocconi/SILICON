@@ -63,8 +63,12 @@ public:
   Simulator::RunResult run(uint64_t                     duration,
                            Simulator::CancellationCheck isCancelled = {});
 
+  /** @brief Advances toward a duration with a bounded timestamp-batch budget. */
+  Simulator::RunResult runSlice(uint64_t duration, uint64_t maxEventBatches,
+                                Simulator::CancellationCheck isCancelled = {});
+
   /**
-   * @brief Runs pending simulation events until the runtime circuit is idle.
+   * @brief Settles propagation, stopping before the next periodic timestamp.
    */
   Simulator::RunResult runUntilIdle(Simulator::CancellationCheck isCancelled = {});
 

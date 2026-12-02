@@ -52,6 +52,13 @@ Simulator::RunResult Session::runUntilIdle(Simulator::CancellationCheck isCancel
   return runtimeSimulator->runUntilIdle(std::move(isCancelled));
 }
 
+Simulator::RunResult Session::runSlice(const uint64_t               duration,
+                                       const uint64_t               maxEventBatches,
+                                       Simulator::CancellationCheck isCancelled)
+{
+  return runtimeSimulator->runSlice(duration, maxEventBatches, std::move(isCancelled));
+}
+
 Simulator::RunResult
 Session::simulateWaveform(const uint64_t duration, std::span<const Sample> inputSnapshots,
                           std::span<const Simulator::WaveformInputDriver> inputDrivers,
