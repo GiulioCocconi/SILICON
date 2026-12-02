@@ -243,7 +243,9 @@ namespace {
 
     // Derive the count from the scene so cancellation, undo, and loading need
     // no separate counter state. Skip names retained after deletion or renaming.
-    auto name = *defaultName + std::to_string(count);
+    auto name = component.getComponent()->typeName() == ClockComponent::Type && count == 1
+                    ? *defaultName
+                    : *defaultName + std::to_string(count);
     while (usedNames.contains(name))
       name = *defaultName + std::to_string(++count);
     component.applyProperty("name", name);

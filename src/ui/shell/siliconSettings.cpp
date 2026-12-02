@@ -27,10 +27,12 @@
 #include <string_view>
 
 #include <toml++/toml.hpp>
+#include <algorithm>
 
 namespace SILICON::ui {
 
 namespace {
+  int                        liveUnitsPerSecond    = 10;
   constexpr std::string_view TYPED_VALUE_TYPE_KEY  = "__type";
   constexpr std::string_view TYPED_VALUE_VALUE_KEY = "value";
   constexpr std::string_view PATH_TYPE_NAME        = "path";
@@ -257,9 +259,22 @@ QSettings::Format SiliconSettings::format()
   return tomlFormat;
 }
 
+int liveSimulationUnitsPerSecond()
+{
+  return liveUnitsPerSecond;
+}
+
+void setLiveSimulationUnitsPerSecond(const int value)
+{
+  liveUnitsPerSecond = value > 0 ? value : 10;
+}
+
 CommonSettingsValues readCommonSettings(const QSettings& settings)
 {
   return {
+      .unitsPerSecond = std::max(
+          1, SILICON::ui::settings::value(settings, SILICON::ui::settings::UnitsPerSecond)
+                 .toInt()),
       .theme =
           SILICON::ui::settings::value(settings, SILICON::ui::settings::Theme).toString(),
       .maxSimulationSteps = SILICON::ui::settings::value(

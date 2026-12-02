@@ -58,6 +58,8 @@ WaveformController::WaveformController(ProjectSession& session, DiagramScene& sc
           &waveform::Viewer::resetTrace);
   connect(&this->scene, &DiagramScene::waveformTraceSnapshots, this->viewer,
           &waveform::Viewer::appendSnapshots);
+  connect(&this->scene, &DiagramScene::waveformLiveTraceSnapshots, this->viewer,
+          &waveform::Viewer::appendLiveSnapshots);
   callbacks.connect(this->viewer, &waveform::Viewer::editModeChanged,
           [this](bool enabled) { this->scene.setIoInteractionsEnabled(!enabled); });
   connect(this->viewer, &waveform::Viewer::editTraceCommitted, &this->scene,

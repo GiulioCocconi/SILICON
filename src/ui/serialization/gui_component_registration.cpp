@@ -84,6 +84,9 @@ void registerAllGUIComponents(GUIComponentFactory& factory)
   reg(std::string(ConstantComponent::Type),
       [](QGraphicsItem* p) { return std::make_unique<GraphicalConstant>(p); });
 
+  reg(std::string(ClockComponent::Type),
+      [](QGraphicsItem* p) { return std::make_unique<GraphicalClock>(p); });
+
   regMapped(std::string(GraphicalInput::COMPONENT_TYPE),
             std::string(DummyInputComponent::Type),
             [](QGraphicsItem* p) { return std::make_unique<GraphicalInput>(p); });

@@ -30,8 +30,11 @@ confidence._
 - Event-driven simulation with configurable propagation delays and delta-cycle semantics.
 - Graph-based execution planning, strongly connected component decomposition and incremental evaluation of affected logic.
 - Feedback-loop evaluation and staged updates for edge-triggered sequential components.
+- Autonomous clock generators with configurable high/low durations and initial level.
 - Interactive signal manipulation and timed simulation, with unknown and error state handling.
 - Waveform visualization, editable input stimuli, simulation replay and FST trace export.
+
+Simulation mode continuously advances time. Configure **Simulation units per second** in Settings (default: 10). Clock durations use integer simulation units; the default high and low durations of 5 produce a 1 Hz clock at the default rate. Live waveforms retain the newest 10,000 samples, while FST recording retains the full stream. Clocks are boundary inputs named `clk`, `clk2`, and so on: they generate periodic signals during simulation and become external inputs in subcircuits and exported HDL.
 
 ### Verilog and Yosys interoperability
 

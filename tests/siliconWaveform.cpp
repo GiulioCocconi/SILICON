@@ -18,6 +18,8 @@
 #include "tests.hpp"
 
 #include <core/fstWrapper.hpp>
+#include <core/io.hpp>
+#include <core/simulator.hpp>
 #include <core/siliconWaveform.hpp>
 
 #include <algorithm>
@@ -132,4 +134,54 @@ TEST(SiliconWaveformTest, WritesFstTrace)
                         {5, "clk", "1"},
                         {5, "data", "1010"},
                     }));
+}
+
+TEST(SiliconWaveformTest, RollingHistoryPreservesAbsoluteTimestampsAndValues)
+{
+  Trace trace;
+  resetTrace(trace, {{"clk", 1}}, 0);
+  for (uint64_t time = 0; time < 10005; ++time)
+    appendSnapshot(trace, time, {{time % 2 ? State::HIGH : State::LOW}});
+  EXPECT_EQ(trimSnapshots(trace, 10000), 5);
+  ASSERT_EQ(trace.samples.size(), 10000);
+  EXPECT_EQ(trace.samples.front().time, 5);
+  EXPECT_EQ(trace.samples.front().values, (std::vector<BusValue>{{State::HIGH}}));
+  EXPECT_EQ(trace.samples.back().time, 10004);
+  EXPECT_EQ(trimSnapshots(trace, 10000), 0);
+  EXPECT_EQ(trimSnapshots(trace, 0), 10000);
+  EXPECT_TRUE(trace.samples.empty());
+}
+
+TEST(SiliconWaveformTest, ClockFstRecordingOutlivesTrimmedLiveHistory)
+{
+  const std::string filename = "test_clock_full_recording.fst";
+  FileCleanup cleanup{filename};
+  Trace live;
+  resetTrace(live, {{"clk", 1}}, 0);
+  {
+    auto wire = std::make_shared<Wire>();
+    auto clock = std::make_shared<ClockComponent>(wire);
+    SILICON::simulation::Simulator sim(
+        std::make_shared<Circuit>(Component_set{clock}, false));
+    sim.setTraceBuses({{"clk", Bus{wire}}});
+    sim.setTraceSink([&](uint64_t time, const std::vector<BusValue>& values) {
+      appendSnapshot(live, time, values);
+      trimSnapshots(live, 3);
+    });
+    sim.enableFstTracing(filename);
+    for (int step = 0; step < 20; ++step)
+      ASSERT_EQ(sim.run(1), SILICON::simulation::Simulator::RunResult::Completed);
+  }
+  ASSERT_EQ(live.samples.size(), 3);
+  EXPECT_EQ(live.samples.front().time, 18);
+  Reader reader(filename);
+  reader.setFacProcessMaskAll();
+  std::vector<std::pair<uint64_t, std::string>> events;
+  reader.readIterateBlocks(
+      [&](uint64_t time, fstHandle, std::string_view value, uint32_t) {
+        events.emplace_back(time, value);
+      });
+  ASSERT_EQ(events.size(), 21);
+  for (uint64_t time = 0; time <= 20; ++time)
+    EXPECT_EQ(events[time], (std::pair{time, std::string((time / 5) % 2 ? "1" : "0")}));
 }

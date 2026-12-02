@@ -168,6 +168,10 @@ public:
   /** @brief Cancels a registration, including during its own wakeup. */
   void cancelPeriodic(PeriodicEventId id);
 
+  /** @brief Whether this simulator still owns a registration for the given component. */
+  [[nodiscard]] bool isPeriodicActive(PeriodicEventId id,
+                                       const Component_weakPtr& component) const;
+
   /**
    * @brief Runs pending timed events until no further propagation is scheduled.
    *

@@ -37,6 +37,7 @@
 #include <core/siliconFst.hpp>
 #include <core/siliconWaveform.hpp>
 #include <core/simulationSession.hpp>
+#include <chrono>
 
 class QProgressDialog;
 class QTimer;
@@ -131,6 +132,7 @@ private:
     std::vector<CircuitWriter::NamedBus> buses;          /**< Buses to sample */
     QList<int>                              widths;         /**< Bus widths */
     int                                     inputCount = 0; /**< Leading input buses */
+    int                                     editableInputCount = 0; /**< Manual inputs */
   };
 
   /**
@@ -175,6 +177,9 @@ private:
   /** @brief Clears cancellation state before starting a job. */
   void resetJobCancellation();
 
+  void resumeLiveSimulation();
+  void advanceLiveSimulation();
+
   /** @brief Rebuilds the waveform viewer's signal-name configuration. */
   void resetTrace(const TraceConfiguration& trace);
 
@@ -218,6 +223,12 @@ private:
 
   /** @brief GUI timer that prevents the progress dialog flashing for short jobs */
   QTimer* dialogTimer = nullptr;
+
+  QTimer*                               liveTimer   = nullptr;
+  bool                                  liveEnabled = false;
+  int                                   liveRate    = 10;
+  double                                liveCredit  = 0;
+  std::chrono::steady_clock::time_point lastLiveTime;
 
   /** @brief Worker-produced snapshots delivered to the viewer as one GUI batch */
   QList<QPair<qulonglong, std::vector<BusValue>>> pendingWaveformSnapshots;

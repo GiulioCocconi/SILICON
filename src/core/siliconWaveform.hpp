@@ -50,6 +50,9 @@ void appendSnapshot(Trace& trace, uint64_t time, std::vector<core::BusValue> val
 
 void appendSnapshots(Trace& trace, std::span<const Sample> samples);
 
+/** @brief Keeps the newest samples and returns the number removed from the front. */
+std::size_t trimSnapshots(Trace& trace, std::size_t maximumSamples);
+
 [[nodiscard]] std::size_t signalWidth(const Trace& trace, int signalIndex);
 
 void rebuildEditableTrace(Trace& trace, uint64_t duration);

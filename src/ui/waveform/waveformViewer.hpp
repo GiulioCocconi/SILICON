@@ -203,6 +203,7 @@ private:
   std::vector<SILICON::core::BusValueFormat> signalFormats;
 
   [[nodiscard]] quint64 endTime() const;
+  [[nodiscard]] quint64 timeOrigin() const;
   [[nodiscard]] int     xForTime(quint64 time) const;
   /** @brief Converts an x-coordinate into a clamped simulation timestamp. */
   [[nodiscard]] quint64        timeForX(int x) const;
@@ -237,9 +238,10 @@ public slots:
    * @param signalNames Ordered signal labels
    * @param inputCount Number of leading signals belonging to the input group
    * @param signalWidths Width of each signal in bits
+   * @param editableInputCount Number of leading editable inputs; -1 uses inputCount
    */
   void resetTrace(const QStringList& signalNames, int inputCount,
-                  const QList<int>& signalWidths);
+                  const QList<int>& signalWidths, int editableInputCount = -1);
 
   /**
    * @brief Appends a batch of snapshots with a single deferred UI refresh.
@@ -247,6 +249,9 @@ public slots:
    */
   void
   appendSnapshots(const QList<QPair<qulonglong, std::vector<core::BusValue>>>& snapshots);
+
+  /** @brief Appends live samples, retaining the newest 10,000. */
+  void appendLiveSnapshots(const QList<QPair<qulonglong, std::vector<core::BusValue>>>& snapshots);
 
   /**
    * @brief Enables input-waveform editing mode.
@@ -281,6 +286,7 @@ private:
   QLineEdit*        endEdit;
 
   Trace                                      trace;
+  int                                        inputGroupCount     = 0;
   int                                        selectedSampleIndex = -1;
   int                                        selectedSignalIndex = -1;
   double                                     pixelsPerTick       = 12.0;

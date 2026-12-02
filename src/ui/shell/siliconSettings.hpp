@@ -72,6 +72,13 @@ namespace settings {
       .defaultValue    = QString::fromLatin1(LIGHT_THEME),
   };
 
+  inline const Definition UnitsPerSecond = {
+      .name         = QStringLiteral("simulation/unitsPerSecond"),
+      .defaultValue = 10,
+      .help         = QStringLiteral(
+          "Simulation time units advanced per real second in simulation mode."),
+  };
+
   inline const Definition MaxSimulationSteps = {
       .name         = QStringLiteral("simulation/maxSteps"),
       .defaultValue = 100000,
@@ -98,11 +105,16 @@ namespace settings {
  * @brief Snapshot of the common application settings used at runtime.
  */
 struct CommonSettingsValues {
+  int     unitsPerSecond = 10;
   QString theme          = SILICON::ui::settings::Theme.defaultValue.toString();
   int maxSimulationSteps = SILICON::ui::settings::MaxSimulationSteps.defaultValue.toInt();
   int maxTransitionsPerDeltaCycle =
       SILICON::ui::settings::MaxTransitionsPerDeltaCycle.defaultValue.toInt();
 };
+
+/** @brief GUI-thread pacing configuration shared by active simulation scenes. */
+int  liveSimulationUnitsPerSecond();
+void setLiveSimulationUnitsPerSecond(int value);
 
 /**
  * @brief QSettings wrapper configured to read and write SILICON TOML settings files.

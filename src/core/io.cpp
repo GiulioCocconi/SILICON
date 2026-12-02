@@ -82,6 +82,58 @@ namespace {
 
 }  // namespace
 
+ClockComponent::ClockComponent() : BoundaryIoComponent({}, {Bus{}})
+{
+  static const auto nameDefinition =
+      propertyDefinition("name", std::string("clk"), BoundaryNameDescription);
+  defineProperty<nameDefinition>();
+  static const auto highTime = propertyDefinition(
+      "highTime", 5, "Time spent HIGH in simulation units.", {.minimum = 1});
+  static const auto lowTime = propertyDefinition(
+      "lowTime", 5, "Time spent LOW in simulation units.", {.minimum = 1});
+  static const auto initialHigh = propertyDefinition(
+      "initialHigh", false,
+      "Initial clock level; the first edge follows its configured duration.");
+  defineProperty<highTime>();
+  defineProperty<lowTime>();
+  defineProperty<initialHigh>();
+  outputs.clear();
+}
+
+ClockComponent::ClockComponent(Wire_ptr output) : ClockComponent()
+{
+  outputs = {Bus{std::move(output)}};
+}
+
+std::vector<PortDescription> ClockComponent::portDescriptions() const
+{
+  return {{"clk", PortDirection::Output, 0, 1, "Autonomous clock signal."}};
+}
+
+void ClockComponent::simulate(SILICON::simulation::Simulator&     sim,
+                              const SILICON::simulation::Context& context)
+{
+  if (outputs.empty() || !outputWire(0))
+    return;
+  if (context.initialEvaluation) {
+    if (!sim.isPeriodicActive(firstWakeup, weak_from_this())
+        && !sim.isPeriodicActive(secondWakeup, weak_from_this())) {
+      high = getPropertyValue<bool>("initialHigh").value();
+      const auto highTime =
+          static_cast<uint64_t>(getPropertyValue<int>("highTime").value());
+      const auto lowTime = static_cast<uint64_t>(getPropertyValue<int>("lowTime").value());
+      const auto period = highTime + lowTime;
+      firstWakeup = sim.schedulePeriodic(weak_from_this(), period, high ? highTime : lowTime);
+      secondWakeup = sim.schedulePeriodic(weak_from_this(), period);
+    }
+  } else if (context.periodicEvent) {
+    high = !high;
+  } else {
+    return;
+  }
+  sim.updateWire(outputWire(0), high ? State::HIGH : State::LOW, 0, weak_from_this());
+}
+
 ConstantComponent::ConstantComponent()
 {
   defineProperty<sizeDefinition>(

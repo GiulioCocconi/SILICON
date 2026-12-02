@@ -798,6 +798,15 @@ void Simulator::cancelPeriodic(const PeriodicEventId id)
   periodicRegistrations.erase(id);
 }
 
+bool Simulator::isPeriodicActive(const PeriodicEventId id,
+                                 const Component_weakPtr& component) const
+{
+  const auto owner = component.lock();
+  const auto it = periodicRegistrations.find(id);
+  return owner && it != periodicRegistrations.end()
+         && it->second.component.lock() == owner;
+}
+
 void Simulator::discardCancelledPeriodicEvents()
 {
   while (!eventQueue.empty() && eventQueue.top().periodicEvent != 0
