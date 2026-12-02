@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40" fill="none" viewBox="0 0 60 40">
+  <g clip-path="url(#clip0_50_2)">
+    <path fill="white" d="M0 0h60v40H0z" />
+    <path fill="#ffffff" stroke="#ffffff" d="M.5.5h59v39H.5z" data-silicon-fill="SILICON_SURFACE" data-silicon-stroke="SILICON_SURFACE" style="fill:#ffffff !important; stroke:#ffffff !important;" />
+    <path stroke="#292c31" stroke-linejoin="round" stroke-width="3" d="M10 29h10V13h15v16h15" data-silicon-stroke="SILICON_INK" style="stroke:#292c31 !important;" />
+  </g>
+  <path stroke="#292c31" stroke-width="3" d="M1.5 1.5h57v37h-57z" data-silicon-stroke="SILICON_INK" style="stroke:#292c31 !important;" />
+  <defs>
+    <clipPath id="clip0_50_2">
+      <path fill="white" d="M0 0h60v40H0z" />
+    </clipPath>
+  </defs>
+</svg>

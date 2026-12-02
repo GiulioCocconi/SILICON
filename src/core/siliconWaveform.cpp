@@ -60,6 +60,7 @@ void resetTrace(Trace& trace, std::vector<Signal> signalDefinitions, const int i
 {
   trace.signalDefinitions = std::move(signalDefinitions);
   trace.samples.clear();
+  trace.endTime = 0;
   trace.inputCount =
       std::clamp(inputCount, 0, static_cast<int>(trace.signalDefinitions.size()));
 
@@ -69,6 +70,7 @@ void resetTrace(Trace& trace, std::vector<Signal> signalDefinitions, const int i
 
 void appendSnapshot(Trace& trace, const uint64_t time, std::vector<core::BusValue> values)
 {
+  trace.endTime = std::max(trace.endTime, time);
   if (!trace.samples.empty() && trace.samples.back().time == time) {
     trace.samples.back().values = std::move(values);
     return;
@@ -79,9 +81,17 @@ void appendSnapshot(Trace& trace, const uint64_t time, std::vector<core::BusValu
 
 void appendSnapshots(Trace& trace, std::span<const Sample> snapshots)
 {
-  trace.samples.reserve(trace.samples.size() + snapshots.size());
   for (const auto& [time, values] : snapshots)
     appendSnapshot(trace, time, values);
+}
+
+std::size_t trimSnapshots(Trace& trace, const std::size_t maximumSamples)
+{
+  const auto removed =
+      trace.samples.size() > maximumSamples ? trace.samples.size() - maximumSamples : 0;
+  for (std::size_t i = 0; i < removed; ++i)
+    trace.samples.pop_front();
+  return removed;
 }
 
 std::size_t signalWidth(const Trace& trace, const int signalIndex)
@@ -103,6 +113,7 @@ std::size_t signalWidth(const Trace& trace, const int signalIndex)
 
 void rebuildEditableTrace(Trace& trace, const uint64_t duration)
 {
+  trace.endTime = duration;
   trace.samples.clear();
 
   if (trace.inputCount <= 0)
@@ -163,12 +174,13 @@ void applyEditInterval(Trace& trace, uint64_t duration, int signalIndex,
     }
     compacted.push_back(sample);
   }
-  trace.samples = std::move(compacted);
+  trace.samples.assign(std::make_move_iterator(compacted.begin()),
+                       std::make_move_iterator(compacted.end()));
 }
 
 std::vector<Sample> editedInputSamples(const Trace& trace)
 {
-  return trace.samples;
+  return {trace.samples.begin(), trace.samples.end()};
 }
 
 }  // namespace SILICON::waveform
@@ -205,6 +217,8 @@ void writeTrace(std::string_view fileName, const Trace& trace,
                            | std::ranges::to<std::vector<std::string>>();
     writer.emitSnapshot(time, strValues);
   }
+  writer.advanceTime(std::max(
+      trace.endTime, trace.samples.empty() ? uint64_t{0} : trace.samples.back().time));
   writer.flush();
 }
 

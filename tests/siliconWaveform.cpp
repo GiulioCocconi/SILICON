@@ -18,6 +18,8 @@
 #include "tests.hpp"
 
 #include <core/fstWrapper.hpp>
+#include <core/io.hpp>
+#include <core/simulator.hpp>
 #include <core/siliconWaveform.hpp>
 
 #include <algorithm>
@@ -132,4 +134,95 @@ TEST(SiliconWaveformTest, WritesFstTrace)
                         {5, "clk", "1"},
                         {5, "data", "1010"},
                     }));
+}
+
+TEST(SiliconWaveformTest, RollingHistoryPreservesAbsoluteTimestampsAndValues)
+{
+  Trace trace;
+  resetTrace(trace, {{"clk", 1}}, 0);
+  for (uint64_t time = 0; time < 10005; ++time)
+    appendSnapshot(trace, time, {{time % 2 ? State::HIGH : State::LOW}});
+  const auto* retained = &trace.samples[5];
+  EXPECT_EQ(trimSnapshots(trace, 10000), 5);
+  EXPECT_EQ(&trace.samples.front(), retained);
+  ASSERT_EQ(trace.samples.size(), 10000);
+  EXPECT_EQ(trace.samples.front().time, 5);
+  EXPECT_EQ(trace.samples.front().values, (std::vector<BusValue>{{State::HIGH}}));
+  EXPECT_EQ(trace.samples.back().time, 10004);
+  EXPECT_EQ(trimSnapshots(trace, 10000), 0);
+  EXPECT_EQ(trimSnapshots(trace, 0), 10000);
+  EXPECT_TRUE(trace.samples.empty());
+}
+
+TEST(SiliconWaveformTest, ClockFstRecordingOutlivesTrimmedLiveHistory)
+{
+  const std::string filename = "test_clock_full_recording.fst";
+  FileCleanup cleanup{filename};
+  Trace live;
+  resetTrace(live, {{"clk", 1}}, 0);
+  {
+    auto wire = std::make_shared<Wire>();
+    auto                           clock = std::make_shared<Clock>(wire);
+    SILICON::simulation::Simulator sim(
+        std::make_shared<Circuit>(Component_set{clock}, false));
+    sim.setTraceBuses({{"clk", Bus{wire}}});
+    sim.setTraceSink([&](uint64_t time, const std::vector<BusValue>& values) {
+      appendSnapshot(live, time, values);
+      trimSnapshots(live, 3);
+    });
+    sim.enableFstTracing(filename);
+    for (int step = 0; step < 20; ++step)
+      ASSERT_EQ(sim.run(1), SILICON::simulation::Simulator::RunResult::Completed);
+  }
+  ASSERT_EQ(live.samples.size(), 3);
+  EXPECT_EQ(live.samples.front().time, 10);
+  Reader reader(filename);
+  reader.setFacProcessMaskAll();
+  std::vector<std::pair<uint64_t, std::string>> events;
+  reader.readIterateBlocks(
+      [&](uint64_t time, fstHandle, std::string_view value, uint32_t) {
+        events.emplace_back(time, value);
+      });
+  ASSERT_EQ(events.size(), 5);
+  for (uint64_t edge = 0; edge <= 4; ++edge)
+    EXPECT_EQ(events[edge], (std::pair{edge * 5, std::string(edge % 2 ? "1" : "0")}));
+}
+
+TEST(SiliconWaveformTest, SparseTraceRetainsDurationInFst)
+{
+  const std::string filename = "test_sparse_duration.fst";
+  FileCleanup       cleanup{filename};
+  Trace             trace;
+  resetTrace(trace, {{"constant", 1}}, 0);
+  appendSnapshot(trace, 0, {{State::HIGH}});
+  trace.endTime = 100;
+  writeTrace(filename, trace);
+  Reader reader(filename);
+  EXPECT_EQ(reader.getEndTime(), 100);
+  reader.setFacProcessMaskAll();
+  std::vector<uint64_t> times;
+  reader.readIterateBlocks([&](uint64_t time, fstHandle, std::string_view, uint32_t) {
+    times.push_back(time);
+  });
+  EXPECT_EQ(times, (std::vector<uint64_t>{0}));
+}
+
+TEST(SiliconWaveformTest, RollingHistoryEvictsIncrementallyAndReplacesNewestTimestamp)
+{
+  Trace trace;
+  resetTrace(trace, {{"signal", 1}}, 1);
+  for (uint64_t time = 0; time < 30000; ++time) {
+    appendSnapshot(trace, time, {{State::LOW}});
+    trimSnapshots(trace, 10000);
+  }
+  appendSnapshot(trace, 29999, {{State::HIGH}});
+  ASSERT_EQ(trace.samples.size(), 10000);
+  EXPECT_EQ(trace.samples.front().time, 20000);
+  EXPECT_EQ(trace.samples.back().values[0], (BusValue{State::HIGH}));
+  EXPECT_EQ(trace.endTime, 29999);
+  rebuildEditableTrace(trace, 20);
+  applyEditInterval(trace, 20, 0, 4, 8, {State::HIGH});
+  const auto inputs = editedInputSamples(trace);
+  EXPECT_EQ(inputs.front().time, 0);
+  EXPECT_EQ(inputs.back().time, 20);
 }

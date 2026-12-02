@@ -307,7 +307,7 @@ public:
    * @brief Enables or disables user-triggered IO interactions in simulation mode.
    * @param enabled True to allow clicks on interactive IO components
    */
-  void setIoInteractionsEnabled(bool enabled) { ioInteractionsEnabled = enabled; }
+  void setIoInteractionsEnabled(bool enabled);
 
   /** @brief Enables reusable-circuit boundary I/O editing for the scene. */
   void setSubcircuitDocumentMode(bool enabled) { subcircuitDocumentMode = enabled; }
@@ -523,6 +523,8 @@ public slots:
   void refreshConnections();
 
 signals:
+  /** @brief Trace extent, independent of recorded signal changes. */
+  void waveformTraceTimeAdvanced(qulonglong time);
   void componentResized();
   void logsClearRequested();
   /**
@@ -536,15 +538,20 @@ signals:
    * @param signalNames Ordered signal labels
    * @param inputCount Number of leading signals belonging to the input group
    * @param signalWidths Width of each signal in bits
+   * @param editableInputCount Number of leading inputs accepting waveform edits
    */
   void waveformTraceReset(QStringList signalNames, int inputCount,
-                          QList<int> signalWidths);
+                          QList<int> signalWidths, int editableInputCount);
 
   /**
    * @brief Emitted when a completed simulation job produced multiple waveform states.
    * @param snapshots Ordered timestamp and signal-value snapshots
    */
   void waveformTraceSnapshots(QList<QPair<qulonglong, std::vector<BusValue>>> snapshots);
+
+  /** @brief Live samples, retained as a rolling history by the waveform viewer. */
+  void
+  waveformLiveTraceSnapshots(QList<QPair<qulonglong, std::vector<BusValue>>> snapshots);
 
 private:
   /**

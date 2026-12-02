@@ -137,6 +137,38 @@ signals:
   void inputToggled(Bus targetBus, BusValue value, Component_weakPtr source);
 };
 
+/** @brief Boundary clock input with an autonomous simulation waveform. */
+class GraphicalClock : public GraphicalIO {
+public:
+  explicit GraphicalClock(QGraphicsItem* parent = nullptr);
+  int type() const override { return SiliconTypes::CLOCK_COMPONENT; }
+
+  void   setComponent(const Component_ptr& component) override;
+  void   applyStartValue() override;
+  void   resetSimulationState() override;
+  void   setState(State state);
+  void   paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
+               QWidget* widget) override;
+  QRectF boundingRect() const override;
+
+private:
+  void installNameCallback();
+
+  static const QString& getOnShapePath()
+  {
+    static const QString path = ":/other_components/CLOCK_ON.svg";
+    return path;
+  }
+
+  static const QString& getOffShapePath()
+  {
+    static const QString path = ":/other_components/CLOCK_OFF.svg";
+    return path;
+  }
+
+  State skinState = State::LOW;
+};
+
 /**
  * @class GraphicalInput
  * @brief Represents a single-bit user-toggleable input switch in the UI.

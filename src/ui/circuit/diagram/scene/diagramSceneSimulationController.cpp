@@ -20,31 +20,30 @@
 #include <algorithm>
 #include <ranges>
 
-#include <utils/num_formatting.hpp>
-
-#include <algorithm>
-#include <format>
 #include <string>
 
 #include <QApplication>
-#include <QGraphicsItem>
 #include <QGraphicsView>
 #include <QObject>
 #include <QProgressDialog>
 #include <QTimer>
 #include <QWidget>
+#include <ui/shell/inputDialogUtils.hpp>
 
 #include <utils/ranges_wrapper.hpp>
 
+#include <cmath>
 #include <core/circuit.hpp>
 #include <core/simulationSession.hpp>
 #include <core/simulator.hpp>
+#include <limits>
 #include <logging/logger.hpp>
-#include <ui/circuit/diagram/scene/diagramScene.hpp>
-#include <ui/circuit/diagram/enums.hpp>
-#include <ui/circuit/diagram/graphicalWire.hpp>
 #include <ui/circuit/components/graphicalIO.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
+#include <ui/circuit/diagram/enums.hpp>
+#include <ui/circuit/diagram/graphicalWire.hpp>
+#include <ui/circuit/diagram/scene/diagramScene.hpp>
+#include <ui/shell/siliconSettings.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -57,6 +56,15 @@ namespace {
 constexpr ItemCategory INPUT_CATEGORY  = ItemCategory::IO | ItemCategory::Input;
 constexpr ItemCategory OUTPUT_CATEGORY = ItemCategory::IO | ItemCategory::Output;
 const SILICON::logging::Logger           simulationUiLog("simulation-ui");
+
+void ensureClockOutput(const Component_ptr& component)
+{
+  if (!std::dynamic_pointer_cast<Clock>(component))
+    return;
+  const auto outputs = component->outputBuses();
+  if (outputs.empty() || outputs[0].size() == 0 || !outputs[0][0])
+    component->setOutputs({Bus{std::make_shared<Wire>(State::UNKNOWN)}});
+}
 
 std::string componentNameOr(const Component_ptr& component, const std::string& fallback)
 {
@@ -73,17 +81,21 @@ std::string componentNameOr(const Component_ptr& component, const std::string& f
   return fallback;
 }
 
+uint64_t availableDuration(const double credit, const uint64_t currentTime)
+{
+  const auto available = std::numeric_limits<uint64_t>::max() - currentTime;
+  return static_cast<long double>(credit) >= static_cast<long double>(available)
+             ? available
+             : static_cast<uint64_t>(credit);
+}
+
 Simulator::RunResult
-settleInteractiveSimulation(SILICON::simulation::Session& simulator,
-                            const Simulator::CancellationCheck&     isCancelled)
+settleInteractiveSimulation(SILICON::simulation::Session&       simulator,
+                            const Simulator::CancellationCheck& isCancelled)
 {
   const auto result = simulator.runUntilIdle(isCancelled);
-  if (result != Simulator::RunResult::Completed)
-    return result;
-
-  // Advance one display tick after settling so successive interactive changes do not
-  // collapse into one same-timestamp waveform sample.
-  return simulator.run(1, isCancelled);
+  return result == Simulator::RunResult::Completed ? simulator.run(1, isCancelled)
+                                                   : result;
 }
 
 }  // namespace
@@ -91,17 +103,36 @@ settleInteractiveSimulation(SILICON::simulation::Session& simulator,
 DiagramSceneSimulationController::DiagramSceneSimulationController(DiagramScene& scene)
   : scene(scene)
 {
+  completionContext = std::make_unique<QObject>();
+  liveTimer = new QTimer(&scene);
+  liveTimer->setSingleShot(true);
+  liveTimer->setTimerType(Qt::PreciseTimer);
+  QObject::connect(liveTimer, &QTimer::timeout, &scene,
+                   [this] { advanceLiveSimulation(); });
+  QObject::connect(&SimulationSpeedSettings::instance(),
+                   &SimulationSpeedSettings::unitsPerSecondChanged,
+                   completionContext.get(), [this] {
+                     if (liveEnabled && isJobFinished())
+                       advanceLiveSimulation();
+                   });
 }
 
 DiagramSceneSimulationController::~DiagramSceneSimulationController()
 {
+  liveEnabled = false;
+  liveTimer->stop();
   cancelAndWait();
+  delete liveTimer;
 }
 
 bool DiagramSceneSimulationController::enterSimulationMode()
 {
   if (!scene.calculateWiresForComponents())
     return false;
+
+  executionMode = SimulationSpeedSettings::instance().executionMode();
+  completedTime = 0;
+  liveCredit    = 0;
 
   // Initialize all wires to UNKNOWN state (will be overridden by connected inputs)
   for (const auto& wire : scene.getWireManager().wires())
@@ -120,6 +151,7 @@ bool DiagramSceneSimulationController::enterSimulationMode()
     if (const auto* component =
             category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
         component && component->getComponent()) {
+      ensureClockOutput(component->getComponent());
       coreComps.insert(component->getComponent());
     }
   }
@@ -144,8 +176,15 @@ bool DiagramSceneSimulationController::enterSimulationMode()
   resetTrace(trace);
   const auto circuit   = scene.getCircuit();
   const auto traceFile = fstTraceFile;
+  const bool tracingEnabled =
+      executionMode == ExecutionMode::RunToSettle
+      || SimulationSpeedSettings::instance().unitsPerSecond() != 0;
 
-  startJob([this, circuit, trace = std::move(trace), traceFile]() mutable {
+  liveEnabled = executionMode == ExecutionMode::Continuous;
+
+  const auto* resolver = scene.circuitResolver();
+  startJob([this, circuit, resolver, trace = std::move(trace), traceFile,
+            tracingEnabled]() mutable {
     const auto isCancelled = [this]() {
 #ifdef __EMSCRIPTEN__
       // The web build has no worker thread, so periodically service the dialog and
@@ -155,10 +194,12 @@ bool DiagramSceneSimulationController::enterSimulationMode()
       return isJobCancellationRequested();
     };
 
-    simulator = std::make_unique<SILICON::simulation::Session>(
-        circuit, isCancelled, scene.circuitResolver());
-    configureSimulatorTrace(trace, traceFile);
-    return settleInteractiveSimulation(*simulator, isCancelled);
+    simulator = std::make_unique<SILICON::simulation::Session>(circuit, isCancelled,
+                                                               resolver, executionMode);
+    configureSimulatorTrace(trace, traceFile, tracingEnabled);
+    return executionMode == ExecutionMode::RunToSettle
+               ? settleInteractiveSimulation(*simulator, isCancelled)
+               : simulator->run(0, isCancelled);
   });
 
   return true;
@@ -166,7 +207,10 @@ bool DiagramSceneSimulationController::enterSimulationMode()
 
 void DiagramSceneSimulationController::exitSimulationMode()
 {
+  liveEnabled = false;
+  liveTimer->stop();
   cancelAndWait();
+  waveformEditing = false;
 
   for (auto* item : scene.items()) {
     if (auto* io = category_cast<GraphicalIO>(item, ItemCategory::IO)) {
@@ -190,33 +234,50 @@ void DiagramSceneSimulationController::handleInputToggled(Bus               targ
                                                           const BusValue&   value,
                                                           Component_weakPtr source)
 {
-  if (!simulator || !isJobFinished())
+  if (!isJobFinished()) {
+    queuedInputs.push_back({std::move(targetBus), value, std::move(source)});
+    return;
+  }
+  if (!simulator)
     return;
 
-  startJob([this, targetBus = std::move(targetBus), value,
-            source = std::move(source)]() mutable {
-    const auto isCancelled = [this]() {
+  accrueLiveTime();
+  const auto duration = executionMode == ExecutionMode::Continuous && liveRate > 0
+                            ? availableDuration(liveCredit, completedTime)
+                            : 0;
+  startJob(
+      [this, targetBus = std::move(targetBus), value, duration,
+       source = std::move(source)]() mutable {
+        const auto isCancelled = [this]() {
 #ifdef __EMSCRIPTEN__
-      // Keep the synchronous WebAssembly fallback responsive at cancellation points.
-      QApplication::processEvents();
+          QApplication::processEvents();
 #endif
-      return isJobCancellationRequested();
-    };
-
-    auto result = simulator->setBus(std::move(targetBus), value, source, isCancelled);
-    if (result != Simulator::RunResult::Completed)
-      return result;
-    return settleInteractiveSimulation(*simulator, isCancelled);
-  });
+          return isJobCancellationRequested();
+        };
+        if (duration) {
+          const auto advanced = simulator->runSlice(
+              duration, std::numeric_limits<uint64_t>::max(), isCancelled);
+          if (advanced != Simulator::RunResult::Completed)
+            return advanced;
+        }
+        auto result = simulator->setBus(std::move(targetBus), value, source, isCancelled);
+        if (result != Simulator::RunResult::Completed)
+          return result;
+        return executionMode == ExecutionMode::RunToSettle
+                   ? settleInteractiveSimulation(*simulator, isCancelled)
+                   : simulator->runSlice(0, 128, isCancelled);
+      },
+      false);
 }
 
 void DiagramSceneSimulationController::setFstTraceFile(
     std::optional<std::string> fileName)
 {
-  if (!isJobFinished())
-    return;
-
   fstTraceFile = std::move(fileName);
+  if (!isJobFinished()) {
+    traceConfigurationPending = true;
+    return;
+  }
 
   if (!simulator || !isJobFinished())
     return;
@@ -224,9 +285,36 @@ void DiagramSceneSimulationController::setFstTraceFile(
   refreshTraceConfiguration();
 }
 
+bool DiagramSceneSimulationController::isFstTracingEnabled() const
+{
+  const auto mode =
+      scene.getInteractionMode() == DiagramScene::InteractionMode::SIMULATION_MODE
+          ? executionMode
+          : SimulationSpeedSettings::instance().executionMode();
+  return fstTraceFile.has_value()
+         && (mode == ExecutionMode::RunToSettle
+             || SimulationSpeedSettings::instance().unitsPerSecond() != 0);
+}
+
 void DiagramSceneSimulationController::refreshGraphicalOutputs()
 {
   for (auto* item : scene.items()) {
+    if (auto* clock = dynamic_cast<GraphicalClock*>(item)) {
+      const auto component = clock->getComponent();
+      if (!component || component->getOutputs().empty())
+        continue;
+
+      const auto& bus = component->outputBuses()[0];
+      const State state =
+          !bus.isInErrorState() && !bus.hasUnknowns()
+                  && std::ranges::any_of(bus.getCurrentValue(),
+                                         [](const State st) { return st == State::HIGH; })
+              ? State::HIGH
+              : State::LOW;
+      clock->setState(state);
+      continue;
+    }
+
     auto* output = category_cast<GraphicalIO>(item, OUTPUT_CATEGORY);
     if (!output)
       continue;
@@ -258,14 +346,16 @@ void DiagramSceneSimulationController::refreshGraphicalOutputs()
 
 void DiagramSceneSimulationController::clearWaveformTrace()
 {
-  scene.waveformTraceReset({}, 0, {});
+  scene.waveformTraceReset({}, 0, {}, 0);
 }
 
 void DiagramSceneSimulationController::simulateEditedWaveform(
     const qulonglong duration, std::vector<Sample> inputSnapshots)
 {
-  if (!isJobFinished())
+  if (!isJobFinished()) {
+    queuedReplay = std::pair{duration, std::move(inputSnapshots)};
     return;
+  }
 
   if (!scene.calculateWiresForComponents())
     return;
@@ -286,6 +376,7 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
     if (const auto* component =
             category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
         component && component->getComponent()) {
+      ensureClockOutput(component->getComponent());
       coreComps.insert(component->getComponent());
     }
   }
@@ -306,7 +397,8 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
   inputDrivers.reserve(inputs.size());
   for (auto* input : inputs) {
     const auto component = input->getComponent();
-    if (!component || component->getOutputs().empty())
+    if (!component || std::dynamic_pointer_cast<Clock>(component)
+        || component->getOutputs().empty())
       continue;
     inputDrivers.push_back({component->getOutputs()[0], component->weak_from_this()});
   }
@@ -316,8 +408,12 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
   resetTrace(trace);
   const auto circuit   = scene.getCircuit();
   const auto traceFile = fstTraceFile;
+  const bool tracingEnabled = true;
+  completedTime             = 0;
+  liveCredit                = 0;
+  const auto* resolver      = scene.circuitResolver();
 
-  startJob([this, circuit, trace = std::move(trace), traceFile,
+  startJob([this, circuit, resolver, trace = std::move(trace), traceFile,
             inputDrivers   = std::move(inputDrivers), duration,
             inputSnapshots = std::move(inputSnapshots)]() mutable {
     const auto isCancelled = [this]() {
@@ -327,9 +423,9 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
       return isJobCancellationRequested();
     };
 
-    simulator = std::make_unique<SILICON::simulation::Session>(
-        circuit, isCancelled, scene.circuitResolver());
-    configureSimulatorTrace(trace, traceFile);
+    simulator = std::make_unique<SILICON::simulation::Session>(circuit, isCancelled,
+                                                               resolver, executionMode);
+    configureSimulatorTrace(trace, traceFile, tracingEnabled);
 
     return simulator->simulateWaveform(duration, inputSnapshots, inputDrivers,
                                        isCancelled);
@@ -343,12 +439,15 @@ void DiagramSceneSimulationController::refreshTraceConfiguration()
 
   auto trace = collectTraceConfiguration();
   resetTrace(trace);
-  configureSimulatorTrace(trace, fstTraceFile);
-  if (!pendingWaveformSnapshots.isEmpty()) {
-    // Trace configuration can emit an immediate snapshot outside a worker job.
-    scene.waveformTraceSnapshots(std::move(pendingWaveformSnapshots));
-    pendingWaveformSnapshots.clear();
-  }
+  const auto file    = fstTraceFile;
+  const bool enabled = executionMode == ExecutionMode::RunToSettle
+                       || SimulationSpeedSettings::instance().unitsPerSecond() != 0;
+  startJob(
+      [this, trace = std::move(trace), file, enabled] {
+        configureSimulatorTrace(trace, file, enabled);
+        return Simulator::RunResult::Completed;
+      },
+      false);
 }
 
 void DiagramSceneSimulationController::resetTrace(const TraceConfiguration& trace)
@@ -359,17 +458,23 @@ void DiagramSceneSimulationController::resetTrace(const TraceConfiguration& trac
     Q_UNUSED(bus);
     names.push_back(QString::fromStdString(name));
   }
-  scene.waveformTraceReset(names, trace.inputCount, trace.widths);
+  scene.waveformTraceReset(names, trace.inputCount, trace.widths,
+                           trace.editableInputCount);
 }
 
 void DiagramSceneSimulationController::configureSimulatorTrace(
-    const TraceConfiguration& trace, const std::optional<std::string>& traceFile)
+    const TraceConfiguration& trace, const std::optional<std::string>& traceFile,
+    const bool tracingEnabled)
 {
+  recordingEnabled = tracingEnabled;
+  simulator->setTracingEnabled(tracingEnabled);
   simulator->setTraceBuses(trace.buses);
   simulator->setTraceSink([this](uint64_t time, const std::vector<BusValue>& values) {
     // Collect snapshots on the worker instead of posting one GUI event per timestamp.
-    // finishJob() publishes the completed batch after joining the worker.
-    pendingWaveformSnapshots.emplaceBack(time, values);
+    // finishJob() publishes the completed batch before the next operation.
+    if (liveJob && pendingWaveformSnapshots.size() == 10000)
+      pendingWaveformSnapshots.pop_front();
+    pendingWaveformSnapshots.emplace_back(time, values);
   });
 
   if (!traceFile) {
@@ -381,40 +486,79 @@ void DiagramSceneSimulationController::configureSimulatorTrace(
       *traceFile, trace.buses, CircuitWriter::Options{}));
 }
 
-void DiagramSceneSimulationController::startJob(std::function<Simulator::RunResult()> job)
+void DiagramSceneSimulationController::dispatch(std::function<void()> job)
+{
+#ifdef __EMSCRIPTEN__
+  job();
+#else
+  if (!worker.joinable()) {
+    worker = std::jthread([this](std::stop_token stop) {
+      for (;;) {
+        std::function<void()> command;
+        {
+          std::unique_lock lock(workerMutex);
+          workerReady.wait(
+              lock, [&] { return stop.stop_requested() || pendingCommand.has_value(); });
+          if (stop.stop_requested())
+            return;
+          command = std::move(*pendingCommand);
+          pendingCommand.reset();
+        }
+        command();
+      }
+    });
+  }
+  {
+    std::lock_guard lock(workerMutex);
+    pendingCommand = std::move(job);
+  }
+  workerReady.notify_one();
+#endif
+}
+
+void DiagramSceneSimulationController::startJob(std::function<Simulator::RunResult()> job,
+                                                const bool foreground)
 {
   if (!isJobFinished())
     return;
-
-  // 1. Reset job state
-  setJobFinished(false);
+  liveTimer->stop();
+  jobFinished = false;
   resetJobCancellation();
+  foregroundJob      = foreground;
+  liveJob            = !foreground && executionMode == ExecutionMode::Continuous;
+  operationStartTime = completedTime;
   jobException = nullptr;
   pendingWaveformSnapshots.clear();
-
-  // 2. Prepare progress dialog, polling timers, and lock the view
-  setupJobUI();
-
-  // 3. Wrap the job to handle exceptions and state completion safely
-  auto executeAndCatch = [this, job = std::move(job)]() {
+  if (foreground)
+    setupJobUI();
+  const auto generation = ++jobGeneration;
+  dispatch([this, job = std::move(job), generation]() {
     try {
       jobResult = job();
+      if (simulator) {
+        completedTime      = simulator->getCurrentTime();
+        completedNextEvent = simulator->nextEventTime();
+      }
     } catch (...) {
       jobException = std::current_exception();
     }
-    setJobFinished(true);
-  };
-
-  // 4. Dispatch the job
 #ifdef __EMSCRIPTEN__
-  // Emscripten keeps the existing non-threaded build; cancellation remains cooperative.
-  progressDialog->open();
-  executeAndCatch();
-  finishJob();
+    if (generation == jobGeneration) {
+      jobFinished = true;
+      finishJob();
+    }
 #else
-  // Desktop simulation mutates only core objects asynchronously.
-  worker = std::jthread(std::move(executeAndCatch));
+    QMetaObject::invokeMethod(
+        completionContext.get(),
+        [this, generation] {
+          if (generation != jobGeneration)
+            return;
+          jobFinished = true;
+          finishJob();
+        },
+        Qt::QueuedConnection);
 #endif
+  });
 }
 
 void DiagramSceneSimulationController::setupJobUI()
@@ -434,14 +578,6 @@ void DiagramSceneSimulationController::setupJobUI()
   QObject::connect(progressDialog, &QProgressDialog::canceled, &scene,
                    [this]() { requestJobCancellation(); });
 
-  completionTimer = new QTimer(&scene);
-  completionTimer->setInterval(25);
-  QObject::connect(completionTimer, &QTimer::timeout, &scene, [this]() {
-    if (isJobFinished())
-      finishJob();
-  });
-  completionTimer->start();
-
   dialogTimer = new QTimer(&scene);
   dialogTimer->setSingleShot(true);
   dialogTimer->setInterval(300);
@@ -454,30 +590,29 @@ void DiagramSceneSimulationController::setupJobUI()
 
 void DiagramSceneSimulationController::finishJob()
 {
-  if (!isJobFinished())
+  if (!jobFinished || finishingJob)
     return;
+  finishingJob = true;
 
-  // Reassigning to an empty jthread implicitly joins to guarantee the worker is cleanly
-  // stopped
-#ifndef __EMSCRIPTEN__
-  worker = std::jthread{};
-#endif
-
-  if (!pendingWaveformSnapshots.isEmpty()) {
-    // Deliver one batch after the join so the viewer never observes
-    // concurrently-mutated sample data and the event loop is not flooded by individual
-    // timestamps.
-    scene.waveformTraceSnapshots(std::move(pendingWaveformSnapshots));
+  if (completedTime >= operationStartTime)
+    liveCredit = std::max(0.0, liveCredit - (completedTime - operationStartTime));
+  if (!pendingWaveformSnapshots.empty()) {
+    // The executor waits for the GUI to consume this batch before its next job.
+    QList<QPair<qulonglong, std::vector<BusValue>>> snapshots;
+    snapshots.reserve(static_cast<qsizetype>(pendingWaveformSnapshots.size()));
+    for (auto& snapshot : pendingWaveformSnapshots)
+      snapshots.push_back(std::move(snapshot));
     pendingWaveformSnapshots.clear();
+    if (liveJob)
+      scene.waveformLiveTraceSnapshots(std::move(snapshots));
+    else
+      scene.waveformTraceSnapshots(std::move(snapshots));
   }
 
-  // Use deferred deletion to prevent access violations if events are still pending in
-  // the queue
-  if (completionTimer) {
-    completionTimer->stop();
-    completionTimer->deleteLater();
-    completionTimer = nullptr;
-  }
+  if (recordingEnabled)
+    scene.waveformTraceTimeAdvanced(completedTime);
+
+  // Qt objects are retired on the GUI thread after the operation completes.
   if (dialogTimer) {
     dialogTimer->stop();
     dialogTimer->deleteLater();
@@ -493,44 +628,194 @@ void DiagramSceneSimulationController::finishJob()
     view->setEnabled(true);
   refreshGraphicalOutputs();
   scene.update();
+  finishingJob = false;
 
-  if (!jobException)
+  if (!jobException
+      && (jobResult == Simulator::RunResult::Completed
+          || jobResult == Simulator::RunResult::Yielded)) {
+    if (foregroundJob)
+      lastLiveTime = std::chrono::steady_clock::now();
+    if (queuedReplay) {
+      auto replay = std::move(*queuedReplay);
+      queuedReplay.reset();
+      simulateEditedWaveform(replay.first, std::move(replay.second));
+      return;
+    }
+    if (traceConfigurationPending) {
+      traceConfigurationPending = false;
+      refreshTraceConfiguration();
+      return;
+    }
+    if (!queuedInputs.empty()) {
+      auto input = std::move(queuedInputs.front());
+      queuedInputs.pop_front();
+      handleInputToggled(std::move(input.bus), input.value, std::move(input.source));
+      return;
+    }
+    resumeLiveSimulation();
     return;
+  }
 
+  liveEnabled = false;
+  queuedInputs.clear();
+  if (!jobException) {
+    if (jobResult == Simulator::RunResult::StepLimitReached)
+      simulationUiLog.error("Simulation stopped at the configured step limit");
+    return;
+  }
+  QString message;
   try {
     std::rethrow_exception(jobException);
   } catch (const std::exception& error) {
-    simulationUiLog.error(std::format("Simulation failed: {}", error.what()));
+    message = QString::fromUtf8(error.what());
   } catch (...) {
-    simulationUiLog.error("Simulation failed with an unknown error");
+    message = QObject::tr("Simulation failed with an unknown error");
   }
   jobException = nullptr;
+  simulationUiLog.error(message.toStdString());
+  if (foregroundJob) {
+    scene.setInteractionMode(DiagramScene::InteractionMode::NORMAL_MODE);
+    inputDialog::warning(scene.views().isEmpty() ? nullptr : scene.views().first(),
+                         QObject::tr("Simulation"), message);
+  }
+}
+
+void DiagramSceneSimulationController::accrueLiveTime()
+{
+  if (!liveEnabled || waveformEditing)
+    return;
+  const auto now = std::chrono::steady_clock::now();
+  if (liveRate > 0) {
+    const double elapsed = std::chrono::duration<double>(now - lastLiveTime).count();
+    liveCredit += elapsed * liveRate;
+    // A long wait until a distant deadline is intentional, not catch-up backlog.
+    // Cap only the credit beyond the next deadline. Fully idle time stays lazy.
+    if (completedNextEvent) {
+      const auto distance = static_cast<double>(*completedNextEvent - completedTime);
+      liveCredit = std::min(liveCredit, distance + std::max(1.0, liveRate * 0.25));
+    }
+  }
+  lastLiveTime = now;
+}
+
+void DiagramSceneSimulationController::resumeLiveSimulation()
+{
+  if (!liveEnabled || !simulator || waveformEditing)
+    return;
+  if (SimulationSpeedSettings::instance().unitsPerSecond() != liveRate
+      || recordingEnabled != (liveRate != 0)) {
+    advanceLiveSimulation();
+    return;
+  }
+  if (!completedNextEvent)
+    return;  // No polling for idle circuits. Inputs and speed changes wake the executor.
+  accrueLiveTime();
+  if (liveRate == 0) {
+    liveTimer->start(0);
+    return;
+  }
+  const auto distance = *completedNextEvent - completedTime;
+  const auto milliseconds =
+      std::max(0.0, (static_cast<double>(distance) - liveCredit) * 1000.0 / liveRate);
+  liveTimer->start(static_cast<int>(
+      std::min<double>(std::ceil(milliseconds), std::numeric_limits<int>::max())));
+}
+
+void DiagramSceneSimulationController::updateTracingForSpeed()
+{
+  // Called exclusively by the executor, with the GUI-captured live rate.
+  recordingEnabled = executionMode == ExecutionMode::RunToSettle || liveRate != 0;
+  if (simulator)
+    simulator->setTracingEnabled(recordingEnabled);
+}
+
+void DiagramSceneSimulationController::advanceLiveSimulation()
+{
+  if (!liveEnabled || !isJobFinished() || !simulator || waveformEditing)
+    return;
+  accrueLiveTime();
+  const int               rate = SimulationSpeedSettings::instance().unitsPerSecond();
+  const bool              speedChanged = rate != liveRate;
+  std::optional<uint64_t> duration;
+  if (liveRate > 0) {
+    duration = availableDuration(liveCredit, completedTime);
+    if (*duration == 0 && !speedChanged && recordingEnabled == (rate != 0)) {
+      resumeLiveSimulation();
+      return;
+    }
+  }
+  if (speedChanged && !duration)
+    duration = 0;
+  liveRate = rate;
+  if (speedChanged)
+    liveCredit = 0;
+  startJob(
+      [this, duration, speedChanged] {
+        if (!speedChanged)
+          updateTracingForSpeed();
+        const auto isCancelled = [this] { return isJobCancellationRequested(); };
+        const auto started     = std::chrono::steady_clock::now();
+        const auto target      = duration
+                                     ? std::optional(simulator->getCurrentTime() + *duration)
+                                     : std::nullopt;
+        auto       result      = Simulator::RunResult::Completed;
+        for (int batch = 0; batch < 128; ++batch) {
+          result = simulator->runSlice(
+              target ? std::optional(*target - simulator->getCurrentTime())
+                     : std::nullopt,
+              1, isCancelled);
+          if (result != Simulator::RunResult::Yielded
+              || std::chrono::steady_clock::now() - started
+                     >= std::chrono::milliseconds(5))
+            break;
+        }
+        if (speedChanged)
+          updateTracingForSpeed();
+        return result;
+      },
+      false);
+}
+
+void DiagramSceneSimulationController::setWaveformEditing(const bool editing)
+{
+  waveformEditing = editing;
+  liveTimer->stop();
+  if (!editing && isJobFinished()) {
+    lastLiveTime = std::chrono::steady_clock::now();
+    resumeLiveSimulation();
+  }
 }
 
 void DiagramSceneSimulationController::cancelAndWait()
 {
-  // Teardown must outlive the worker because its callbacks capture controller state.
-  if (!isJobFinished())
-    requestJobCancellation();
-
+  ++jobGeneration;  // Invalidate queued GUI completions before joining.
+  requestJobCancellation();
 #ifndef __EMSCRIPTEN__
-  // Assigning an empty std::jthread forces a block and automatically joins the active
-  // worker
-  worker = std::jthread{};
+  if (worker.joinable()) {
+    {
+      std::lock_guard lock(workerMutex);
+      worker.request_stop();
+    }
+    workerReady.notify_all();
+    worker.join();
+  }
+  {
+    std::lock_guard lock(workerMutex);
+    pendingCommand.reset();
+  }
 #endif
-
-  setJobFinished(true);
+  jobFinished  = true;
+  jobException = nullptr;
+  jobResult    = Simulator::RunResult::Cancelled;
+  queuedInputs.clear();
+  queuedReplay.reset();
+  traceConfigurationPending = false;
   finishJob();
 }
 
 bool DiagramSceneSimulationController::isJobFinished() const
 {
-  return jobFinished.load(std::memory_order_acquire);
-}
-
-void DiagramSceneSimulationController::setJobFinished(const bool finished)
-{
-  jobFinished.store(finished, std::memory_order_release);
+  return jobFinished && !finishingJob;
 }
 
 bool DiagramSceneSimulationController::isJobCancellationRequested() const
@@ -551,14 +836,19 @@ void DiagramSceneSimulationController::resetJobCancellation()
 DiagramSceneSimulationController::TraceConfiguration
 DiagramSceneSimulationController::collectTraceConfiguration() const
 {
-  std::vector<GraphicalIO*> inputs;
-  std::vector<GraphicalIO*> outputs;
+  std::vector<const GraphicalLogicComponent*> inputs;
+  std::vector<const GraphicalLogicComponent*> outputs;
 
   for (auto* item : scene.items()) {
-    if (auto* input = category_cast<GraphicalIO>(item, INPUT_CATEGORY)) {
-      inputs.push_back(input);
-    } else if (auto* output = category_cast<GraphicalIO>(item, OUTPUT_CATEGORY)) {
-      outputs.push_back(output);
+    const auto* component =
+        category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
+    if (!component || !component->getComponent())
+      continue;
+
+    switch (component->getComponent()->metadata().portRole) {
+      case PortRole::Input: inputs.push_back(component); break;
+      case PortRole::Output: outputs.push_back(component); break;
+      case PortRole::None: break;
     }
   }
 
@@ -570,6 +860,11 @@ DiagramSceneSimulationController::collectTraceConfiguration() const
 
   std::ranges::sort(inputs, byPosition);
   std::ranges::sort(outputs, byPosition);
+  // Keep manually driven inputs first to match the edited-waveform columns.
+  // Autonomous clocks still belong to the input group.
+  std::ranges::stable_partition(inputs, [](const GraphicalLogicComponent* input) {
+    return !std::dynamic_pointer_cast<Clock>(input->getComponent());
+  });
 
   TraceConfiguration trace;
   trace.buses.reserve(inputs.size() + outputs.size());
@@ -582,6 +877,8 @@ DiagramSceneSimulationController::collectTraceConfiguration() const
           component->getOutputs()[0]);
       trace.widths.push_back(static_cast<int>(component->getOutputs()[0].size()));
       ++trace.inputCount;
+      if (!std::dynamic_pointer_cast<Clock>(component))
+        ++trace.editableInputCount;
     }
   }
 

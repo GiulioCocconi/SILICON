@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,7 +41,8 @@ struct Sample {
 
 struct Trace {
   std::vector<Signal> signalDefinitions;
-  std::vector<Sample> samples;
+  std::deque<Sample>  samples;
+  uint64_t            endTime    = 0;
   int                 inputCount = 0;
 };
 
@@ -49,6 +51,9 @@ void resetTrace(Trace& trace, std::vector<Signal> signalDefinitions, int inputCo
 void appendSnapshot(Trace& trace, uint64_t time, std::vector<core::BusValue> values);
 
 void appendSnapshots(Trace& trace, std::span<const Sample> samples);
+
+/** @brief Keeps the newest samples and returns the number removed from the front. */
+std::size_t trimSnapshots(Trace& trace, std::size_t maximumSamples);
 
 [[nodiscard]] std::size_t signalWidth(const Trace& trace, int signalIndex);
 

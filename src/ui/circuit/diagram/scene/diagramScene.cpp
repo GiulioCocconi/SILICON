@@ -243,7 +243,9 @@ namespace {
 
     // Derive the count from the scene so cancellation, undo, and loading need
     // no separate counter state. Skip names retained after deletion or renaming.
-    auto name = *defaultName + std::to_string(count);
+    auto name = component.getComponent()->typeName() == Clock::Type && count == 1
+                    ? *defaultName
+                    : *defaultName + std::to_string(count);
     while (usedNames.contains(name))
       name = *defaultName + std::to_string(++count);
     component.applyProperty("name", name);
@@ -1187,6 +1189,13 @@ bool DiagramScene::cancelCurrentInteraction()
 
 void DiagramScene::setInteractionMode(const InteractionMode newMode, const bool force)
 {
+#ifdef __EMSCRIPTEN__
+  // Cooperative input jobs service GUI events while still using the session.
+  // Keep the scene and session intact until the job returns to its caller.
+  if (getInteractionMode() == InteractionMode::SIMULATION_MODE
+      && !simulationController->isJobFinished())
+    return;
+#endif
   cancelComponentResize();
   cancelMixedDrag();
   cancelWireDrag();
@@ -1677,6 +1686,12 @@ void DiagramScene::setFstTraceFile(std::optional<std::string> fileName)
 bool DiagramScene::isFstTracingEnabled() const
 {
   return simulationController->isFstTracingEnabled();
+}
+
+void DiagramScene::setIoInteractionsEnabled(const bool enabled)
+{
+  ioInteractionsEnabled = enabled;
+  simulationController->setWaveformEditing(!enabled);
 }
 
 void DiagramScene::simulateEditedWaveform(const qulonglong    duration,
