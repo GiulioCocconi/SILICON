@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <core/component.hpp>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -72,10 +73,24 @@ namespace settings {
       .defaultValue    = QString::fromLatin1(LIGHT_THEME),
   };
 
+  inline const Definition ExecutionMode = {
+      .name         = QStringLiteral("simulation/mode"),
+      .defaultValue = QStringLiteral("continuous"),
+  };
+
+  inline const Definition UnitsPerSecond = {
+      .name         = QStringLiteral("simulation/unitsPerSecond"),
+      .defaultValue = 10,
+      .help         = QStringLiteral(
+          "Simulation time units advanced per real second in simulation mode. "
+                  "0 means real-time (maximum speed), with waveform tracing disabled."),
+  };
+
   inline const Definition MaxSimulationSteps = {
       .name         = QStringLiteral("simulation/maxSteps"),
       .defaultValue = 100000,
-      .help = QStringLiteral("Maximum number of simulation steps before stopping a run."),
+      .help = QStringLiteral("Maximum timestamp batches for a bounded run or Run to "
+                             "settle; Continuous has no step limit."),
   };
 
   inline const Definition MaxTransitionsPerDeltaCycle = {
@@ -98,10 +113,32 @@ namespace settings {
  * @brief Snapshot of the common application settings used at runtime.
  */
 struct CommonSettingsValues {
+  simulation::ExecutionMode executionMode  = simulation::ExecutionMode::Continuous;
+  int     unitsPerSecond = 10;
   QString theme          = SILICON::ui::settings::Theme.defaultValue.toString();
   int maxSimulationSteps = SILICON::ui::settings::MaxSimulationSteps.defaultValue.toInt();
   int maxTransitionsPerDeltaCycle =
       SILICON::ui::settings::MaxTransitionsPerDeltaCycle.defaultValue.toInt();
+};
+
+/** @brief GUI-thread pacing configuration shared by settings and simulation scenes. */
+class SimulationSpeedSettings final : public QObject {
+  Q_OBJECT
+public:
+  static SimulationSpeedSettings& instance();
+  [[nodiscard]] int               unitsPerSecond() const noexcept { return value; }
+  void                            setUnitsPerSecond(int unitsPerSecond);
+  [[nodiscard]] simulation::ExecutionMode executionMode() const { return mode; }
+  void setExecutionMode(simulation::ExecutionMode executionMode);
+
+signals:
+  void unitsPerSecondChanged(int unitsPerSecond);
+  void executionModeChanged();
+
+private:
+  SimulationSpeedSettings()       = default;
+  int                       value = 10;
+  simulation::ExecutionMode mode  = simulation::ExecutionMode::Continuous;
 };
 
 /**

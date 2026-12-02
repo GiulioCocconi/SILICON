@@ -18,10 +18,13 @@
 #pragma once
 
 #ifndef __EMSCRIPTEN__
+  #include <condition_variable>
+  #include <mutex>
   #include <thread>
 #endif
 
 #include <atomic>
+#include <deque>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -37,10 +40,11 @@
 #include <core/siliconFst.hpp>
 #include <core/siliconWaveform.hpp>
 #include <core/simulationSession.hpp>
+#include <chrono>
 
 class QProgressDialog;
 class QTimer;
-
+class QObject;
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -83,6 +87,9 @@ public:
    */
   bool enterSimulationMode();
 
+  /** @brief Returns whether the active job has completed. */
+  [[nodiscard]] bool isJobFinished() const;
+
   /**
    * @brief Leaves interactive simulation mode and clears runtime state.
    */
@@ -111,6 +118,7 @@ public:
    * @brief Clears waveform state after the scene has been fully emptied.
    */
   void clearWaveformTrace();
+  void setWaveformEditing(bool editing);
 
   /**
    * @brief Runs the circuit from an edited input waveform and publishes output trace.
@@ -123,7 +131,7 @@ public:
   /**
    * @brief Returns whether FST tracing is currently enabled.
    */
-  [[nodiscard]] bool isFstTracingEnabled() const { return fstTraceFile.has_value(); }
+  [[nodiscard]] bool isFstTracingEnabled() const;
 
 private:
   /** @brief Ordered buses and group metadata used by waveform tracing. */
@@ -131,6 +139,7 @@ private:
     std::vector<CircuitWriter::NamedBus> buses;          /**< Buses to sample */
     QList<int>                              widths;         /**< Bus widths */
     int                                     inputCount = 0; /**< Leading input buses */
+    int                                     editableInputCount = 0; /**< Manual inputs */
   };
 
   /**
@@ -147,7 +156,9 @@ private:
    * @brief Starts one cancellable simulation operation and its progress UI.
    * @param job Operation that checks jobCancellationRequested cooperatively
    */
-  void startJob(std::function<Simulator::RunResult()> job);
+  void startJob(std::function<Simulator::RunResult()> job, bool foreground = true);
+  void dispatch(std::function<void()> job);
+  void accrueLiveTime();
 
   /**
    * @brief Configures progress dialog, timers, and locks the views before a job.
@@ -160,12 +171,6 @@ private:
   /** @brief Requests cancellation and waits for the active job before teardown. */
   void cancelAndWait();
 
-  /** @brief Returns whether the active job has completed. */
-  [[nodiscard]] bool isJobFinished() const;
-
-  /** @brief Publishes whether the active job has completed. */
-  void setJobFinished(bool finished);
-
   /** @brief Returns whether cancellation has been requested for the active job. */
   [[nodiscard]] bool isJobCancellationRequested() const;
 
@@ -175,6 +180,11 @@ private:
   /** @brief Clears cancellation state before starting a job. */
   void resetJobCancellation();
 
+  void resumeLiveSimulation();
+  void advanceLiveSimulation();
+  /** @brief Applies the speed's tracing policy while no worker is using the simulator. */
+  void updateTracingForSpeed();
+
   /** @brief Rebuilds the waveform viewer's signal-name configuration. */
   void resetTrace(const TraceConfiguration& trace);
 
@@ -182,9 +192,11 @@ private:
    * @brief Applies trace buses, snapshot collection, and optional FST output.
    * @param trace Trace buses collected from the scene
    * @param traceFile Optional destination for FST output
+   * @param tracingEnabled Whether snapshots should be recorded at the current speed
    */
   void configureSimulatorTrace(const TraceConfiguration&         trace,
-                               const std::optional<std::string>& traceFile);
+                               const std::optional<std::string>& traceFile,
+                               bool                              tracingEnabled);
 
   /** @brief Host scene that owns the graphical items and Qt signals */
   DiagramScene& scene;
@@ -198,11 +210,37 @@ private:
 #ifndef __EMSCRIPTEN__
   /** @brief Native worker synchronization */
   std::jthread worker;
+  std::mutex                        workerMutex;
+  std::condition_variable           workerReady;
+  std::optional<std::function<void()>> pendingCommand;
 #endif
 
-  /** @brief Platform-agnostic thread-safe job state */
+  std::unique_ptr<QObject> completionContext;
+  uint64_t                 jobGeneration             = 0;
+  bool                     finishingJob              = false;
+  bool                     foregroundJob             = false;
+  bool                     liveJob                   = false;
+  bool                     waveformEditing           = false;
+  bool                     traceConfigurationPending = false;
+  std::optional<std::pair<qulonglong, std::vector<Sample>>> queuedReplay;
+
+  // Written by the executor; read by the GUI only after job completion.
+  bool recordingEnabled = true;
+
+  ExecutionMode           executionMode = ExecutionMode::Continuous;
+  uint64_t                completedTime = 0;
+  std::optional<uint64_t> completedNextEvent;
+  uint64_t                operationStartTime = 0;
+  struct InputChange {
+    Bus               bus;
+    BusValue          value;
+    Component_weakPtr source;
+  };
+  std::deque<InputChange> queuedInputs;
+
+  /** @brief Cancellation is shared with the executor; completion is GUI-owned. */
   std::atomic_bool jobCancellationRequested = false;
-  std::atomic_bool jobFinished              = true;
+  bool             jobFinished              = true;
 
   /** @brief Result produced by the latest simulation operation */
   Simulator::RunResult jobResult = Simulator::RunResult::Completed;
@@ -213,14 +251,17 @@ private:
   /** @brief Delayed cancellation dialog for long-running jobs */
   QProgressDialog* progressDialog = nullptr;
 
-  /** @brief GUI timer that detects job completion without blocking the event loop */
-  QTimer* completionTimer = nullptr;
-
   /** @brief GUI timer that prevents the progress dialog flashing for short jobs */
   QTimer* dialogTimer = nullptr;
 
+  QTimer*                               liveTimer   = nullptr;
+  bool                                  liveEnabled = false;
+  int                                   liveRate    = 10;
+  double                                liveCredit  = 0;
+  std::chrono::steady_clock::time_point lastLiveTime;
+
   /** @brief Worker-produced snapshots delivered to the viewer as one GUI batch */
-  QList<QPair<qulonglong, std::vector<BusValue>>> pendingWaveformSnapshots;
+  std::deque<QPair<qulonglong, std::vector<BusValue>>> pendingWaveformSnapshots;
 };
 
 }  // namespace SILICON::ui

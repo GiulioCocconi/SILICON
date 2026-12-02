@@ -16,6 +16,7 @@
  */
 
 #include "io.hpp"
+#include <limits>
 
 #include <algorithm>
 #include <array>
@@ -81,6 +82,56 @@ namespace {
   }
 
 }  // namespace
+
+Clock::Clock() : BoundaryIoComponent({}, {Bus{}})
+{
+  static const auto nameDefinition =
+      propertyDefinition("name", std::string("clk"), BoundaryNameDescription);
+  defineProperty<nameDefinition>();
+  static const auto highTime = propertyDefinition(
+      "highTime", 5, "Time spent HIGH in simulation units.", {.minimum = 1});
+  static const auto lowTime = propertyDefinition(
+      "lowTime", 5, "Time spent LOW in simulation units.", {.minimum = 1});
+  static const auto initialHigh = propertyDefinition(
+      "initialHigh", false,
+      "Initial clock level; the first edge follows its configured duration.");
+  defineProperty<highTime>();
+  defineProperty<lowTime>();
+  defineProperty<initialHigh>();
+  outputs.clear();
+}
+
+Clock::Clock(Wire_ptr output) : Clock()
+{
+  outputs = {Bus{std::move(output)}};
+}
+
+std::vector<PortDescription> Clock::portDescriptions() const
+{
+  return {{"clk", PortDirection::Output, 0, 1, "Autonomous clock signal."}};
+}
+
+void Clock::simulate(SILICON::simulation::Simulator&     sim,
+                     const SILICON::simulation::Context& context)
+{
+  if (outputs.empty() || !outputWire(0))
+    return;
+  if (context.initialEvaluation) {
+    if (sim.isWakeupActive(nextWakeup, weak_from_this()))
+      return;
+    high = getPropertyValue<bool>("initialHigh").value();
+  } else if (context.wakeupEvent && *context.wakeupEvent == nextWakeup) {
+    high = !high;
+  } else {
+    return;
+  }
+  sim.updateWire(outputWire(0), high ? State::HIGH : State::LOW, 0, weak_from_this());
+  const auto delay =
+      static_cast<uint64_t>(getPropertyValue<int>(high ? "highTime" : "lowTime").value());
+  nextWakeup = delay <= std::numeric_limits<uint64_t>::max() - sim.getCurrentTime()
+                   ? sim.scheduleWakeup(weak_from_this(), delay)
+                   : 0;
+}
 
 ConstantComponent::ConstantComponent()
 {

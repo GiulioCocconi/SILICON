@@ -48,6 +48,7 @@ void registerAllComponents(ComponentRegistry& registry)
   registerComponent<XorGate>(registry);
 
   registerComponent<ConstantComponent>(registry);
+  registerComponent<Clock>(registry);
   registerComponent<DummyInputComponent>(registry);
   registerComponent<DummyBusInputComponent>(registry);
   registerComponent<DummyOutputComponent>(registry);

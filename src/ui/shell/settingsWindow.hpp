@@ -90,6 +90,7 @@ private:
   QVector<QKeySequenceEdit*> shortcutEditors;
 
   QComboBox*        themeCombo;
+  QSpinBox*         unitsPerSecondSpinBox;
   QSpinBox*         maxSimulationStepsSpinBox;
   QSpinBox*         maxTransitionsPerDeltaCycleSpinBox;
   QFormLayout*      keybindingsLayout;

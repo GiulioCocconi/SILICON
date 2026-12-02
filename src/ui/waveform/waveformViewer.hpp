@@ -76,7 +76,7 @@ public:
    * @param names Ordered signal labels
    * @param samples Viewer-owned sample storage observed without copying
    */
-  void setTrace(const QStringList& names, const std::vector<Sample>& samples);
+  void setTrace(const QStringList& names, const std::deque<Sample>& samples);
 
   /**
    * @brief Displays a trace and updates signal grouping.
@@ -84,10 +84,12 @@ public:
    * @param samples Viewer-owned sample storage observed without copying
    * @param inputCount Number of leading signals belonging to the input group
    */
-  void setTrace(const QStringList& names, const std::vector<Sample>& samples,
+  void setTrace(const QStringList& names, const std::deque<Sample>& samples,
                 int inputCount);
 
   /** @brief Sets per-signal display formats used for bus labels. */
+  void setTraceEndTime(quint64 time);
+
   void setSignalFormats(const std::vector<SILICON::core::BusValueFormat>& formats);
 
   /**
@@ -183,10 +185,10 @@ private:
   /**
    * @brief Non-owning view of Viewer's sample storage.
    *
-   * The viewer owns the canvas and its sample vector, so this remains valid for the
+   * The viewer owns the canvas and its sample deque, so this remains valid for the
    * canvas lifetime and avoids copying the complete trace on every refresh.
    */
-  const std::vector<Sample>*                 traceSamples             = nullptr;
+  const std::deque<Sample>*                  traceSamples             = nullptr;
   double                                     pixelsPerTick            = 12.0;
   int                                        inputSignalCount         = 0;
   int                                        selectedSampleIndex      = -1;
@@ -202,7 +204,9 @@ private:
   quint64                                    editDragEndTime          = 0;
   std::vector<SILICON::core::BusValueFormat> signalFormats;
 
+  quint64               traceEndTime = 0;
   [[nodiscard]] quint64 endTime() const;
+  [[nodiscard]] quint64 timeOrigin() const;
   [[nodiscard]] int     xForTime(quint64 time) const;
   /** @brief Converts an x-coordinate into a clamped simulation timestamp. */
   [[nodiscard]] quint64        timeForX(int x) const;
@@ -237,9 +241,10 @@ public slots:
    * @param signalNames Ordered signal labels
    * @param inputCount Number of leading signals belonging to the input group
    * @param signalWidths Width of each signal in bits
+   * @param editableInputCount Number of leading editable inputs; -1 uses inputCount
    */
   void resetTrace(const QStringList& signalNames, int inputCount,
-                  const QList<int>& signalWidths);
+                  const QList<int>& signalWidths, int editableInputCount = -1);
 
   /**
    * @brief Appends a batch of snapshots with a single deferred UI refresh.
@@ -247,6 +252,11 @@ public slots:
    */
   void
   appendSnapshots(const QList<QPair<qulonglong, std::vector<core::BusValue>>>& snapshots);
+
+  /** @brief Appends live samples, retaining the newest 10,000. */
+  void advanceTraceTime(qulonglong time);
+
+  void appendLiveSnapshots(const QList<QPair<qulonglong, std::vector<core::BusValue>>>& snapshots);
 
   /**
    * @brief Enables input-waveform editing mode.
@@ -281,6 +291,7 @@ private:
   QLineEdit*        endEdit;
 
   Trace                                      trace;
+  int                                        inputGroupCount     = 0;
   int                                        selectedSampleIndex = -1;
   int                                        selectedSignalIndex = -1;
   double                                     pixelsPerTick       = 12.0;

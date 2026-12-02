@@ -348,6 +348,76 @@ QPoint ioPortPosition(const QRectF& shapeRect, const IoPortOrientation orientati
 // --- Constant
 // -------------------------------------------------------------------------
 
+GraphicalClock::GraphicalClock(QGraphicsItem* parent)
+  : GraphicalIO(ItemCategory::Input, std::make_shared<Clock>(std::make_shared<Wire>()),
+                new ThemedSvgItem(getOffShapePath()), parent)
+{
+  isEditable = true;
+  setPorts({}, {{"clk", QPoint(80, 20)}});
+  installPortOrientationCallback();
+  installNameCallback();
+  applyStartValue();
+}
+
+void GraphicalClock::installNameCallback()
+{
+  QPointer<GraphicalClock> safeThis(this);
+  std::weak_ptr<Component> boundComponent = associatedComponent;
+  associatedComponent->setPropertyCallback(
+      "name", [safeThis, boundComponent](const PropertyValue& value) {
+        if (safeThis && safeThis->getComponent() == boundComponent.lock())
+          safeThis->prepareSceneBoundsChange();
+        return value;
+      });
+}
+
+void GraphicalClock::setComponent(const Component_ptr& component)
+{
+  GraphicalIO::setComponent(component);
+  installNameCallback();
+}
+
+void GraphicalClock::applyStartValue()
+{
+  const auto initialHigh = associatedComponent->getPropertyValue<bool>("initialHigh");
+  const auto state       = initialHigh.value_or(false) ? State::HIGH : State::LOW;
+  setState(state);
+
+  for (auto bus : associatedComponent->getOutputs())
+    (void)bus.forceSetCurrentValue({state}, associatedComponent->weak_from_this());
+}
+
+void GraphicalClock::resetSimulationState()
+{
+  applyStartValue();
+}
+
+void GraphicalClock::setState(const State state)
+{
+  if (skinState == state)
+    return;
+
+  skinState = state;
+  setItemShape(new ThemedSvgItem((skinState == State::HIGH) ? getOnShapePath()
+                                                            : getOffShapePath()));
+}
+
+void GraphicalClock::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
+                           QWidget* widget)
+{
+  painter->setFont(UI_FONT);
+  const auto name = getComponentName();
+  if (!name.isEmpty())
+    painter->drawText(componentNameRect(name), Qt::AlignLeft | Qt::AlignVCenter, name);
+  GraphicalLogicComponent::paint(painter, option, widget);
+}
+
+QRectF GraphicalClock::boundingRect() const
+{
+  return GraphicalLogicComponent::boundingRect().united(
+      componentNameRect(getComponentName()));
+}
+
 GraphicalConstant::GraphicalConstant(QGraphicsItem* parent)
   : GraphicalLogicComponent(std::make_shared<ConstantComponent>(std::make_shared<Wire>(),
                                                                 BusValue{State::LOW}),

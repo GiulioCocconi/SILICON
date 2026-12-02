@@ -28,7 +28,6 @@
 #include <cstdio>
 #include <functional>
 #include <limits>
-#include <set>
 
 using namespace SILICON::simulation;
 
@@ -300,6 +299,146 @@ TEST(PeriodicEvents, RepeatedWritesFromOneSourceKeepItsLastValue)
   EXPECT_EQ(wire->getCurrentState(), State::HIGH);
 }
 
+class ClockTest : public testing::Test {
+protected:
+  static void SetUpTestSuite() { registerAllComponents(ComponentRegistry::instance()); }
+};
+
+TEST_F(ClockTest, AsymmetricDurationsAndInitialLevels)
+{
+  for (const bool initialHigh : {false, true}) {
+    auto wire  = std::make_shared<Wire>();
+    auto clock = std::make_shared<Clock>(wire);
+    clock->setProperties({{"highTime", 2}, {"lowTime", 3}, {"initialHigh", initialHigh}});
+    Simulator sim(std::make_shared<Circuit>(Component_set{clock}, false));
+    EXPECT_EQ(wire->getCurrentState(), initialHigh ? State::HIGH : State::LOW);
+    std::vector<std::pair<uint64_t, State>> samples;
+    sim.setTraceBuses({{"clk", Bus{wire}}});
+    sim.setTraceSink([&](uint64_t time, const std::vector<BusValue>& values) {
+      samples.emplace_back(time, values[0][0]);
+    });
+    ASSERT_EQ(sim.run(10), Simulator::RunResult::Completed);
+    const auto first     = initialHigh ? 2 : 3;
+    const auto nextState = initialHigh ? State::LOW : State::HIGH;
+    const auto initial   = initialHigh ? State::HIGH : State::LOW;
+    const std::vector<std::pair<uint64_t, State>> expected{{0, initial},
+                                                           {first, nextState},
+                                                           {5, initial},
+                                                           {first + 5, nextState},
+                                                           {10, initial}};
+    EXPECT_EQ(samples, expected);
+  }
+}
+
+TEST_F(ClockTest, ConfigurationRejectsNonpositiveDurations)
+{
+  Clock clock;
+  EXPECT_THROW(clock.setProperty("highTime", 0), std::invalid_argument);
+  EXPECT_THROW(clock.setProperty("lowTime", -1), std::invalid_argument);
+  EXPECT_EQ(clock.getPropertyValue<int>("highTime"), 5);
+  EXPECT_EQ(clock.getPropertyValue<int>("lowTime"), 5);
+}
+
+TEST_F(ClockTest, SavedConfigurationAndFreshSessionsRestartClock)
+{
+  auto wire  = std::make_shared<Wire>();
+  auto clock = std::make_shared<Clock>(wire);
+  clock->setProperties({{"name", std::string("clk2")},
+                        {"portOrientation", std::string("UP")},
+                        {"highTime", 2},
+                        {"lowTime", 3},
+                        {"initialHigh", true}});
+  Circuit source(Component_set{clock}, false);
+  auto    circuit = std::make_shared<Circuit>(
+      deserializeCircuitDocument(source.serialize(), ComponentRegistry::instance()));
+  const auto restored = circuit->getComponentToVertex().begin()->first;
+  EXPECT_EQ(restored->typeName(), Clock::Type);
+  EXPECT_EQ(restored->getProperties(), clock->getProperties());
+  const auto ports = circuit->getInputPorts();
+  ASSERT_EQ(ports.size(), 1);
+  EXPECT_EQ(ports[0].name, "clk2");
+  EXPECT_EQ(ports[0].id, clock->portId());
+  const auto output = restored->outputBuses()[0][0];
+  {
+    Session session(circuit);
+    ASSERT_EQ(session.run(2), Simulator::RunResult::Completed);
+    EXPECT_EQ(output->getCurrentState(), State::LOW);
+  }
+  Session fresh(circuit);
+  EXPECT_EQ(fresh.getCurrentTime(), 0);
+  EXPECT_EQ(output->getCurrentState(), State::HIGH);
+  EXPECT_EQ(fresh.nextEventTime(), 2);
+  EXPECT_EQ(fresh.runSlice(5, 1), Simulator::RunResult::Yielded);
+  EXPECT_EQ(fresh.getCurrentTime(), 2);
+}
+
+TEST_F(ClockTest, NestedClockBoundariesUseTheExternalClock)
+{
+  class Resolver : public CircuitResolver {
+  public:
+    std::string          leaf;
+    std::string          nested;
+    SubcircuitDefinition resolve(std::string_view slug) const override
+    {
+      return parseCircuitDocument(slug == "leaf" ? leaf : nested,
+                                  ComponentRegistry::instance(), this);
+    }
+  } resolver;
+  auto innerWire = std::make_shared<Wire>();
+  auto clock     = std::make_shared<Clock>(innerWire);
+  auto inverted  = std::make_shared<Wire>();
+  auto inverter  = std::make_shared<NotGate>(innerWire, inverted);
+  inverter->setProperty("delay", 0);
+  auto output   = std::make_shared<DummyOutputComponent>(Bus{inverted}, "out");
+  resolver.leaf = Circuit(Component_set{clock, inverter, output}, false).serialize();
+  auto leaf     = std::make_shared<SubcircuitComponent>(&resolver);
+  leaf->setProperty("slug", std::string("leaf"));
+  auto nestedWire      = std::make_shared<Wire>();
+  auto nestedInputWire = std::make_shared<Wire>();
+  auto nestedInput = std::make_shared<DummyInputComponent>(Bus{nestedInputWire}, "clk");
+  leaf->setInput(0, Bus{nestedInputWire});
+  leaf->setOutput(0, Bus{nestedWire});
+  auto nestedOutput = std::make_shared<DummyOutputComponent>(Bus{nestedWire}, "out");
+  resolver.nested =
+      Circuit(Component_set{nestedInput, leaf, nestedOutput}, false).serialize();
+  auto first  = std::make_shared<SubcircuitComponent>(&resolver);
+  auto second = std::make_shared<SubcircuitComponent>(&resolver);
+  first->setProperty("slug", std::string("nested"));
+  second->setProperty("slug", std::string("nested"));
+  auto a             = std::make_shared<Wire>();
+  auto b             = std::make_shared<Wire>();
+  auto externalWire  = std::make_shared<Wire>();
+  auto externalClock = std::make_shared<Clock>(externalWire);
+  externalClock->setProperties({{"highTime", 2}, {"lowTime", 3}});
+  first->setInput(0, Bus{externalWire});
+  second->setInput(0, Bus{externalWire});
+  first->setOutput(0, Bus{a});
+  second->setOutput(0, Bus{b});
+  Session session(
+      std::make_shared<Circuit>(Component_set{externalClock, first, second}, false), {},
+      &resolver);
+  EXPECT_EQ(a->getCurrentState(), State::HIGH);
+  EXPECT_EQ(b->getCurrentState(), State::HIGH);
+  ASSERT_EQ(session.run(3), Simulator::RunResult::Completed);
+  EXPECT_EQ(a->getCurrentState(), State::LOW);
+  EXPECT_EQ(b->getCurrentState(), State::LOW);
+  ASSERT_EQ(session.run(2), Simulator::RunResult::Completed);
+  EXPECT_EQ(a->getCurrentState(), State::HIGH);
+  EXPECT_EQ(b->getCurrentState(), State::HIGH);
+}
+
+TEST_F(ClockTest, ClockDoesNotEvaluateUnrelatedComponents)
+{
+  auto clock        = std::make_shared<Clock>(std::make_shared<Wire>());
+  auto unrelated    = std::make_shared<PeriodicProbe>();
+  int  count        = 0;
+  unrelated->action = [&](Simulator&, const Context&) { ++count; };
+  Simulator sim(std::make_shared<Circuit>(Component_set{clock, unrelated}, false));
+  ASSERT_EQ(count, 1);
+  EXPECT_EQ(sim.run(50), Simulator::RunResult::Completed);
+  EXPECT_EQ(count, 1);
+}
+
 TEST(PeriodicEvents, DelayedWriteAfterStagedWriteUsesTheCommittedLevel)
 {
   auto      wire   = std::make_shared<Wire>(State::LOW);
@@ -315,6 +454,22 @@ TEST(PeriodicEvents, DelayedWriteAfterStagedWriteUsesTheCommittedLevel)
   ASSERT_EQ(sim.run(5), Simulator::RunResult::Completed);
   EXPECT_EQ(wire->getCurrentState(), State::HIGH);
   ASSERT_EQ(sim.run(1), Simulator::RunResult::Completed);
+  EXPECT_EQ(wire->getCurrentState(), State::LOW);
+}
+
+TEST_F(ClockTest, FullEvaluationPreservesPhaseAndDoesNotDuplicateWakeups)
+{
+  auto      wire  = std::make_shared<Wire>();
+  auto      clock = std::make_shared<Clock>(wire);
+  Simulator sim(std::make_shared<Circuit>(Component_set{clock}, false));
+  EXPECT_EQ(sim.simulateBus(Bus{wire}), Simulator::RunResult::Completed);
+  EXPECT_EQ(sim.run(2), Simulator::RunResult::Completed);
+  EXPECT_EQ(sim.simulateBus(Bus{wire}), Simulator::RunResult::Completed);
+  EXPECT_EQ(sim.run(3), Simulator::RunResult::Completed);
+  EXPECT_EQ(wire->getCurrentState(), State::HIGH);
+  EXPECT_EQ(sim.run(2), Simulator::RunResult::Completed);
+  EXPECT_EQ(wire->getCurrentState(), State::HIGH);
+  EXPECT_EQ(sim.run(3), Simulator::RunResult::Completed);
   EXPECT_EQ(wire->getCurrentState(), State::LOW);
 }
 
@@ -340,6 +495,17 @@ TEST_F(PeriodicFixture, NextEventSkipsSupersededDelayedWrites)
   EXPECT_EQ(sim.nextEventTime(), 5);
   EXPECT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
   EXPECT_FALSE(sim.nextEventTime());
+}
+
+TEST_F(ClockTest, RunToSettleRejectsAutonomousComponentsBeforeEvaluation)
+{
+  auto wire    = std::make_shared<Wire>(State::UNKNOWN);
+  auto clock   = std::make_shared<Clock>(wire);
+  auto circuit = std::make_shared<Circuit>(Component_set{clock}, false);
+  EXPECT_THROW((void)Session(circuit, {}, nullptr, ExecutionMode::RunToSettle),
+               std::invalid_argument);
+  EXPECT_EQ(wire->getCurrentState(), State::UNKNOWN);
+  EXPECT_NO_THROW((void)Session(circuit, {}, nullptr, ExecutionMode::Continuous));
 }
 
 TEST_F(PeriodicFixture, WakeupOwnershipCannotBeClaimedByAnotherComponent)

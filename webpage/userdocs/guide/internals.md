@@ -36,7 +36,10 @@ The kernel is event driven:
    timestamp.
 4. A bounded `run(duration)` processes queued timestamps within the requested window and
    advances the clock to the end of the window. `runUntilIdle()` instead drains all
-   pending delayed events.
+   pending delayed events and component wakeups under its step limit.
+5. A component can request a cancellable one-shot `scheduleWakeup()` after a positive
+   delay. The registration is consumed before dispatch. Clocks schedule one next edge,
+   using their high or low duration after each transition.
 
 Delayed transitions use replacement semantics per source component and output wire. A
 newly scheduled transition supersedes the previous pending transition for that pair;
@@ -57,9 +60,23 @@ same pre-edge state, then evaluates the downstream cone once more. This prevents
 register or flip-flop from observing another component's new state during the same
 logical edge.
 
-Interactive input toggles call `setBus()`, evaluate the affected forward cone, and then
-`runUntilIdle()` so delayed propagation settles completely. The UI advances one display
-tick after settling, keeping successive user changes at distinct waveform timestamps.
+The GUI offers **Continuous** (the default) and **Run to settle**, selected before
+starting simulation. Run to settle calls `setBus()`, drains pending propagation, then
+advances one display tick after each interaction. Autonomous components are rejected
+in this mode after runtime elaboration.
+
+Continuous leaves future transitions for the live scheduler. Positive speeds pace
+simulation units against wall time; zero runs at maximum speed without waveform
+recording. Idle circuits schedule no work: elapsed paced time is materialized lazily
+on the next input. Time advancement is independent of trace samples, which are emitted
+only when observed values change or recording-gap boundaries must be preserved.
+
+Native sessions use a persistent simulation worker. Commands run serially and the GUI
+consumes each completed batch before dispatching more work, bounding the pending live
+history and avoiding per-timestamp GUI events. WebAssembly retains cooperative execution
+with batch and elapsed-time budgets; an individual expensive timestamp can exceed that
+budget. Inputs and speed changes wake idle sessions, and future events use deadline timers.
+
 Long-running construction and evaluation accept a cooperative cancellation callback;
 cancellation is checked between components and delta passes, but an event timestamp is
 never left half-applied.
@@ -69,7 +86,9 @@ Two independent safety limits protect the application:
 - `maxTransitionsPerDeltaCycle` defaults to 1,000 and bounds convergence of one cyclic
   region.
 - `maxSimulationSteps` defaults to 100,000 and bounds the number of queued timestamp
-  batches handled by one run. Reaching it returns `StepLimitReached`.
+  batches handled by a bounded run or Run to settle. Reaching it returns
+  `StepLimitReached`. Continuous slices use cooperative budgets and return `Yielded`
+  without applying this step limit.
 
 Both limits are configurable in the application settings. Increasing them can allow a
 large, valid circuit to settle, but it does not make an oscillating zero-delay loop
@@ -197,11 +216,13 @@ property becomes the signal name; unnamed signals receive deterministic names su
 the editable input group and the observed output group. Each signal definition also
 records its bus width.
 
-A `waveform::Trace` is a list of signal definitions plus timestamped snapshots.
+A `waveform::Trace` holds signal definitions, a deque of timestamped snapshots, and an
+independent end time. Live history retains the newest 10,000 samples with FIFO eviction;
+full FST recording continues independently.
 Each snapshot contains the encoded value of every registered bus. Appending another
 snapshot at the latest timestamp replaces the existing snapshot instead of creating a
 zero-width display interval. During a worker simulation, snapshots are collected into
-one batch and delivered to the GUI after the worker joins; the viewer then coalesces
+one batch and delivered to the GUI before the next worker operation; the viewer then coalesces
 rapid arrivals into at most one refresh per frame. These two batching levels avoid an
 event-loop post and full relayout for every transition.
 

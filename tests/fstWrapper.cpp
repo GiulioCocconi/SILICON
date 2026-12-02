@@ -545,3 +545,50 @@ TEST(SiliconFstWriterTest, SimulatorFstTraceUsesConfiguredBusNames)
   EXPECT_EQ((values[{0, handles["enable"]}]), "1");
   EXPECT_EQ((values[{5, handles["result"]}]), "1");
 }
+
+TEST(SiliconFstWriterTest, PausedTracingSkipsSnapshotsAndPreservesTheFstWriter)
+{
+  const std::string     filename = "test_simulator_paused_trace.fst";
+  FileCleanup           cleanup{filename};
+  auto                  wire = std::make_shared<Wire>(State::LOW);
+  std::vector<uint64_t> times;
+  std::vector<BusValue> recordedValues;
+  {
+    Simulator simulator(std::make_shared<Circuit>());
+    simulator.setTraceBuses({{"signal", Bus{wire}}});
+    simulator.setTraceSink([&](uint64_t time, const auto& values) {
+      times.push_back(time);
+      recordedValues.push_back(values[0]);
+    });
+    simulator.enableFstTracing(filename);
+    times.clear();
+    recordedValues.clear();
+    ASSERT_EQ(simulator.run(1), Simulator::RunResult::Completed);
+
+    simulator.setTracingEnabled(false);
+    wire->forceSetCurrentState(State::HIGH);
+    ASSERT_EQ(simulator.run(1), Simulator::RunResult::Completed);
+    wire->forceSetCurrentState(State::LOW);
+    ASSERT_EQ(simulator.run(1), Simulator::RunResult::Completed);
+    EXPECT_TRUE(times.empty());
+
+    wire->forceSetCurrentState(State::HIGH);
+    simulator.setTracingEnabled(true);
+    ASSERT_EQ(simulator.run(1), Simulator::RunResult::Completed);
+    EXPECT_EQ(times, (std::vector<uint64_t>{1, 3}));
+    EXPECT_EQ(recordedValues, (std::vector<BusValue>{{State::UNKNOWN}, {State::HIGH}}));
+  }
+
+  Reader     reader(filename);
+  const auto hierarchy = reader.buildHierarchyTree();
+  ASSERT_EQ(hierarchy.vars.size(), 1);
+  const auto             handle = hierarchy.vars[0].handle;
+  std::vector<WaveEvent> events;
+  reader.setFacProcessMaskAll();
+  reader.readIterateBlocks(
+      [&](uint64_t time, fstHandle signal, std::string_view value, uint32_t) {
+        events.push_back({time, signal, std::string(value)});
+      });
+  EXPECT_EQ(events, (std::vector<WaveEvent>{
+                        {0, handle, "0"}, {1, handle, "x"}, {3, handle, "1"}}));
+}

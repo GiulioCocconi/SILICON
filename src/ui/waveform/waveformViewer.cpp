@@ -300,12 +300,12 @@ Canvas::Canvas(QWidget* parent) : QWidget(parent)
   setMinimumSize(480, RULER_HEIGHT_PX);
 }
 
-void Canvas::setTrace(const QStringList& names, const std::vector<Sample>& samples)
+void Canvas::setTrace(const QStringList& names, const std::deque<Sample>& samples)
 {
   setTrace(names, samples, inputSignalCount);
 }
 
-void Canvas::setTrace(const QStringList& names, const std::vector<Sample>& samples,
+void Canvas::setTrace(const QStringList& names, const std::deque<Sample>& samples,
                       const int inputCount)
 {
   if (signalNames != names)
@@ -320,6 +320,12 @@ void Canvas::setTrace(const QStringList& names, const std::vector<Sample>& sampl
 
   updateCanvasSize();
   update();
+}
+
+void Canvas::setTraceEndTime(const quint64 time)
+{
+  traceEndTime = time;
+  updateCanvasSize();
 }
 
 void Canvas::setSignalFormats(const std::vector<SILICON::core::BusValueFormat>& formats)
@@ -429,19 +435,28 @@ quint64 Canvas::endTime() const
     return editDuration;
   if (!traceSamples || traceSamples->empty())
     return 0;
-  return traceSamples->back().time;
+  return std::max<quint64>(traceEndTime, traceSamples->back().time);
+}
+
+quint64 Canvas::timeOrigin() const
+{
+  return !editMode && traceSamples && !traceSamples->empty() ? traceSamples->front().time
+                                                             : 0;
 }
 
 int Canvas::xForTime(const quint64 time) const
 {
-  return WAVEFORM_LEFT_INSET + std::lround(time * pixelsPerTick);
+  const auto offset = time > timeOrigin() ? time - timeOrigin() : 0;
+  return WAVEFORM_LEFT_INSET + static_cast<int>(std::lround(
+             std::min(offset * pixelsPerTick,
+                      static_cast<double>(std::numeric_limits<int>::max() - 256))));
 }
 
 quint64 Canvas::timeForX(const int x) const
 {
   const double rawTime = std::max(0.0, (x - WAVEFORM_LEFT_INSET) / pixelsPerTick);
   const auto   rounded = static_cast<quint64>(std::llround(rawTime));
-  return std::min(rounded, endTime());
+  return timeOrigin() + std::min(rounded, endTime() - timeOrigin());
 }
 
 int Canvas::yForSignalRow(const int row) const
@@ -495,14 +510,14 @@ void Canvas::paintEvent(QPaintEvent* event)
   painter.drawLine(0, RULER_HEIGHT_PX - 1, width(), RULER_HEIGHT_PX - 1);
 
   const auto visibleTimeForX = [this](int x) -> quint64 {
-    return std::max(0.0, (x - WAVEFORM_LEFT_INSET) / pixelsPerTick);
+    return timeForX(x);
   };
   if (!traceSamples)
     return;
 
   const auto& samples        = *traceSamples;
   const auto  visibleSamples = [&, traceEnd = samples.cend()] {
-    using VisibleSampleRange = std::ranges::subrange<std::vector<Sample>::const_iterator>;
+    using VisibleSampleRange = std::ranges::subrange<std::deque<Sample>::const_iterator>;
 
     if (samples.empty())
       return VisibleSampleRange{traceEnd, traceEnd};
@@ -606,17 +621,18 @@ void Canvas::paintEvent(QPaintEvent* event)
 
   // Iterate only the visible time slice instead of the full simulation history.
   for (int row = 0; row < signalNames.size(); ++row) {
-    for (int i = firstVisibleIndex; i + 1 < lastVisibleIndex;) {
+    for (int i = firstVisibleIndex; i < lastVisibleIndex;) {
       const BusValue value = sampleValueAt(i, row);
       int            end   = i + 1;
-      while (end < lastVisibleIndex - 1 && sampleValueAt(end, row) == value)
+      while (end < lastVisibleIndex && sampleValueAt(end, row) == value)
         ++end;
 
       const int x0 = xForTime(samples[i].time);
-      const int x1 = xForTime(samples[end].time);
+      const int x1 = xForTime(end < static_cast<int>(samples.size()) ? samples[end].time
+                                                                     : endTime());
       if (value.size() == 1) {
         drawScalar(painter, row, x0, x1, value);
-        if (end < lastVisibleIndex - 1) {
+        if (end < static_cast<int>(samples.size())) {
           const BusValue nextValue = sampleValueAt(end, row);
           if (nextValue.size() == 1)
             drawScalarTransition(painter, row, x1, value, nextValue);
@@ -948,7 +964,7 @@ Viewer::Viewer(QWidget* parent) : QWidget(parent)
 }
 
 void Viewer::resetTrace(const QStringList& signalNames, int inputCount,
-                        const QList<int>& widths)
+                        const QList<int>& widths, int editableInputCount)
 {
   std::vector<Signal> signalDefinitions;
   signalDefinitions.reserve(static_cast<std::size_t>(signalNames.size()));
@@ -957,7 +973,11 @@ void Viewer::resetTrace(const QStringList& signalNames, int inputCount,
     signalDefinitions.push_back(
         {signalNames[i].toStdString(), static_cast<std::size_t>(std::max(1, width))});
   }
-  SILICON::waveform::resetTrace(trace, std::move(signalDefinitions), inputCount);
+  inputGroupCount = std::clamp(inputCount, 0, static_cast<int>(signalNames.size()));
+  const int editableCount = editableInputCount < 0
+                                ? inputGroupCount
+                                : std::clamp(editableInputCount, 0, inputGroupCount);
+  SILICON::waveform::resetTrace(trace, std::move(signalDefinitions), editableCount);
 
   selectedSampleIndex = -1;
   selectedSignalIndex = editMode ? (trace.inputCount > 0 ? 0 : -1)
@@ -967,7 +987,7 @@ void Viewer::resetTrace(const QStringList& signalNames, int inputCount,
   if (editMode)
     rebuildEditableTrace(trace, editDuration);
 
-  signalList->setTrace(visibleNames(), trace.inputCount);
+  signalList->setTrace(visibleNames(), inputGroupCount);
   signalList->setSelectedSignalIndex(selectedSignalIndex);
   updateDurationField();
   refreshViews();
@@ -1014,6 +1034,30 @@ void Viewer::appendSnapshots(
   scheduleRefresh();
 }
 
+void Viewer::advanceTraceTime(const qulonglong time)
+{
+  if (editMode)
+    return;
+  trace.endTime = std::max(trace.endTime, static_cast<uint64_t>(time));
+  updateDurationField();
+  scheduleRefresh();
+}
+
+void Viewer::appendLiveSnapshots(
+    const QList<QPair<qulonglong, std::vector<BusValue>>>& snapshots)
+{
+  if (editMode)
+    return;
+  appendSnapshots(snapshots);
+  const auto removed = SILICON::waveform::trimSnapshots(trace, 10000);
+  if (removed) {
+    selectedSampleIndex = selectedSampleIndex >= static_cast<int>(removed)
+                              ? selectedSampleIndex - static_cast<int>(removed)
+                              : -1;
+    scheduleRefresh();
+  }
+}
+
 void Viewer::setEditMode(const bool enabled)
 {
   if (editMode == enabled) {
@@ -1042,7 +1086,7 @@ void Viewer::setEditMode(const bool enabled)
     return;
   }
 
-  signalList->setTrace(visibleNames(), trace.inputCount);
+  signalList->setTrace(visibleNames(), inputGroupCount);
   signalList->setSelectedSignalIndex(selectedSignalIndex);
   updateEditControls();
   refreshViews();
@@ -1062,7 +1106,8 @@ void Viewer::refreshCanvas()
   canvas->setPixelsPerTick(pixelsPerTick);
   canvas->setEditMode(editMode);
   canvas->setEditDuration(editDuration);
-  canvas->setTrace(visibleNames(), trace.samples, trace.inputCount);
+  canvas->setTraceEndTime(trace.endTime);
+  canvas->setTrace(visibleNames(), trace.samples, inputGroupCount);
   canvas->setSignalFormats(signalFormats);
   canvas->setSelectedSampleIndex(selectedSampleIndex);
   canvas->setSelectedSignalIndex(selectedSignalIndex);
@@ -1177,8 +1222,7 @@ void Viewer::commitEditIntervalFields()
 void Viewer::updateDurationField()
 {
   const QSignalBlocker blocker(durationEdit);
-  const auto           displayedDuration =
-      editMode ? editDuration : (trace.samples.empty() ? 0 : trace.samples.back().time);
+  const auto           displayedDuration = editMode ? editDuration : trace.endTime;
   durationEdit->setText(QString::number(displayedDuration));
 }
 

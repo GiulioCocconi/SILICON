@@ -27,6 +27,7 @@
 #include <string_view>
 
 #include <toml++/toml.hpp>
+#include <algorithm>
 
 namespace SILICON::ui {
 
@@ -257,9 +258,42 @@ QSettings::Format SiliconSettings::format()
   return tomlFormat;
 }
 
+SimulationSpeedSettings& SimulationSpeedSettings::instance()
+{
+  static SimulationSpeedSettings settings;
+  return settings;
+}
+
+void SimulationSpeedSettings::setUnitsPerSecond(const int unitsPerSecond)
+{
+  const int normalized = std::max(0, unitsPerSecond);
+  if (value == normalized)
+    return;
+  value = normalized;
+  emit unitsPerSecondChanged(value);
+}
+
+void SimulationSpeedSettings::setExecutionMode(
+    const simulation::ExecutionMode executionMode)
+{
+  if (mode == executionMode)
+    return;
+  mode = executionMode;
+  emit executionModeChanged();
+}
+
 CommonSettingsValues readCommonSettings(const QSettings& settings)
 {
   return {
+      .executionMode =
+          SILICON::ui::settings::value(settings, SILICON::ui::settings::ExecutionMode)
+                      .toString()
+                  == "run-to-settle"
+              ? simulation::ExecutionMode::RunToSettle
+              : simulation::ExecutionMode::Continuous,
+      .unitsPerSecond = std::max(
+          0, SILICON::ui::settings::value(settings, SILICON::ui::settings::UnitsPerSecond)
+                 .toInt()),
       .theme =
           SILICON::ui::settings::value(settings, SILICON::ui::settings::Theme).toString(),
       .maxSimulationSteps = SILICON::ui::settings::value(
