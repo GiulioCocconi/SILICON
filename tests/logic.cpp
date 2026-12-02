@@ -742,7 +742,7 @@ TEST(SimulatorTest, DelayedGateReevaluationDoesNotPostponePendingTransition)
   auto output   = std::make_shared<Wire>(State::UNKNOWN);
 
   auto notGate = std::make_shared<CountingNotGate>(input, inverted);
-  notGate->setProperty("delay", 7);
+  notGate->setProperty("delay", 2);
 
   auto andGate =
       std::make_shared<AndGate>(std::vector<Wire_ptr>{input, inverted}, output);
@@ -751,14 +751,45 @@ TEST(SimulatorTest, DelayedGateReevaluationDoesNotPostponePendingTransition)
   auto      circuit = std::make_shared<Circuit>(Component_set{notGate, andGate});
   Simulator simulator(circuit);
 
-  EXPECT_EQ(simulator.run(5), Simulator::RunResult::Completed);
-  EXPECT_EQ(output->getCurrentState(), State::LOW);
-  EXPECT_EQ(inverted->getCurrentState(), State::UNKNOWN);
-  EXPECT_EQ(notGate->simulateCount, 1);
-
   EXPECT_EQ(simulator.run(2), Simulator::RunResult::Completed);
   EXPECT_EQ(inverted->getCurrentState(), State::HIGH);
+  EXPECT_EQ(output->getCurrentState(), State::UNKNOWN);
   EXPECT_EQ(notGate->simulateCount, 1);
+
+  EXPECT_EQ(simulator.run(3), Simulator::RunResult::Completed);
+  EXPECT_EQ(output->getCurrentState(), State::LOW);
+  EXPECT_EQ(notGate->simulateCount, 1);
+}
+
+TEST(SimulatorTest, ClockAndDelayedInverseSettleLowAndRejectShortPulses)
+{
+  auto input    = std::make_shared<Wire>(State::UNKNOWN);
+  auto inverted = std::make_shared<Wire>(State::UNKNOWN);
+  auto output   = std::make_shared<Wire>(State::UNKNOWN);
+
+  auto clock = std::make_shared<Clock>(input);
+  clock->setProperty("initialHigh", false);
+  clock->setProperty("lowTime", 5);
+  clock->setProperty("highTime", 5);
+
+  auto notGate = std::make_shared<NotGate>(input, inverted);
+  notGate->setProperty("delay", 2);
+  auto andGate =
+      std::make_shared<AndGate>(std::vector<Wire_ptr>{input, inverted}, output);
+  andGate->setProperty("delay", 5);
+
+  auto      circuit = std::make_shared<Circuit>(Component_set{clock, notGate, andGate});
+  Simulator simulator(circuit);
+
+  ASSERT_EQ(simulator.run(4), Simulator::RunResult::Completed);
+  EXPECT_EQ(output->getCurrentState(), State::UNKNOWN);
+
+  // The initial LOW commits at t=5, and subsequent two-unit HIGH pulses
+  // must be rejected by the AND gate's five-unit inertial delay.
+  for (int time = 5; time <= 35; ++time) {
+    ASSERT_EQ(simulator.run(1), Simulator::RunResult::Completed);
+    EXPECT_EQ(output->getCurrentState(), State::LOW) << "At time " << time;
+  }
 }
 
 TEST(SimulatorTest, ForwardPropagationDoesNotRescheduleIndependentDelayedBranch)
