@@ -334,13 +334,15 @@ void Simulator::scheduleDelayedWireUpdate(const Wire_ptr& target, const State ne
     return;
   }
 
+  // An unchanged result must keep its original inertial deadline, even when
+  // another input change causes the component to be evaluated again.
+  const auto pending = pendingTransitions.find(key);
+  if (pending != pendingTransitions.end() && pending->second.state == newState)
+    return;
+
   if (delay > std::numeric_limits<uint64_t>::max() - currentTime)
     throw std::overflow_error("Delayed transition exceeds simulation time range");
   const uint64_t eventTime = currentTime + delay;
-  const auto     pending   = pendingTransitions.find(key);
-  if (pending != pendingTransitions.end() && pending->second.state == newState
-      && pending->second.time == eventTime)
-    return;
 
   pendingTransitions[key] = {eventTime, newState};
   eventQueue.push({eventTime, target, newState, source});
