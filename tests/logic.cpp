@@ -1506,11 +1506,11 @@ TEST(SimulatorTest, InteractiveSettlingKeepsWaveformChangesAtDistinctTimes)
             Simulator::RunResult::Completed);
   EXPECT_EQ(settleInteractive(), Simulator::RunResult::Completed);
 
-  ASSERT_GE(samples.size(), 4U);
+  ASSERT_EQ(samples.size(), 3U);
   EXPECT_EQ(samples[0].time, 0);
   EXPECT_EQ(samples[1].time, 1);
   EXPECT_EQ(samples[2].time, 2);
-  EXPECT_EQ(samples[3].time, 3);
+  EXPECT_EQ(simulator.getCurrentTime(), 3);
   EXPECT_EQ(samples[1].values,
             (std::vector<BusValue>{busValueFromBits("1"), busValueFromBits("1")}));
   EXPECT_EQ(samples[2].values,

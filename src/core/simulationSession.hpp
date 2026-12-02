@@ -46,11 +46,13 @@ public:
    * @param isCancelled Optional cancellation callback used during initial runtime
    * construction.
    * @param resolver Optional resolver used only during construction.
-   * @throws std::invalid_argument if @p sourceCircuit is null.
+   * @param mode RunToSettle rejects elaborated autonomous components before evaluation.
+   * @throws std::invalid_argument if the circuit is null or incompatible with the mode.
    */
   explicit Session(std::shared_ptr<Circuit>              sourceCircuit,
                    Simulator::CancellationCheck          isCancelled = {},
-                   const SILICON::core::CircuitResolver* resolver    = nullptr);
+                   const SILICON::core::CircuitResolver* resolver    = nullptr,
+                   ExecutionMode mode = ExecutionMode::Continuous);
 
   ~Session() = default;
 
@@ -63,8 +65,13 @@ public:
   Simulator::RunResult run(uint64_t                     duration,
                            Simulator::CancellationCheck isCancelled = {});
 
+  /** @brief Advances within a batch budget; nullopt duration runs without pacing. */
+  Simulator::RunResult runSlice(std::optional<uint64_t>      duration,
+                                uint64_t                     maxEventBatches,
+                                Simulator::CancellationCheck isCancelled = {});
+
   /**
-   * @brief Runs pending simulation events until the runtime circuit is idle.
+   * @brief Drains pending propagation and wakeups under the simulation step limit.
    */
   Simulator::RunResult runUntilIdle(Simulator::CancellationCheck isCancelled = {});
 
@@ -99,6 +106,9 @@ public:
    */
   void setTraceSink(Simulator::TraceSink sink);
 
+  /** @brief Pauses or resumes snapshot recording on the active runtime simulator. */
+  void setTracingEnabled(bool enabled);
+
   /**
    * @brief Installs or clears the active FST writer on the current runtime simulator.
    */
@@ -113,6 +123,7 @@ public:
    * @brief Returns the current runtime simulator time.
    */
   [[nodiscard]] uint64_t getCurrentTime() const;
+  [[nodiscard]] std::optional<uint64_t> nextEventTime();
 
 private:
   std::unique_ptr<Simulator> runtimeSimulator;

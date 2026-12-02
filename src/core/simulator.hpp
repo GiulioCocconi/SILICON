@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include <atomic>
 #include <boost/dynamic_bitset.hpp>
 #include <core/circuit.hpp>
 #include <core/component.hpp>
@@ -30,6 +31,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -55,8 +57,14 @@ struct TimedEvent {
   /** @brief The component that is the source of this state change */
   Component_weakPtr source;
 
+  /** @brief Nonzero for a one-shot component wakeup rather than a wire update. */
+  WakeupId wakeupEvent = 0;
+
   /** @brief Comparison operator for priority queue ordering */
-  bool operator>(const TimedEvent& other) const { return time > other.time; }
+  bool operator>(const TimedEvent& other) const
+  {
+    return time != other.time ? time > other.time : wakeupEvent > other.wakeupEvent;
+  }
 };
 
 /**
@@ -92,7 +100,8 @@ public:
   enum class RunResult {
     Completed,       /**< The requested operation completed normally */
     Cancelled,       /**< The caller requested cancellation */
-    StepLimitReached /**< The configured simulation step limit was reached */
+    StepLimitReached, /**< The configured simulation step limit was reached */
+    Yielded           /**< A runSlice batch budget was consumed; work remains */
   };
 
   /** @brief Logical edge observed for one wire during a reactive evaluation. */
@@ -138,16 +147,32 @@ public:
   RunResult run(uint64_t duration, CancellationCheck isCancelled = {});
 
   /**
-   * @brief Runs pending timed events until no further propagation is scheduled.
-   *
-   * Unlike run(duration), this is not bounded by a caller-provided time window. It is
-   * intended for interactive settling after direct input changes, where the full
-   * propagation delay depends on the circuit. Unstable circuits are still bounded by
-   * maxSimulationSteps.
-   *
-   * @param isCancelled Optional cooperative cancellation callback
-   * @return Completion, cancellation, or step-limit outcome
+   * @brief Advances toward current time + duration, yielding between timestamp batches.
+   * @param duration Time window, or std::nullopt to process events without pacing.
+   * Unpaced slices leave the current time unchanged once the event queue is empty.
+   * @param maxEventBatches Positive work budget; a yielded call may be resumed by
+   * passing the remaining duration. An empty time window still completes normally.
+   * This cooperative API is not subject to maxSimulationSteps.
    */
+  RunResult runSlice(std::optional<uint64_t> duration, uint64_t maxEventBatches,
+                     CancellationCheck isCancelled = {});
+
+  /**
+   * @brief Schedules one simulate() call after a positive delay.
+   * Writes are committed with other events at that timestamp before propagation.
+   * The registration is consumed before dispatch; components may schedule their next
+   * wakeup from simulate(). IDs are local to this simulator.
+   */
+  [[nodiscard]] WakeupId scheduleWakeup(const Component_weakPtr& component,
+                                        uint64_t                 delay);
+  void                   cancelWakeup(WakeupId id);
+  [[nodiscard]] bool     isWakeupActive(WakeupId                 id,
+                                        const Component_weakPtr& component) const;
+
+  /** @brief Earliest pending event, ignoring cancelled wakeups and stale transitions. */
+  [[nodiscard]] std::optional<uint64_t> nextEventTime();
+
+  /** @brief Drains pending work, bounded by maxSimulationSteps. */
   RunResult runUntilIdle(CancellationCheck isCancelled = {});
 
   /**
@@ -189,6 +214,9 @@ public:
    */
   void setTraceBuses(std::vector<CircuitWriter::NamedBus> buses);
   void setTraceSink(TraceSink sink);
+
+  /** @brief Pauses or resumes snapshots and FST writes without clearing trace setup. */
+  void setTracingEnabled(bool enabled);
 
   /**
    * @brief Forces a bus to a specific value and propagates the change through the
@@ -360,6 +388,13 @@ private:
   /** @brief Priority queue of timed events sorted by time */
   std::priority_queue<TimedEvent, std::vector<TimedEvent>, std::greater<>> eventQueue;
 
+  std::unordered_map<WakeupId, Component_weakPtr>           wakeupRegistrations;
+  std::unordered_set<const Component*>                      compiledComponents;
+  WakeupId                                                  nextWakeupId = 1;
+
+  /** @brief Batch-local writes collected while scheduled components are evaluated. */
+  StagedTransitions* activeTimedTransitions = nullptr;
+
   /** @brief Latest valid delayed transition for each component-output wire */
   std::unordered_map<PendingTransitionKey, PendingTransition, PendingTransitionKeyHash>
       pendingTransitions;
@@ -385,6 +420,11 @@ private:
 
   /** @brief Optional callback for live waveform viewers */
   TraceSink traceSink;
+  std::optional<std::vector<BusValue>> previousTraceValues;
+
+  /** @brief Whether configured tracing currently records simulation snapshots. */
+  bool                    tracingEnabled = true;
+  std::optional<uint64_t> traceGapStart;
 
   /** @brief Previous-state index being populated during the active reactive pass. */
   std::unordered_map<uint64_t, State>* activePreviousWireStates = nullptr;
@@ -392,13 +432,17 @@ private:
   /** @brief True while reactive evaluation should stage opted-in zero-delay writes. */
   bool stageSequentialOutputs = false;
 
-  static uint64_t maxSimulationSteps;
-  static int      maxTransitionsPerDeltaCycle;
+  static std::atomic<uint64_t> maxSimulationSteps;
+  static std::atomic<int>      maxTransitionsPerDeltaCycle;
 
   /**
    * @brief Emits a waveform snapshot when tracing is enabled.
    */
   void emitTraceSnapshot();
+
+  RunResult runSliceImpl(std::optional<uint64_t> duration, uint64_t maxEventBatches,
+                         CancellationCheck isCancelled, bool includeEndTime,
+                         bool enforceStepLimit = true);
 
   [[nodiscard]] static PendingTransitionKey
   pendingTransitionKey(const Wire_ptr& target, const Component_weakPtr& source);
@@ -454,6 +498,8 @@ private:
                            const CancellationCheck&             isCancelled);
 
   [[nodiscard]] RunResult processNextEventBatch(const CancellationCheck& isCancelled);
+
+  void discardStaleEvents();
 
   /**
    * @brief Evaluates a plan and emits a trace snapshot on success.

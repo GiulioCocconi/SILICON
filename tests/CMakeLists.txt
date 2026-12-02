@@ -14,6 +14,10 @@
 #  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 enable_testing()
 add_executable(logic_tests logic.cpp)
+add_executable(periodic_event_tests periodicEvents.cpp)
+set_target_properties(periodic_event_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+target_link_libraries(periodic_event_tests PRIVATE GTest::gtest_main silicon_core)
+gtest_discover_tests(periodic_event_tests DISCOVERY_MODE PRE_TEST)
 add_executable(register_tests register.cpp)
 add_executable(memory_tests memory.cpp)
 add_executable(arithmetic_tests arithmetic.cpp)

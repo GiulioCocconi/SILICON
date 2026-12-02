@@ -68,10 +68,16 @@ public:
    */
   void emitSnapshot(uint64_t time);
 
+  /** @brief Marks all registered buses unknown at the start of a recording gap. */
+  void emitUnknownSnapshot(uint64_t time);
+
   /**
    * @brief Flushes pending FST data so external tools can read recent snapshots.
    */
   void flush();
+
+  /** @brief Extends trace duration without recording signal values. */
+  void advanceTime(uint64_t time);
 
   /**
    * @brief Returns the FST handle associated with a registered bus name, if present.
@@ -91,6 +97,7 @@ public:
 private:
   std::vector<NamedBus> buses;
   TraceWriter           writer;
+  std::optional<std::vector<std::string>> previousValues;
 };
 
 }  // namespace SILICON::waveform::fst
