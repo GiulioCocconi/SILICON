@@ -89,6 +89,11 @@ void TraceWriter::emitSnapshot(const uint64_t                     time,
   }
 }
 
+void TraceWriter::advanceTime(const uint64_t time)
+{
+  writer.emitTimeChange(time);
+}
+
 void TraceWriter::flush()
 {
   writer.flush();

@@ -117,6 +117,9 @@ public:
    */
   void flush();
 
+  /** @brief Extends trace duration without recording signal values. */
+  void advanceTime(uint64_t time);
+
   /**
    * @brief Returns the libfst handle associated with a registered signal name.
    */

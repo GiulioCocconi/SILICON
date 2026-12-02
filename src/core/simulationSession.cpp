@@ -31,14 +31,22 @@ using namespace SILICON::waveform::fst;
 
 Session::Session(std::shared_ptr<Circuit>              sourceCircuit,
                  Simulator::CancellationCheck          isCancelled,
-                 const SILICON::core::CircuitResolver* resolver)
+                 const SILICON::core::CircuitResolver* resolver, const ExecutionMode mode)
 {
   if (!sourceCircuit)
     throw std::invalid_argument("Session requires a valid Circuit pointer");
 
   CircuitElaborator elaborator(ComponentRegistry::instance(), resolver);
-  runtimeSimulator = std::make_unique<Simulator>(elaborator.elaborate(*sourceCircuit), 0,
-                                                 nullptr, std::move(isCancelled));
+  auto              runtime = elaborator.elaborate(*sourceCircuit);
+  if (mode == ExecutionMode::RunToSettle) {
+    for (const auto& [component, vertex] : runtime->getComponentToVertex()) {
+      if (component->isAutonomous())
+        throw std::invalid_argument(
+            "Run to settle cannot simulate autonomous components. Select Continuous.");
+    }
+  }
+  runtimeSimulator =
+      std::make_unique<Simulator>(std::move(runtime), 0, nullptr, std::move(isCancelled));
 }
 
 Simulator::RunResult Session::run(const uint64_t               duration,
@@ -50,6 +58,13 @@ Simulator::RunResult Session::run(const uint64_t               duration,
 Simulator::RunResult Session::runUntilIdle(Simulator::CancellationCheck isCancelled)
 {
   return runtimeSimulator->runUntilIdle(std::move(isCancelled));
+}
+
+Simulator::RunResult Session::runSlice(const std::optional<uint64_t> duration,
+                                       const uint64_t                maxEventBatches,
+                                       Simulator::CancellationCheck  isCancelled)
+{
+  return runtimeSimulator->runSlice(duration, maxEventBatches, std::move(isCancelled));
 }
 
 Simulator::RunResult
@@ -84,6 +99,11 @@ void Session::setTraceSink(Simulator::TraceSink sink)
   runtimeSimulator->setTraceSink(std::move(sink));
 }
 
+void Session::setTracingEnabled(const bool enabled)
+{
+  runtimeSimulator->setTracingEnabled(enabled);
+}
+
 void Session::setFstWriter(std::unique_ptr<CircuitWriter> writer)
 {
   runtimeSimulator->setFstWriter(std::move(writer));
@@ -92,6 +112,11 @@ void Session::setFstWriter(std::unique_ptr<CircuitWriter> writer)
 void Session::enableFstTracing(std::string_view fileName, CircuitWriter::Options options)
 {
   runtimeSimulator->enableFstTracing(fileName, std::move(options));
+}
+
+std::optional<uint64_t> Session::nextEventTime()
+{
+  return runtimeSimulator->nextEventTime();
 }
 
 uint64_t Session::getCurrentTime() const

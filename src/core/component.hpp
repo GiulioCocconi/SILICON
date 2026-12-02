@@ -84,6 +84,10 @@ struct ComponentMetadata {
 
 namespace SILICON::simulation {
 
+enum class ExecutionMode { Continuous, RunToSettle };
+
+using WakeupId = uint64_t;
+
 /**
  * @brief Context describing why a component is being evaluated.
  *
@@ -100,6 +104,9 @@ struct Context {
 
   /** @brief Wire states captured before the reactive mutation that caused this pass. */
   std::unordered_map<uint64_t, core::State> previousWireStates{};
+
+  /** @brief Registration causing this wakeup; empty for ordinary evaluation. */
+  std::optional<WakeupId> wakeupEvent{};
 
   /** @brief Returns true when a wire has a captured previous state different from now. */
   [[nodiscard]] bool changed(const core::Wire_ptr& wire) const
@@ -510,6 +517,9 @@ public:
   Component(std::vector<Bus> inputs, std::vector<Bus> outputs);
 
   virtual ~Component() = default;
+
+  /** @brief Whether this component can generate autonomous timed activity. */
+  [[nodiscard]] virtual bool isAutonomous() const { return false; }
 
   /**
    * @brief Executes the component's logic.

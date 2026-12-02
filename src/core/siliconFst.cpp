@@ -127,7 +127,23 @@ void CircuitWriter::emitSnapshot(uint64_t time)
   for (const auto& [name, bus] : buses)
     values.push_back(encodeBusValue(bus));
 
-  writer.emitSnapshot(time, values);
+  if (!previousValues || *previousValues != values) {
+    writer.emitSnapshot(time, values);
+    previousValues = std::move(values);
+  } else {
+    writer.advanceTime(time);
+  }
+}
+
+void CircuitWriter::emitUnknownSnapshot(const uint64_t time)
+{
+  writer.emitSnapshot(time, {});
+  previousValues.reset();
+}
+
+void CircuitWriter::advanceTime(const uint64_t time)
+{
+  writer.advanceTime(time);
 }
 
 void CircuitWriter::flush()
