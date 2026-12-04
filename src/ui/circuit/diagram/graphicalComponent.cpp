@@ -193,6 +193,16 @@ PropertyDefinitionView GraphicalComponent::propertyDefinitions() const
   return {};
 }
 
+std::vector<NumericPropertyParameter> GraphicalComponent::propertyParameters() const
+{
+  return {};
+}
+
+PropertyMap GraphicalComponent::parameterChanges(std::string_view key, double) const
+{
+  throw std::invalid_argument("Unknown graphical parameter: " + std::string(key));
+}
+
 void GraphicalComponent::applyProperties(const PropertyMap& values)
 {
   const std::map ordered(values.begin(), values.end());

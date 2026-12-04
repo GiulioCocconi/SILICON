@@ -85,3 +85,8 @@ if (SILICON_BUILD_DOCUMENTATION)
     gtest_discover_tests(component_docs_tests DISCOVERY_MODE PRE_TEST
             PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif ()
+
+add_executable(property_panel_tests propertyPanel.cpp)
+target_link_libraries(property_panel_tests PRIVATE GTest::gtest_main GTest::gtest silicon_ui)
+gtest_discover_tests(property_panel_tests DISCOVERY_MODE PRE_TEST
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

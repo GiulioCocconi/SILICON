@@ -209,6 +209,7 @@ namespace SILICON::ui {
 
     void addPropertyChange(GraphicalComponent* component, const PropertyValue& oldValue,
                            const PropertyValue& newValue);
+    void addPropertiesChange(GraphicalComponent* component, PropertyMap newValues);
     [[nodiscard]] bool isEmpty() const { return changes.empty(); }
 
     void undo() override;
@@ -223,7 +224,7 @@ namespace SILICON::ui {
     struct PropertyChange {
       DiagramScene* scene;
       uint64_t                uiId;
-      PropertyValue newValue;
+      PropertyMap             newValues;
       Snapshot                before;
       std::optional<Snapshot> after;
     };
