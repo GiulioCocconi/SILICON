@@ -272,6 +272,7 @@ signals:
    * @param enabled True while input waveform editing is active
    */
   void editModeChanged(bool enabled);
+  void liveTracingChanged(bool enabled);
 
   /**
    * @brief Emitted when edit mode is left and the edited input waveform should run.

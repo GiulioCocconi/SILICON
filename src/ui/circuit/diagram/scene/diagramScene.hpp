@@ -487,6 +487,7 @@ public:
    * mode, the writer is attached during simulation initialization.
    */
   void setFstTraceFile(std::optional<std::string> fileName);
+  void setLiveTracingEnabled(bool enabled);
 
   [[nodiscard]] bool isFstTracingEnabled() const;
 

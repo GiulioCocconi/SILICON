@@ -83,7 +83,7 @@ namespace settings {
       .defaultValue = 10,
       .help         = QStringLiteral(
           "Simulation time units advanced per real second in simulation mode. "
-                  "0 means real-time (maximum speed), with waveform tracing disabled."),
+                  "0 means maximum speed. Waveform and FST recording are controlled separately."),
   };
 
   inline const Definition MaxSimulationSteps = {

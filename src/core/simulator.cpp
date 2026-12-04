@@ -296,45 +296,58 @@ void Simulator::setTraceSink(TraceSink sink)
 
 void Simulator::setTracingEnabled(const bool enabled)
 {
-  if (tracingEnabled == enabled)
-    return;
-  tracingEnabled = enabled;
-  if (!enabled) {
-    traceGapStart = currentTime;
-    return;
-  }
+  setFstTracingEnabled(enabled);
+  setLiveTracingEnabled(enabled);
+}
 
-  if (traceGapStart && *traceGapStart < currentTime) {
-    // Record the beginning of the unobserved interval before resumed values.
-    // Do not change circuit wires: this marker belongs only to the trace.
-    if (fstWriter) {
-      fstWriter->emitUnknownSnapshot(*traceGapStart);
-      fstWriter->flush();
-    }
-    if (traceSink && !traceBuses.empty()) {
-      std::vector<BusValue> values;
-      values.reserve(traceBuses.size());
-      for (const auto& [name, bus] : traceBuses)
-        values.emplace_back(bus.size(), State::UNKNOWN);
-      traceSink(*traceGapStart, values);
-    }
+void Simulator::setFstTracingEnabled(const bool enabled)
+{
+  if (fstTracingEnabled == enabled)
+    return;
+  fstTracingEnabled = enabled;
+  if (!enabled) {
+    fstTraceGapStart = currentTime;
+    return;
   }
+  if (fstWriter && fstTraceGapStart && *fstTraceGapStart < currentTime) {
+    fstWriter->emitUnknownSnapshot(*fstTraceGapStart);
+    fstWriter->flush();
+  }
+  fstTraceGapStart.reset();
+  emitTraceSnapshot();
+}
+
+void Simulator::setLiveTracingEnabled(const bool enabled)
+{
+  if (liveTracingEnabled == enabled)
+    return;
+  liveTracingEnabled = enabled;
+  if (!enabled) {
+    liveTraceGapStart = currentTime;
+    return;
+  }
+  // Mark an unobserved interval without changing circuit wires or the FST trace.
+  if (traceSink && liveTraceGapStart && *liveTraceGapStart < currentTime) {
+    std::vector<BusValue> values;
+    values.reserve(traceBuses.size());
+    for (const auto& [name, bus] : traceBuses)
+      values.emplace_back(bus.size(), State::UNKNOWN);
+    if (!values.empty())
+      traceSink(*liveTraceGapStart, values);
+  }
+  liveTraceGapStart.reset();
   previousTraceValues.reset();
   emitTraceSnapshot();
-  traceGapStart.reset();
 }
 
 void Simulator::emitTraceSnapshot()
 {
-  if (!tracingEnabled)
-    return;
-
-  if (fstWriter) {
+  if (fstTracingEnabled && fstWriter) {
     fstWriter->emitSnapshot(currentTime);
     fstWriter->flush();
   }
 
-  if (!traceSink || traceBuses.empty())
+  if (!liveTracingEnabled || !traceSink || traceBuses.empty())
     return;
 
   std::vector<BusValue> values;
@@ -916,7 +929,7 @@ Simulator::RunResult Simulator::runSliceImpl(const std::optional<uint64_t> durat
 
   if (minimumEndTime) {
     currentTime = *minimumEndTime;
-    if (tracingEnabled && fstWriter)
+    if (fstTracingEnabled && fstWriter)
       fstWriter->advanceTime(currentTime);
   }
 

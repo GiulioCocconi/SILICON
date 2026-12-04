@@ -108,6 +108,7 @@ public:
    * @param fileName Destination file or std::nullopt to disable tracing
    */
   void setFstTraceFile(std::optional<std::string> fileName);
+  void setLiveTracingEnabled(bool enabled);
 
   /**
    * @brief Refreshes the visual state of all graphical outputs from bus values.
@@ -156,7 +157,8 @@ private:
    * @brief Starts one cancellable simulation operation and its progress UI.
    * @param job Operation that checks jobCancellationRequested cooperatively
    */
-  void startJob(std::function<Simulator::RunResult()> job, bool foreground = true);
+  void startJob(std::function<Simulator::RunResult()> job, bool foreground = true,
+                bool replacesSession = false);
   void dispatch(std::function<void()> job);
   void accrueLiveTime();
 
@@ -166,7 +168,7 @@ private:
   void setupJobUI();
 
   /** @brief Finalizes a completed job on the GUI thread. */
-  void finishJob();
+  void finishJob(double consumedCredit = 0);
 
   /** @brief Requests cancellation and waits for the active job before teardown. */
   void cancelAndWait();
@@ -182,8 +184,6 @@ private:
 
   void resumeLiveSimulation();
   void advanceLiveSimulation();
-  /** @brief Applies the speed's tracing policy while no worker is using the simulator. */
-  void updateTracingForSpeed();
 
   /** @brief Rebuilds the waveform viewer's signal-name configuration. */
   void resetTrace(const TraceConfiguration& trace);
@@ -192,7 +192,7 @@ private:
    * @brief Applies trace buses, snapshot collection, and optional FST output.
    * @param trace Trace buses collected from the scene
    * @param traceFile Optional destination for FST output
-   * @param tracingEnabled Whether snapshots should be recorded at the current speed
+   * @param tracingEnabled Whether live waveform snapshots should be recorded
    */
   void configureSimulatorTrace(const TraceConfiguration&         trace,
                                const std::optional<std::string>& traceFile,
@@ -219,7 +219,6 @@ private:
   uint64_t                 jobGeneration             = 0;
   bool                     finishingJob              = false;
   bool                     foregroundJob             = false;
-  bool                     liveJob                   = false;
   bool                     waveformEditing           = false;
   bool                     traceConfigurationPending = false;
   std::optional<std::pair<qulonglong, std::vector<Sample>>> queuedReplay;
@@ -227,10 +226,12 @@ private:
   // Written by the executor; read by the GUI only after job completion.
   bool recordingEnabled = true;
 
+  // Requested on the GUI thread; applied by the next serialized operation.
+  bool liveTracingEnabled = true;
+
   ExecutionMode           executionMode = ExecutionMode::Continuous;
   uint64_t                completedTime = 0;
   std::optional<uint64_t> completedNextEvent;
-  uint64_t                operationStartTime = 0;
   struct InputChange {
     Bus               bus;
     BusValue          value;

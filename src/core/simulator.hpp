@@ -217,6 +217,10 @@ public:
 
   /** @brief Pauses or resumes snapshots and FST writes without clearing trace setup. */
   void setTracingEnabled(bool enabled);
+  /** @brief Controls live snapshots independently of FST recording. */
+  void setLiveTracingEnabled(bool enabled);
+  /** @brief Controls FST recording independently of live snapshots. */
+  void setFstTracingEnabled(bool enabled);
 
   /**
    * @brief Forces a bus to a specific value and propagates the change through the
@@ -423,8 +427,10 @@ private:
   std::optional<std::vector<BusValue>> previousTraceValues;
 
   /** @brief Whether configured tracing currently records simulation snapshots. */
-  bool                    tracingEnabled = true;
-  std::optional<uint64_t> traceGapStart;
+  bool                    liveTracingEnabled = true;
+  bool                    fstTracingEnabled  = true;
+  std::optional<uint64_t> liveTraceGapStart;
+  std::optional<uint64_t> fstTraceGapStart;
 
   /** @brief Previous-state index being populated during the active reactive pass. */
   std::unordered_map<uint64_t, State>* activePreviousWireStates = nullptr;

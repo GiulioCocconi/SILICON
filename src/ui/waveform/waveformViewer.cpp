@@ -32,6 +32,7 @@
 
 #include <QAbstractItemView>
 #include <QAction>
+#include <QCheckBox>
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
@@ -829,6 +830,12 @@ Viewer::Viewer(QWidget* parent) : QWidget(parent)
   fileToolBar->addAction(saveAct);
   fileToolBar->addSeparator();
   fileToolBar->addAction(editAct);
+  const auto recordLive = new QCheckBox(tr("Record live waveform"), this);
+  recordLive->setObjectName("liveWaveformRecording");
+  recordLive->setChecked(true);
+  connect(recordLive, &QCheckBox::toggled, this, &Viewer::liveTracingChanged);
+  fileToolBar->addSeparator();
+  fileToolBar->addWidget(recordLive);
   root->addWidget(fileToolBar);
 
   const auto splitter = new QSplitter(this);

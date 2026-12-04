@@ -72,6 +72,8 @@ WaveformController::WaveformController(ProjectSession& session, DiagramScene& sc
           &waveform::Viewer::advanceTraceTime);
   callbacks.connect(this->viewer, &waveform::Viewer::editModeChanged,
           [this](bool enabled) { this->scene.setIoInteractionsEnabled(!enabled); });
+  connect(this->viewer, &waveform::Viewer::liveTracingChanged, &this->scene,
+          &DiagramScene::setLiveTracingEnabled);
   connect(this->viewer, &waveform::Viewer::editTraceCommitted, &this->scene,
           &DiagramScene::simulateEditedWaveform);
 
