@@ -32,6 +32,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QDoubleSpinBox>
 #include <QFocusEvent>
 #include <QFormLayout>
 #include <QFrame>
@@ -98,6 +99,67 @@ protected:
     QPlainTextEdit::focusOutEvent(event);
   }
 };
+
+class ParameterSpinBox : public QDoubleSpinBox {
+public:
+  using QDoubleSpinBox::QDoubleSpinBox;
+
+  void setMixed(bool mixed)
+  {
+    m_isMixed = mixed;
+    lineEdit()->setPlaceholderText(mixed ? tr("Mixed values") : QString{});
+    if (mixed) {
+      setValue(minimum());
+      lineEdit()->clear();
+    }
+  }
+
+  bool isMixed() const { return m_isMixed; }
+
+protected:
+  QString textFromValue(double value) const override
+  {
+    return m_isMixed && value == minimum() ? QString{}
+                                           : QDoubleSpinBox::textFromValue(value);
+  }
+
+private:
+  bool m_isMixed = false;
+};
+
+void orderPropertyRows(QFormLayout* form, const std::vector<std::string>& order)
+{
+  int nextRow = 0;
+  for (const auto& key : order) {
+    for (int row = nextRow; row < form->rowCount(); ++row) {
+      auto* field = form->itemAt(row, QFormLayout::FieldRole);
+      if (!field || !field->widget()
+          || field->widget()->objectName() != QString::fromStdString(key))
+        continue;
+
+      if (row != nextRow) {
+        auto taken = form->takeRow(row);
+        form->insertRow(nextRow, taken.labelItem->widget(), taken.fieldItem->widget());
+        delete taken.labelItem;
+        delete taken.fieldItem;
+      }
+      ++nextRow;
+      break;
+    }
+  }
+
+  QWidget* previous = nullptr;
+  for (int row = 0; row < form->rowCount(); ++row) {
+    auto* field  = form->itemAt(row, QFormLayout::FieldRole);
+    auto* widget = field ? field->widget() : nullptr;
+    if (widget && widget->focusPolicy() != Qt::NoFocus) {
+      if (previous)
+        QWidget::setTabOrder(previous, widget);
+      previous = widget;
+    }
+  }
+}
+
 }  // namespace
 
 
@@ -262,6 +324,7 @@ void PropertyPanel::refresh()
 
   // Components supply presentation and visibility; only common fields are edited.
   std::vector<std::vector<EditorField>> descriptions;
+  std::vector<std::vector<NumericPropertyParameter>> parameterDescriptions;
   for (auto* node : selectedNodes) {
     std::vector<EditorField> fields;
     for (const auto& definition : node->propertyDefinitions()) {
@@ -272,6 +335,7 @@ void PropertyPanel::refresh()
                           *value, presentation});
     }
     descriptions.push_back(std::move(fields));
+    parameterDescriptions.push_back(node->propertyParameters());
     propertyConnections.push_back(QObject::connect(
         node, &GraphicalComponent::propertiesChanged, container, callbacks.guard([this] {
           QTimer::singleShot(0, callbacks.context(), [this] { refresh(); });
@@ -300,31 +364,46 @@ void PropertyPanel::refresh()
     }
     commonFields = std::move(matchingFields);
   }
-  if (commonFields.empty()) {
+  auto commonParameters = parameterDescriptions.front();
+  for (const auto& parameters : parameterDescriptions | std::views::drop(1)) {
+    std::vector<NumericPropertyParameter> matchingParameters;
+    for (auto parameter : commonParameters) {
+      const auto match =
+          std::ranges::find(parameters, parameter.key, &NumericPropertyParameter::key);
+      if (match == parameters.end() || match->decimals != parameter.decimals
+          || match->suffix != parameter.suffix)
+        continue;
+      parameter.minimum = std::max(parameter.minimum, match->minimum);
+      parameter.maximum = std::min(parameter.maximum, match->maximum);
+      if (parameter.minimum <= parameter.maximum)
+        matchingParameters.push_back(std::move(parameter));
+    }
+    commonParameters = std::move(matchingParameters);
+  }
+  if (commonFields.empty() && commonParameters.empty()) {
     layout->addRow(wrappingLabel(tr("No common configurable properties among selection."),
                                  container));
     return;
   }
 
-  // Helper lambda to apply the property to all components and handle validation
-  // exceptions
-  auto applyProperty = [this, selectedNodes](const std::string&   key,
-                                             const PropertyValue& newVal) {
+  // Both stored properties and derived parameters use the same undo and
+  // validation path. Components translate parameter edits into stored values.
+  auto applyEdit = [this, selectedNodes](
+                       const std::string&                                     key,
+                       const std::function<PropertyMap(GraphicalComponent&)>& changes) {
     try {
       auto command = std::make_unique<ModifyPropertyCommand>(key);
+      for (auto* node : selectedNodes)
+        command->addPropertiesChange(node, changes(*node));
 
-      for (GraphicalComponent* node : selectedNodes) {
-        const auto oldValue = node->getProperty(key);
-        if (oldValue)
-          command->addPropertyChange(node, *oldValue, newVal);
+      if (!command->isEmpty()) {
+        // Keep ownership if redo() throws before QUndoStack accepts the command.
+        undoStack->push(command.get());
+        static_cast<void>(command.release());
+      } else {
+        // A derived value may be normalized even when no stored property changes.
+        QTimer::singleShot(0, callbacks.context(), [this] { refresh(); });
       }
-
-      if (command->isEmpty())
-        return;
-
-      // Keep ownership if redo() throws before QUndoStack accepts the command.
-      undoStack->push(command.get());
-      static_cast<void>(command.release());
     } catch (const std::exception& e) {
       const QString message = e.what();
       QTimer::singleShot(0, callbacks.context(), [this, message] {
@@ -333,6 +412,49 @@ void PropertyPanel::refresh()
       });
     }
   };
+  auto applyProperty = [applyEdit](const std::string& key, const PropertyValue& value) {
+    applyEdit(key, [&](GraphicalComponent&) { return PropertyMap{{key, value}}; });
+  };
+
+  for (const auto& parameter : commonParameters) {
+    auto* editor = new ParameterSpinBox(container);
+    editor->setObjectName(QString::fromStdString(parameter.key));
+    editor->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    editor->setKeyboardTracking(false);
+    editor->setDecimals(parameter.decimals);
+    editor->setRange(parameter.minimum, parameter.maximum);
+    editor->setSuffix(parameter.suffix);
+    editor->setToolTip(parameter.description);
+    const bool mixed =
+        std::ranges::any_of(parameterDescriptions, [&](const auto& parameters) {
+          return std::ranges::find(parameters, parameter.key,
+                                   &NumericPropertyParameter::key)
+                     ->value
+                 != parameter.value;
+        });
+    editor->setValue(parameter.value);
+    editor->setMixed(mixed);
+
+    auto commit = [applyEdit, key = parameter.key](double value) {
+      applyEdit(key, [&](GraphicalComponent& node) {
+        return node.parameterChanges(key, value);
+      });
+    };
+    callbacks.connect(editor, &QDoubleSpinBox::valueChanged,
+                      [editor, commit](double value) {
+                        editor->setMixed(false);
+                        commit(value);
+                      });
+    callbacks.connect(editor, &QDoubleSpinBox::editingFinished, [editor, commit] {
+      if (editor->isMixed() && !editor->cleanText().isEmpty()) {
+        editor->setMixed(false);
+        commit(editor->value());
+      }
+    });
+    auto* label = wrappingLabel(parameter.label, container);
+    label->setToolTip(parameter.description);
+    layout->addRow(label, editor);
+  }
 
   QFormLayout* advancedLayout = nullptr;
   for (const auto& field : commonFields) {
@@ -544,6 +666,13 @@ void PropertyPanel::refresh()
     };
 
     std::visit(createPropertyWidget, initialValue);
+  }
+
+  const auto displayOrder = selectedNodes.front()->propertyDisplayOrder();
+  if (!displayOrder.empty()) {
+    orderPropertyRows(layout, displayOrder);
+    if (advancedLayout)
+      orderPropertyRows(advancedLayout, displayOrder);
   }
 }
 

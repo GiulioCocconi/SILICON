@@ -49,6 +49,18 @@ struct PropertyPresentation {
   std::function<QString(const PropertyValue&)> formatValue{};
 };
 
+/** Editable UI parameters derived from stored properties, never serialized. */
+struct NumericPropertyParameter {
+  std::string key;
+  QString     label;
+  QString     description;
+  double      value;
+  double      minimum;
+  double      maximum;
+  int         decimals = 0;
+  QString     suffix;
+};
+
 using PortPair = std::pair<QString, QPoint>;
 
 class GUIComponentFactory;
@@ -183,6 +195,15 @@ public:
   /** Apply a compound edit without re-running an interactive selection action. */
   virtual void applyProperties(const PropertyMap& values);
   [[nodiscard]] virtual PropertyDefinitionView propertyDefinitions() const;
+  [[nodiscard]] virtual std::vector<NumericPropertyParameter> propertyParameters() const;
+  /** Preferred panel order for stored properties and derived parameters. */
+  [[nodiscard]] virtual std::vector<std::string> propertyDisplayOrder() const
+  {
+    return {};
+  }
+  /** Translate a parameter edit into stored property changes without applying it. */
+  [[nodiscard]] virtual PropertyMap parameterChanges(std::string_view key,
+                                                     double           value) const;
 
 signals:
   /** Editor fields or derived information changed, independently of component size. */
