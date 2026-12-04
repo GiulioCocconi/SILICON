@@ -209,27 +209,19 @@ void PropertyPanel::refresh()
       selectedNodes.push_back(component);
   }
 
-  const bool sameSelection =
-      std::ranges::is_permutation(selectedNodes, displayedItems)
-      && (!selectedNodes.empty() || selectedProjectItem == displayedProjectItem);
-  displayedItems.assign(selectedNodes.begin(), selectedNodes.end());
-  displayedProjectItem       = selectedProjectItem;
-  const auto* previousScroll = qobject_cast<QScrollArea*>(propertyDock->widget());
-  const int   scrollPosition =
-      sameSelection && previousScroll ? previousScroll->verticalScrollBar()->value() : 0;
-  const auto* previousAdvanced =
-      propertyDock->widget()
-          ? propertyDock->widget()->findChild<QToolButton*>("propertyAdvancedToggle")
-          : nullptr;
-  const bool advancedOpen =
-      sameSelection && previousAdvanced && previousAdvanced->isChecked();
-
   const bool hasProperties = !selectedNodes.empty()
                              || (itemKind != ProjectTreeItemKind::Document
                                  && itemKind != ProjectTreeItemKind::Architecture);
   propertyDock->setVisible(hasProperties);
   if (!hasProperties)
     return;
+
+  auto*       scrollArea     = qobject_cast<QScrollArea*>(propertyDock->widget());
+  const int   scrollPosition = scrollArea ? scrollArea->verticalScrollBar()->value() : 0;
+  const auto* previousAdvanced =
+      scrollArea ? scrollArea->findChild<QToolButton*>("propertyAdvancedToggle")
+                 : nullptr;
+  const bool advancedOpen = previousAdvanced && previousAdvanced->isChecked();
 
   auto* container = new QWidget();
   // This dock shares its width with the document dock; its form must not raise the
@@ -238,7 +230,6 @@ void PropertyPanel::refresh()
   auto* layout = new QFormLayout(container);
   layout->setRowWrapPolicy(QFormLayout::DontWrapRows);
 
-  auto* scrollArea = qobject_cast<QScrollArea*>(propertyDock->widget());
   if (!scrollArea) {
     scrollArea = new QScrollArea(propertyDock);
     scrollArea->setWidgetResizable(true);

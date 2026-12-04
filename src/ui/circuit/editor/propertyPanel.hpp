@@ -21,8 +21,6 @@
 #include <core/serialization/projectFile.hpp>
 
 class QDockWidget;
-class QGraphicsItem;
-class QTreeWidgetItem;
 class QUndoStack;
 
 namespace SILICON::ui {
@@ -50,8 +48,6 @@ private:
   std::function<void()>                         rebuildProjectTree;
   CallbackScope                                 callbacks;
   std::vector<QMetaObject::Connection>          propertyConnections;
-  std::vector<QGraphicsItem*>                   displayedItems;
-  QTreeWidgetItem*                              displayedProjectItem = nullptr;
 };
 
 class PropertySpinBox : public QSpinBox {
