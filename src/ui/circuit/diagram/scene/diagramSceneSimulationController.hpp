@@ -37,6 +37,7 @@
 #include <core/siliconFst.hpp>
 #include <core/siliconWaveform.hpp>
 #include <core/simulationSession.hpp>
+#include <chrono>
 
 class QProgressDialog;
 class QTimer;
@@ -123,7 +124,7 @@ public:
   /**
    * @brief Returns whether FST tracing is currently enabled.
    */
-  [[nodiscard]] bool isFstTracingEnabled() const { return fstTraceFile.has_value(); }
+  [[nodiscard]] bool isFstTracingEnabled() const;
 
 private:
   /** @brief Ordered buses and group metadata used by waveform tracing. */
@@ -131,6 +132,7 @@ private:
     std::vector<CircuitWriter::NamedBus> buses;          /**< Buses to sample */
     QList<int>                              widths;         /**< Bus widths */
     int                                     inputCount = 0; /**< Leading input buses */
+    int                                     editableInputCount = 0; /**< Manual inputs */
   };
 
   /**
@@ -175,6 +177,11 @@ private:
   /** @brief Clears cancellation state before starting a job. */
   void resetJobCancellation();
 
+  void resumeLiveSimulation();
+  void advanceLiveSimulation();
+  /** @brief Applies the speed's tracing policy while no worker is using the simulator. */
+  void updateTracingForSpeed();
+
   /** @brief Rebuilds the waveform viewer's signal-name configuration. */
   void resetTrace(const TraceConfiguration& trace);
 
@@ -182,9 +189,11 @@ private:
    * @brief Applies trace buses, snapshot collection, and optional FST output.
    * @param trace Trace buses collected from the scene
    * @param traceFile Optional destination for FST output
+   * @param tracingEnabled Whether snapshots should be recorded at the current speed
    */
   void configureSimulatorTrace(const TraceConfiguration&         trace,
-                               const std::optional<std::string>& traceFile);
+                               const std::optional<std::string>& traceFile,
+                               bool                              tracingEnabled);
 
   /** @brief Host scene that owns the graphical items and Qt signals */
   DiagramScene& scene;
@@ -218,6 +227,12 @@ private:
 
   /** @brief GUI timer that prevents the progress dialog flashing for short jobs */
   QTimer* dialogTimer = nullptr;
+
+  QTimer*                               liveTimer   = nullptr;
+  bool                                  liveEnabled = false;
+  int                                   liveRate    = 10;
+  double                                liveCredit  = 0;
+  std::chrono::steady_clock::time_point lastLiveTime;
 
   /** @brief Worker-produced snapshots delivered to the viewer as one GUI batch */
   QList<QPair<qulonglong, std::vector<BusValue>>> pendingWaveformSnapshots;

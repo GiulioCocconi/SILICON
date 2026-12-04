@@ -68,6 +68,34 @@ public:
   void serializeYosys(SILICON::yosys::SerializationContext& context) const override;
 };
 
+/** @brief Boundary clock input with an autonomous simulation waveform. */
+class ClockComponent : public BoundaryIoComponent {
+public:
+  static constexpr std::string_view Type = "ClockComponent";
+  ClockComponent();
+  explicit ClockComponent(Wire_ptr output);
+
+  std::string_view  typeName() const override { return Type; }
+  ComponentMetadata metadata() const override
+  {
+    return {.displayName = "Clock",
+            .description = "Generates a periodic signal during simulation and exports "
+                           "as an external clock input.",
+            .category    = ComponentCategory::Inputs,
+            .portRole    = PortRole::Input,
+            .configurationProperties = {"highTime", "lowTime", "initialHigh",
+                                        "portOrientation"}};
+  }
+  std::vector<PortDescription> portDescriptions() const override;
+  void                         simulate(SILICON::simulation::Simulator&     sim,
+                                        const SILICON::simulation::Context& context) override;
+
+private:
+  bool                                 high         = false;
+  SILICON::simulation::PeriodicEventId firstWakeup  = 0;
+  SILICON::simulation::PeriodicEventId secondWakeup = 0;
+};
+
 /** @brief Logical model behind the graphical single-bit input. */
 class DummyInputComponent : public BoundaryIoComponent {
 public:

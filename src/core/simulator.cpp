@@ -30,6 +30,7 @@
 #include <utils/ranges_wrapper.hpp>
 
 #include <logging/logger.hpp>
+#include <limits>
 
 namespace SILICON::simulation {
 
@@ -164,8 +165,10 @@ void Simulator::initializeExecutionPlan()
   std::unordered_map<const Component*, std::size_t> componentToStep;
   for (const auto& [stepIndex, executionStep] :
        executionPlan | SILICON::views::enumerate) {
-    for (const auto& comp : executionStep.components)
+    for (const auto& comp : executionStep.components) {
       componentToStep[comp.get()] = stepIndex;
+      compiledComponents.insert(comp.get());
+    }
   }
 
   std::vector<std::vector<std::size_t>> stepGraph(executionPlan.size());
@@ -291,6 +294,9 @@ void Simulator::setTraceSink(TraceSink sink)
 
 void Simulator::emitTraceSnapshot()
 {
+  if (!tracingEnabled)
+    return;
+
   if (fstWriter) {
     fstWriter->emitSnapshot(currentTime);
     fstWriter->flush();
@@ -320,16 +326,26 @@ void Simulator::scheduleDelayedWireUpdate(const Wire_ptr& target, const State ne
 {
   const auto key = pendingTransitionKey(target, source);
 
-  if (target->getCurrentState() == newState) {
+  auto visibleState = target->getCurrentState();
+  if (activeTimedTransitions) {
+    const auto staged = activeTimedTransitions->find(key);
+    if (staged != activeTimedTransitions->end())
+      visibleState = staged->second.state;
+  }
+  if (visibleState == newState) {
     pendingTransitions.erase(key);
     return;
   }
 
-  const uint64_t eventTime = currentTime + delay;
-  const auto     pending   = pendingTransitions.find(key);
-  if (pending != pendingTransitions.end() && pending->second.state == newState
-      && pending->second.time == eventTime)
+  // An unchanged result must keep its original inertial deadline, even when
+  // another input change causes the component to be evaluated again.
+  const auto pending = pendingTransitions.find(key);
+  if (pending != pendingTransitions.end() && pending->second.state == newState)
     return;
+
+  if (delay > std::numeric_limits<uint64_t>::max() - currentTime)
+    throw std::overflow_error("Delayed transition exceeds simulation time range");
+  const uint64_t eventTime = currentTime + delay;
 
   pendingTransitions[key] = {eventTime, newState};
   eventQueue.push({eventTime, target, newState, source});
@@ -636,6 +652,13 @@ void Simulator::updateWire(const Wire_ptr& target, const State newState,
     return;
   }
 
+  if (activeTimedTransitions) {
+    const auto key = pendingTransitionKey(target, source);
+    pendingTransitions.erase(key);
+    (*activeTimedTransitions)[key] = {target, newState, source};
+    return;
+  }
+
   if (shouldStageSequentialOutput(source)) {
     stageSequentialWireUpdate(target, newState, source);
     return;
@@ -752,16 +775,85 @@ Simulator::RunResult Simulator::evaluateForwardConeAndTrace(
 
 Simulator::RunResult Simulator::run(uint64_t duration, CancellationCheck isCancelled)
 {
-  simulationLog.info(std::format("Running simulation with a duration of {}", duration));
-  const uint64_t minimumEndTime = currentTime + duration;
+  return runSlice(duration, std::numeric_limits<uint64_t>::max(), std::move(isCancelled));
+}
+
+PeriodicEventId Simulator::schedulePeriodic(const Component_weakPtr& component,
+                                            const uint64_t           interval,
+                                            std::optional<uint64_t>  firstDelay)
+{
+  const auto owner = component.lock();
+  const auto delay = firstDelay.value_or(interval);
+  if (!owner || !compiledComponents.contains(owner.get()) || interval == 0 || delay == 0)
+    throw std::invalid_argument(
+        "Periodic wakeups require a circuit component and positive timing");
+  if (delay > std::numeric_limits<uint64_t>::max() - currentTime || nextPeriodicId == 0)
+    throw std::overflow_error("Periodic wakeup exceeds simulation time or ID range");
+
+  const auto id   = nextPeriodicId++;
+  const auto time = currentTime + delay;
+
+  periodicRegistrations.emplace(id, PeriodicRegistration{component, interval, time});
+  eventQueue.push({time, nullptr, State::UNKNOWN, component, id});
+  return id;
+}
+
+void Simulator::cancelPeriodic(const PeriodicEventId id)
+{
+  periodicRegistrations.erase(id);
+}
+
+bool Simulator::isPeriodicActive(const PeriodicEventId id,
+                                 const Component_weakPtr& component) const
+{
+  const auto owner = component.lock();
+  const auto it = periodicRegistrations.find(id);
+  return owner && it != periodicRegistrations.end()
+         && it->second.component.lock() == owner;
+}
+
+void Simulator::discardCancelledPeriodicEvents()
+{
+  while (!eventQueue.empty() && eventQueue.top().periodicEvent != 0
+         && !periodicRegistrations.contains(eventQueue.top().periodicEvent))
+    eventQueue.pop();
+}
+
+std::optional<uint64_t> Simulator::nextPeriodicTime() const
+{
+  std::optional<uint64_t> time;
+  for (const auto& [id, registration] : periodicRegistrations) {
+    if (!time || registration.nextTime < *time)
+      time = registration.nextTime;
+  }
+  return time;
+}
+
+Simulator::RunResult Simulator::runSlice(const std::optional<uint64_t> duration,
+                                         const uint64_t                maxEventBatches,
+                                         CancellationCheck             isCancelled)
+{
+  if (maxEventBatches == 0)
+    throw std::invalid_argument("Simulation slice requires a positive batch budget");
+  if (duration && *duration > std::numeric_limits<uint64_t>::max() - currentTime)
+    throw std::overflow_error("Run exceeds simulation time range");
+  const auto minimumEndTime =
+      duration ? std::optional(currentTime + *duration) : std::nullopt;
 
   uint64_t processedSteps = 0;
-  while (!eventQueue.empty() && eventQueue.top().time <= minimumEndTime) {
+  for (;;) {
+    discardCancelledPeriodicEvents();
+    if (cancellationRequested(isCancelled))
+      return RunResult::Cancelled;
+    if (eventQueue.empty() || (minimumEndTime && eventQueue.top().time > *minimumEndTime))
+      break;
     if (processedSteps >= maxSimulationSteps) {
       simulationLog.warning("Simulation step limit exceeded before the event queue "
                             "stabilized. This might be an unstable circuit.");
       return RunResult::StepLimitReached;
     }
+    if (processedSteps >= maxEventBatches)
+      return RunResult::Yielded;
     ++processedSteps;
 
     const auto result = processNextEventBatch(isCancelled);
@@ -769,12 +861,11 @@ Simulator::RunResult Simulator::run(uint64_t duration, CancellationCheck isCance
       return result;
   }
 
-  if (currentTime < minimumEndTime) {
-    currentTime = minimumEndTime;
+  if (minimumEndTime && currentTime < *minimumEndTime) {
+    currentTime = *minimumEndTime;
     emitTraceSnapshot();
   }
 
-  simulationLog.info("Circuit state stabilized (simulation complete)");
   return RunResult::Completed;
 }
 
@@ -783,7 +874,15 @@ Simulator::RunResult Simulator::runUntilIdle(CancellationCheck isCancelled)
   simulationLog.info("Running simulation until pending events are idle");
 
   uint64_t processedSteps = 0;
-  while (!eventQueue.empty()) {
+  for (;;) {
+    discardCancelledPeriodicEvents();
+    if (cancellationRequested(isCancelled))
+      return RunResult::Cancelled;
+    if (eventQueue.empty())
+      break;
+    const auto periodicTime = nextPeriodicTime();
+    if (periodicTime && eventQueue.top().time >= *periodicTime)
+      break;
     if (processedSteps >= maxSimulationSteps) {
       simulationLog.warning("Simulation step limit exceeded before the event queue "
                             "stabilized. This might be an unstable circuit.");
@@ -811,24 +910,65 @@ Simulator::processNextEventBatch(const CancellationCheck& isCancelled)
   std::vector<Bus>                    changedBuses;
   std::unordered_map<uint64_t, State> previousWireStates;
 
+  StagedTransitions       transitions;
+  std::vector<TimedEvent> wakeups;
+
   while (!eventQueue.empty() && eventQueue.top().time == currentTime) {
     auto ev = eventQueue.top();
     eventQueue.pop();
 
+    if (ev.periodicEvent != 0) {
+      wakeups.push_back(std::move(ev));
+      continue;
+    }
+
     if (!isDelayedEventPending(ev))
       continue;
 
-    capturePreviousWireState(previousWireStates, ev.targetWire);
-    pendingTransitions.erase(pendingTransitionKey(ev.targetWire, ev.source));
+    const auto key = pendingTransitionKey(ev.targetWire, ev.source);
+    pendingTransitions.erase(key);
+    transitions[key] = {ev.targetWire, ev.newState, ev.source};
+  }
 
-    if (ev.targetWire && ev.targetWire->getCurrentState() != ev.newState) {
-      ev.targetWire->setCurrentState(ev.newState, ev.source);
-      changedBuses.push_back(Bus{ev.targetWire});
+  {
+    activeTimedTransitions = &transitions;
+    const boost::scope::scope_exit restoreStaging(
+        [this] { activeTimedTransitions = nullptr; });
+    for (const auto& wakeup : wakeups) {
+      const auto it = periodicRegistrations.find(wakeup.periodicEvent);
+      if (it == periodicRegistrations.end())
+        continue;
+      const auto registration = it->second;
+      const auto component    = registration.component.lock();
+      if (!component) {
+        periodicRegistrations.erase(it);
+        continue;
+      }
+      if (registration.interval <= std::numeric_limits<uint64_t>::max() - currentTime) {
+        it->second.nextTime = currentTime + registration.interval;
+        eventQueue.push({it->second.nextTime, nullptr, State::UNKNOWN,
+                         registration.component, wakeup.periodicEvent});
+      } else {
+        periodicRegistrations.erase(it);
+      }
+      component->simulate(*this, Context{false, {}, {}, wakeup.periodicEvent});
     }
   }
 
-  if (changedBuses.empty())
+  for (const auto& [key, transition] : transitions)
+    capturePreviousWireState(previousWireStates, transition.target);
+  for (const auto& [key, transition] : transitions) {
+    if (transition.target->getCurrentState() != transition.state) {
+      transition.target->setCurrentState(transition.state, transition.source);
+      changedBuses.push_back(Bus{transition.target});
+    }
+  }
+
+  if (changedBuses.empty()) {
+    if (!wakeups.empty())
+      emitTraceSnapshot();
     return RunResult::Completed;
+  }
 
   return evaluateForwardConeAndTrace(changedBuses, std::move(previousWireStates),
                                      isCancelled);

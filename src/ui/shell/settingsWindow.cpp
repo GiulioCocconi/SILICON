@@ -85,6 +85,14 @@ SettingsWindow::SettingsWindow(const QString& appName, QVector<ShortcutSetting> 
   themeCombo->addItem(tr("Light"), SILICON::ui::settings::LIGHT_THEME);
   themeCombo->addItem(tr("Dark"), SILICON::ui::settings::DARK_THEME);
 
+  unitsPerSecondSpinBox = new QSpinBox(this);
+  unitsPerSecondSpinBox->setObjectName(QStringLiteral("simulationUnitsPerSecond"));
+  unitsPerSecondSpinBox->setRange(0, std::numeric_limits<int>::max());
+  unitsPerSecondSpinBox->setSpecialValueText(tr("0 (real-time / max speed)"));
+  callbacks.connect(&SimulationSpeedSettings::instance(),
+                    &SimulationSpeedSettings::unitsPerSecondChanged,
+                    [this](int value) { unitsPerSecondSpinBox->setValue(value); });
+
   maxSimulationStepsSpinBox = new QSpinBox(this);
   maxSimulationStepsSpinBox->setRange(1, std::numeric_limits<int>::max());
 
@@ -94,6 +102,8 @@ SettingsWindow::SettingsWindow(const QString& appName, QVector<ShortcutSetting> 
   const auto generalGroup  = new QGroupBox(tr("General"), this);
   const auto generalLayout = new QFormLayout(generalGroup);
   addSettingRow(generalLayout, tr("Theme"), themeCombo, SILICON::ui::settings::Theme);
+  addSettingRow(generalLayout, tr("Simulation units per second"), unitsPerSecondSpinBox,
+                SILICON::ui::settings::UnitsPerSecond);
   addSettingRow(generalLayout, tr("Max simulation steps"), maxSimulationStepsSpinBox,
                 SILICON::ui::settings::MaxSimulationSteps);
   addSettingRow(generalLayout, tr("Max transitions per delta cycle"),
@@ -159,6 +169,7 @@ void SettingsWindow::loadSettings()
       themeIndex >= 0 ? themeIndex
                       : themeCombo->findData(SILICON::ui::settings::Theme.defaultValue));
 
+  unitsPerSecondSpinBox->setValue(values.unitsPerSecond);
   maxSimulationStepsSpinBox->setValue(values.maxSimulationSteps);
   maxTransitionsPerDeltaCycleSpinBox->setValue(values.maxTransitionsPerDeltaCycle);
 
@@ -175,6 +186,7 @@ void SettingsWindow::restoreDefaults()
   themeCombo->setCurrentIndex(
       themeIndex >= 0 ? themeIndex
                       : themeCombo->findData(SILICON::ui::settings::Theme.defaultValue));
+  unitsPerSecondSpinBox->setValue(defaults.unitsPerSecond);
   maxSimulationStepsSpinBox->setValue(defaults.maxSimulationSteps);
   maxTransitionsPerDeltaCycleSpinBox->setValue(defaults.maxTransitionsPerDeltaCycle);
 
@@ -293,6 +305,7 @@ void SettingsWindow::addShortcutEditor(const ShortcutSetting& shortcut)
 
 void SettingsWindow::applySettings()
 {
+  SimulationSpeedSettings::instance().setUnitsPerSecond(unitsPerSecondSpinBox->value());
   SILICON::simulation::Simulator::setMaxSimulationSteps(
       static_cast<uint64_t>(maxSimulationStepsSpinBox->value()));
   SILICON::simulation::Simulator::setMaxTransitionsPerDeltaCycle(
@@ -308,6 +321,8 @@ void SettingsWindow::applySettings()
 
 void SettingsWindow::writeVisibleSettings(QSettings& target) const
 {
+  target.setValue(SILICON::ui::settings::UnitsPerSecond.name,
+                  unitsPerSecondSpinBox->value());
   target.setValue(SILICON::ui::settings::Theme.name, themeCombo->currentData().toString());
   target.setValue(SILICON::ui::settings::MaxSimulationSteps.name,
                   maxSimulationStepsSpinBox->value());

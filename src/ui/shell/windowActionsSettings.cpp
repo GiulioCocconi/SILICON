@@ -317,6 +317,8 @@ void WindowActions::applyStoredSettings()
   SiliconSettings            settings("SILICON", this);
   const CommonSettingsValues values = readCommonSettings(settings);
 
+  SimulationSpeedSettings::instance().setUnitsPerSecond(values.unitsPerSecond);
+
   SILICON::simulation::Simulator::setMaxSimulationSteps(
       static_cast<uint64_t>(values.maxSimulationSteps));
   SILICON::simulation::Simulator::setMaxTransitionsPerDeltaCycle(

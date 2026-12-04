@@ -113,6 +113,7 @@ enum SiliconTypes {
   DIVIDER,
   TEXT,
   MEMORY_COMPONENT,
+  CLOCK_COMPONENT,
   SILICON_END,
 };
 

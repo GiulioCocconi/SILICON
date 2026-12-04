@@ -72,6 +72,14 @@ namespace settings {
       .defaultValue    = QString::fromLatin1(LIGHT_THEME),
   };
 
+  inline const Definition UnitsPerSecond = {
+      .name         = QStringLiteral("simulation/unitsPerSecond"),
+      .defaultValue = 10,
+      .help         = QStringLiteral(
+          "Simulation time units advanced per real second in simulation mode. "
+                  "0 means real-time (maximum speed), with waveform tracing disabled."),
+  };
+
   inline const Definition MaxSimulationSteps = {
       .name         = QStringLiteral("simulation/maxSteps"),
       .defaultValue = 100000,
@@ -98,10 +106,27 @@ namespace settings {
  * @brief Snapshot of the common application settings used at runtime.
  */
 struct CommonSettingsValues {
+  int     unitsPerSecond = 10;
   QString theme          = SILICON::ui::settings::Theme.defaultValue.toString();
   int maxSimulationSteps = SILICON::ui::settings::MaxSimulationSteps.defaultValue.toInt();
   int maxTransitionsPerDeltaCycle =
       SILICON::ui::settings::MaxTransitionsPerDeltaCycle.defaultValue.toInt();
+};
+
+/** @brief GUI-thread pacing configuration shared by settings and simulation scenes. */
+class SimulationSpeedSettings final : public QObject {
+  Q_OBJECT
+public:
+  static SimulationSpeedSettings& instance();
+  [[nodiscard]] int               unitsPerSecond() const noexcept { return value; }
+  void                            setUnitsPerSecond(int unitsPerSecond);
+
+signals:
+  void unitsPerSecondChanged(int unitsPerSecond);
+
+private:
+  SimulationSpeedSettings() = default;
+  int value                 = 10;
 };
 
 /**

@@ -820,6 +820,31 @@ Circuit Circuit::deserialize(const std::string& jsonStr, const ComponentRegistry
   if (const auto it = j.find("components"); it != j.end() && it->is_array()) {
     parsedComponents.reserve(it->size());
 
+    // Older clocks had neither names nor boundary identities. Reserve existing
+    // values before assigning defaults so loading cannot introduce collisions.
+    std::unordered_set<std::string>           usedNames;
+    std::unordered_set<uint64_t>              usedPortIds;
+    std::unordered_map<std::string, PortRole> portRoles;
+    for (const auto& compJson : *it) {
+      if (const auto props = compJson.find("properties");
+          props != compJson.end() && props->is_object()) {
+        if (const auto name = props->find("name");
+            name != props->end() && name->is_string())
+          usedNames.insert(name->get<std::string>());
+      }
+      if (const auto type = compJson.find("type"); type != compJson.end()) {
+        const auto typeName         = type->get<std::string>();
+        const auto [role, inserted] = portRoles.try_emplace(typeName, PortRole::None);
+        if (inserted)
+          role->second = reg.metadata(typeName).portRole;
+        if (role->second != PortRole::None
+            && (typeName != ClockComponent::Type || compJson.contains("portId")))
+          usedPortIds.insert(deserializeBoundaryPortId(compJson));
+      }
+    }
+    uint64_t    nextClockPortId = 1;
+    std::size_t clockNumber     = 0;
+
     for (const auto& compJson : *it) {
       const auto typeIt = compJson.find("type");
       if (typeIt == compJson.end())
@@ -840,7 +865,27 @@ Circuit Circuit::deserialize(const std::string& jsonStr, const ComponentRegistry
               std::dynamic_pointer_cast<BoundaryIoComponent>(component)) {
         // Old documents resolve repeatedly before their first save. Give them a
         // deterministic identity, then persist it independently of vertex renumbering.
-        boundary->setPortId(deserializeBoundaryPortId(compJson));
+        if (type == ClockComponent::Type && !compJson.contains("portId")) {
+          while (usedPortIds.contains(nextClockPortId))
+            ++nextClockPortId;
+          boundary->setPortId(nextClockPortId);
+          usedPortIds.insert(nextClockPortId);
+        } else {
+          boundary->setPortId(deserializeBoundaryPortId(compJson));
+        }
+      }
+
+      if (type == ClockComponent::Type) {
+        ++clockNumber;
+        const auto props = compJson.find("properties");
+        if (props == compJson.end() || !props->contains("name")) {
+          auto name =
+              clockNumber == 1 ? std::string("clk") : std::format("clk{}", clockNumber);
+          while (usedNames.contains(name))
+            name = std::format("clk{}", ++clockNumber);
+          component->setProperty("name", name);
+          usedNames.insert(std::move(name));
+        }
       }
 
       if (const auto propsIt = compJson.find("properties");

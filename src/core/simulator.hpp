@@ -30,6 +30,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -55,8 +56,14 @@ struct TimedEvent {
   /** @brief The component that is the source of this state change */
   Component_weakPtr source;
 
+  /** @brief Nonzero for a recurring component wakeup rather than a wire update. */
+  PeriodicEventId periodicEvent = 0;
+
   /** @brief Comparison operator for priority queue ordering */
-  bool operator>(const TimedEvent& other) const { return time > other.time; }
+  bool operator>(const TimedEvent& other) const
+  {
+    return time != other.time ? time > other.time : periodicEvent > other.periodicEvent;
+  }
 };
 
 /**
@@ -92,7 +99,8 @@ public:
   enum class RunResult {
     Completed,       /**< The requested operation completed normally */
     Cancelled,       /**< The caller requested cancellation */
-    StepLimitReached /**< The configured simulation step limit was reached */
+    StepLimitReached, /**< The configured simulation step limit was reached */
+    Yielded           /**< A runSlice batch budget was consumed; work remains */
   };
 
   /** @brief Logical edge observed for one wire during a reactive evaluation. */
@@ -138,12 +146,42 @@ public:
   RunResult run(uint64_t duration, CancellationCheck isCancelled = {});
 
   /**
+   * @brief Advances toward current time + duration, yielding between timestamp batches.
+   * @param duration Time window, or std::nullopt to process events without pacing.
+   * Unpaced slices leave the current time unchanged once the event queue is empty.
+   * @param maxEventBatches Positive work budget; a yielded call may be resumed by
+   * passing the remaining duration. An empty time window still completes normally.
+   */
+  RunResult runSlice(std::optional<uint64_t> duration, uint64_t maxEventBatches,
+                     CancellationCheck isCancelled = {});
+
+  /**
+   * @brief Registers recurring simulate() calls for a component in this circuit.
+   * Intervals and firstDelay must be positive. Writes are committed together with
+   * other events at the timestamp, before reactive propagation. IDs are local to
+   * this simulator. Recurrence ends at the uint64_t time boundary.
+   * @throws std::invalid_argument For invalid timing or a foreign/expired component.
+   * @throws std::overflow_error If the first deadline or ID cannot be represented.
+   */
+  [[nodiscard]] PeriodicEventId
+  schedulePeriodic(const Component_weakPtr& component, uint64_t interval,
+                   std::optional<uint64_t> firstDelay = std::nullopt);
+
+  /** @brief Cancels a registration, including during its own wakeup. */
+  void cancelPeriodic(PeriodicEventId id);
+
+  /** @brief Whether this simulator still owns a registration for the given component. */
+  [[nodiscard]] bool isPeriodicActive(PeriodicEventId id,
+                                       const Component_weakPtr& component) const;
+
+  /**
    * @brief Runs pending timed events until no further propagation is scheduled.
    *
    * Unlike run(duration), this is not bounded by a caller-provided time window. It is
    * intended for interactive settling after direct input changes, where the full
    * propagation delay depends on the circuit. Unstable circuits are still bounded by
-   * maxSimulationSteps.
+   * maxSimulationSteps. With periodic registrations, stops before the next periodic
+   * timestamp, leaving that entire batch and any later propagation pending.
    *
    * @param isCancelled Optional cooperative cancellation callback
    * @return Completion, cancellation, or step-limit outcome
@@ -189,6 +227,9 @@ public:
    */
   void setTraceBuses(std::vector<CircuitWriter::NamedBus> buses);
   void setTraceSink(TraceSink sink);
+
+  /** @brief Pauses or resumes snapshots and FST writes without clearing trace setup. */
+  void setTracingEnabled(bool enabled) { tracingEnabled = enabled; }
 
   /**
    * @brief Forces a bus to a specific value and propagates the change through the
@@ -360,6 +401,18 @@ private:
   /** @brief Priority queue of timed events sorted by time */
   std::priority_queue<TimedEvent, std::vector<TimedEvent>, std::greater<>> eventQueue;
 
+  struct PeriodicRegistration {
+    Component_weakPtr component;
+    uint64_t          interval;
+    uint64_t          nextTime;
+  };
+  std::unordered_map<PeriodicEventId, PeriodicRegistration> periodicRegistrations;
+  std::unordered_set<const Component*>                      compiledComponents;
+  PeriodicEventId                                           nextPeriodicId = 1;
+
+  /** @brief Batch-local writes collected while periodic components are evaluated. */
+  StagedTransitions* activeTimedTransitions = nullptr;
+
   /** @brief Latest valid delayed transition for each component-output wire */
   std::unordered_map<PendingTransitionKey, PendingTransition, PendingTransitionKeyHash>
       pendingTransitions;
@@ -385,6 +438,9 @@ private:
 
   /** @brief Optional callback for live waveform viewers */
   TraceSink traceSink;
+
+  /** @brief Whether configured tracing currently records simulation snapshots. */
+  bool tracingEnabled = true;
 
   /** @brief Previous-state index being populated during the active reactive pass. */
   std::unordered_map<uint64_t, State>* activePreviousWireStates = nullptr;
@@ -454,6 +510,9 @@ private:
                            const CancellationCheck&             isCancelled);
 
   [[nodiscard]] RunResult processNextEventBatch(const CancellationCheck& isCancelled);
+
+  void                                  discardCancelledPeriodicEvents();
+  [[nodiscard]] std::optional<uint64_t> nextPeriodicTime() const;
 
   /**
    * @brief Evaluates a plan and emits a trace snapshot on success.

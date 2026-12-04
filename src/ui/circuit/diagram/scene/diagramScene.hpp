@@ -536,15 +536,20 @@ signals:
    * @param signalNames Ordered signal labels
    * @param inputCount Number of leading signals belonging to the input group
    * @param signalWidths Width of each signal in bits
+   * @param editableInputCount Number of leading inputs accepting waveform edits
    */
   void waveformTraceReset(QStringList signalNames, int inputCount,
-                          QList<int> signalWidths);
+                          QList<int> signalWidths, int editableInputCount);
 
   /**
    * @brief Emitted when a completed simulation job produced multiple waveform states.
    * @param snapshots Ordered timestamp and signal-value snapshots
    */
   void waveformTraceSnapshots(QList<QPair<qulonglong, std::vector<BusValue>>> snapshots);
+
+  /** @brief Live samples, retained as a rolling history by the waveform viewer. */
+  void
+  waveformLiveTraceSnapshots(QList<QPair<qulonglong, std::vector<BusValue>>> snapshots);
 
 private:
   /**

@@ -216,6 +216,21 @@ TEST(YosysTest, ExportsNamedPortsAndNativeGate)
   EXPECT_EQ(cellTypes(module), std::multiset<std::string>{"$and"});
 }
 
+TEST(YosysTest, ExportsClockAsNamedBoundaryInput)
+{
+  auto wire  = std::make_shared<Wire>();
+  auto clock = std::make_shared<ClockComponent>(wire);
+  clock->setProperty("name", std::string("clk"));
+  Circuit circuit(Component_set{clock}, false);
+
+  const auto  json   = nlohmann::json::parse(SILICON::yosys::serialize(circuit, "top"));
+  const auto& module = onlyModule(json);
+  ASSERT_EQ(module.at("ports").size(), 1);
+  const auto& port = module.at("ports").at("clk");
+  EXPECT_EQ(port.at("direction"), "input");
+  EXPECT_EQ(port.at("bits").size(), 1);
+}
+
 TEST(YosysTest, MakesDuplicateBoundaryNamesUnique)
 {
   auto    a = std::make_shared<Wire>();

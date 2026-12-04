@@ -84,6 +84,15 @@ void appendSnapshots(Trace& trace, std::span<const Sample> snapshots)
     appendSnapshot(trace, time, values);
 }
 
+std::size_t trimSnapshots(Trace& trace, const std::size_t maximumSamples)
+{
+  const auto removed =
+      trace.samples.size() > maximumSamples ? trace.samples.size() - maximumSamples : 0;
+  trace.samples.erase(trace.samples.begin(),
+                      trace.samples.begin() + static_cast<std::ptrdiff_t>(removed));
+  return removed;
+}
+
 std::size_t signalWidth(const Trace& trace, const int signalIndex)
 {
   if (signalIndex < 0 || signalIndex >= static_cast<int>(trace.signalDefinitions.size()))

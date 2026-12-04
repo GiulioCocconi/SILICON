@@ -363,11 +363,24 @@ void ModifyPropertyCommand::addPropertyChange(GraphicalComponent*  component,
 {
   if (!component || oldValue == newValue)
     return;
+  addPropertiesChange(component, {{key, newValue}});
+}
+
+void ModifyPropertyCommand::addPropertiesChange(GraphicalComponent* component,
+                                                PropertyMap         newValues)
+{
+  if (!component)
+    return;
+  std::erase_if(newValues, [component](const auto& entry) {
+    return component->getProperty(entry.first) == entry.second;
+  });
+  if (newValues.empty())
+    return;
   auto* scene = itemScene(component);
   if (documentPath.empty())
     documentPath = activeDocumentPath(scene);
-  changes.push_back(
-      {scene, component->getUiId(), newValue, capture(*component), std::nullopt});
+  changes.push_back({scene, component->getUiId(), std::move(newValues),
+                     capture(*component), std::nullopt});
 }
 
 void ModifyPropertyCommand::apply(const bool useNewValue)
@@ -385,7 +398,12 @@ void ModifyPropertyCommand::apply(const bool useNewValue)
         else if (change.after)
           restore(*component, *change.after);
         else {
-          component->applyProperty(key, change.newValue);
+          if (change.newValues.size() == 1) {
+            const auto& [propertyKey, value] = *change.newValues.begin();
+            component->applyProperty(propertyKey, value);
+          } else {
+            component->applyProperties(change.newValues);
+          }
           change.after = capture(*component);
         }
         applied = true;

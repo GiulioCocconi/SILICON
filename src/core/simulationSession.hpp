@@ -63,8 +63,13 @@ public:
   Simulator::RunResult run(uint64_t                     duration,
                            Simulator::CancellationCheck isCancelled = {});
 
+  /** @brief Advances within a batch budget; nullopt duration runs without pacing. */
+  Simulator::RunResult runSlice(std::optional<uint64_t>      duration,
+                                uint64_t                     maxEventBatches,
+                                Simulator::CancellationCheck isCancelled = {});
+
   /**
-   * @brief Runs pending simulation events until the runtime circuit is idle.
+   * @brief Settles propagation, stopping before the next periodic timestamp.
    */
   Simulator::RunResult runUntilIdle(Simulator::CancellationCheck isCancelled = {});
 
@@ -98,6 +103,9 @@ public:
    * @brief Configures the callback that receives encoded trace snapshots.
    */
   void setTraceSink(Simulator::TraceSink sink);
+
+  /** @brief Pauses or resumes snapshot recording on the active runtime simulator. */
+  void setTracingEnabled(bool enabled);
 
   /**
    * @brief Installs or clears the active FST writer on the current runtime simulator.

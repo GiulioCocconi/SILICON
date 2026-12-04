@@ -432,16 +432,25 @@ quint64 Canvas::endTime() const
   return traceSamples->back().time;
 }
 
+quint64 Canvas::timeOrigin() const
+{
+  return !editMode && traceSamples && !traceSamples->empty() ? traceSamples->front().time
+                                                             : 0;
+}
+
 int Canvas::xForTime(const quint64 time) const
 {
-  return WAVEFORM_LEFT_INSET + std::lround(time * pixelsPerTick);
+  const auto offset = time > timeOrigin() ? time - timeOrigin() : 0;
+  return WAVEFORM_LEFT_INSET + static_cast<int>(std::lround(
+             std::min(offset * pixelsPerTick,
+                      static_cast<double>(std::numeric_limits<int>::max() - 256))));
 }
 
 quint64 Canvas::timeForX(const int x) const
 {
   const double rawTime = std::max(0.0, (x - WAVEFORM_LEFT_INSET) / pixelsPerTick);
   const auto   rounded = static_cast<quint64>(std::llround(rawTime));
-  return std::min(rounded, endTime());
+  return timeOrigin() + std::min(rounded, endTime() - timeOrigin());
 }
 
 int Canvas::yForSignalRow(const int row) const
@@ -495,7 +504,7 @@ void Canvas::paintEvent(QPaintEvent* event)
   painter.drawLine(0, RULER_HEIGHT_PX - 1, width(), RULER_HEIGHT_PX - 1);
 
   const auto visibleTimeForX = [this](int x) -> quint64 {
-    return std::max(0.0, (x - WAVEFORM_LEFT_INSET) / pixelsPerTick);
+    return timeForX(x);
   };
   if (!traceSamples)
     return;
@@ -948,7 +957,7 @@ Viewer::Viewer(QWidget* parent) : QWidget(parent)
 }
 
 void Viewer::resetTrace(const QStringList& signalNames, int inputCount,
-                        const QList<int>& widths)
+                        const QList<int>& widths, int editableInputCount)
 {
   std::vector<Signal> signalDefinitions;
   signalDefinitions.reserve(static_cast<std::size_t>(signalNames.size()));
@@ -957,7 +966,11 @@ void Viewer::resetTrace(const QStringList& signalNames, int inputCount,
     signalDefinitions.push_back(
         {signalNames[i].toStdString(), static_cast<std::size_t>(std::max(1, width))});
   }
-  SILICON::waveform::resetTrace(trace, std::move(signalDefinitions), inputCount);
+  inputGroupCount = std::clamp(inputCount, 0, static_cast<int>(signalNames.size()));
+  const int editableCount = editableInputCount < 0
+                                ? inputGroupCount
+                                : std::clamp(editableInputCount, 0, inputGroupCount);
+  SILICON::waveform::resetTrace(trace, std::move(signalDefinitions), editableCount);
 
   selectedSampleIndex = -1;
   selectedSignalIndex = editMode ? (trace.inputCount > 0 ? 0 : -1)
@@ -967,7 +980,7 @@ void Viewer::resetTrace(const QStringList& signalNames, int inputCount,
   if (editMode)
     rebuildEditableTrace(trace, editDuration);
 
-  signalList->setTrace(visibleNames(), trace.inputCount);
+  signalList->setTrace(visibleNames(), inputGroupCount);
   signalList->setSelectedSignalIndex(selectedSignalIndex);
   updateDurationField();
   refreshViews();
@@ -1014,6 +1027,21 @@ void Viewer::appendSnapshots(
   scheduleRefresh();
 }
 
+void Viewer::appendLiveSnapshots(
+    const QList<QPair<qulonglong, std::vector<BusValue>>>& snapshots)
+{
+  if (editMode)
+    return;
+  appendSnapshots(snapshots);
+  const auto removed = SILICON::waveform::trimSnapshots(trace, 10000);
+  if (removed) {
+    selectedSampleIndex = selectedSampleIndex >= static_cast<int>(removed)
+                              ? selectedSampleIndex - static_cast<int>(removed)
+                              : -1;
+    scheduleRefresh();
+  }
+}
+
 void Viewer::setEditMode(const bool enabled)
 {
   if (editMode == enabled) {
@@ -1042,7 +1070,7 @@ void Viewer::setEditMode(const bool enabled)
     return;
   }
 
-  signalList->setTrace(visibleNames(), trace.inputCount);
+  signalList->setTrace(visibleNames(), inputGroupCount);
   signalList->setSelectedSignalIndex(selectedSignalIndex);
   updateEditControls();
   refreshViews();
@@ -1062,7 +1090,7 @@ void Viewer::refreshCanvas()
   canvas->setPixelsPerTick(pixelsPerTick);
   canvas->setEditMode(editMode);
   canvas->setEditDuration(editDuration);
-  canvas->setTrace(visibleNames(), trace.samples, trace.inputCount);
+  canvas->setTrace(visibleNames(), trace.samples, inputGroupCount);
   canvas->setSignalFormats(signalFormats);
   canvas->setSelectedSampleIndex(selectedSampleIndex);
   canvas->setSelectedSignalIndex(selectedSignalIndex);

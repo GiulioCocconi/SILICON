@@ -84,6 +84,8 @@ struct ComponentMetadata {
 
 namespace SILICON::simulation {
 
+using PeriodicEventId = uint64_t;
+
 /**
  * @brief Context describing why a component is being evaluated.
  *
@@ -100,6 +102,9 @@ struct Context {
 
   /** @brief Wire states captured before the reactive mutation that caused this pass. */
   std::unordered_map<uint64_t, core::State> previousWireStates{};
+
+  /** @brief Registration causing this wakeup; empty for ordinary evaluation. */
+  std::optional<PeriodicEventId> periodicEvent{};
 
   /** @brief Returns true when a wire has a captured previous state different from now. */
   [[nodiscard]] bool changed(const core::Wire_ptr& wire) const
