@@ -64,7 +64,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - name: Check persistent versions
         run: nix develop .#lightCI --command python ci/semver.py --check
       - id: meta
@@ -123,7 +123,7 @@ jobs:
           ref: ${{ needs.prepare.outputs.source_sha }}
 
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
 
       - name: Build with Nix
         shell: bash
@@ -174,7 +174,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - uses: actions/download-artifact@v8
         with:
           name: wasm-package

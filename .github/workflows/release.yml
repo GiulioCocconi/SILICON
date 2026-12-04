@@ -41,7 +41,7 @@ jobs:
       - name: Fetch release tags
         run: git fetch --tags origin
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - name: Prepare metadata and release notes
         id: release
         env:
@@ -90,7 +90,7 @@ jobs:
       - name: Fetch release tags
         run: git fetch --tags origin
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - name: Validate reviewed release state
         id: release
         env:
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.sha }}
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: nixbuild/nix-quick-install-action@v36
       - name: Validate Linux release build
         run: nix build --print-build-logs '.#release'
 
@@ -165,7 +165,7 @@ jobs:
           ref: ${{ needs.validate.outputs.sha }}
           fetch-depth: 0
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - uses: actions/download-artifact@v8
         with:
           name: windows-package
