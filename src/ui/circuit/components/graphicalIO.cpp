@@ -24,7 +24,9 @@
 #include <ui/shell/theme.hpp>
 #include <utils/num_formatting.hpp>
 
+#include <QPainterPath>
 #include <QPointer>
+#include <QWidget>
 
 #include <algorithm>
 #include <cmath>
@@ -36,6 +38,100 @@ namespace SILICON::ui {
 using namespace SILICON::core;
 
 namespace {
+
+  class ClockWaveformPreview : public QWidget {
+  public:
+    ClockWaveformPreview(int highTime, int lowTime, bool initialHigh, QWidget* parent)
+      : QWidget(parent), highTime(highTime), lowTime(lowTime), initialHigh(initialHigh)
+    {
+      setObjectName("clockWaveformPreview");
+      setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+      setFixedHeight(6 * fontMetrics().height() + 48);
+      setAccessibleName(tr("Clock waveform"));
+      const auto description =
+          tr("Two clock periods. HIGH for %1 simulation units, LOW for %2 simulation "
+             "units. Starts %3.")
+              .arg(highTime)
+              .arg(lowTime)
+              .arg(initialHigh ? tr("HIGH") : tr("LOW"));
+      setAccessibleDescription(description);
+      setToolTip(description);
+    }
+
+  protected:
+    void paintEvent(QPaintEvent*) override
+    {
+      QPainter painter(this);
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(ThemeEngine::getColor(theme::ColorToken::Surface));
+      painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+
+      const qreal  lineHeight = fontMetrics().height();
+      const QRectF chart(30, lineHeight + 24, width() - 44, 2 * lineHeight + 8);
+      if (chart.width() <= 0)
+        return;
+
+      painter.setPen(ThemeEngine::getColor(theme::ColorToken::Ink));
+      auto titleFont = font();
+      titleFont.setBold(true);
+      painter.setFont(titleFont);
+      painter.drawText(QRectF(12, 8, width() - 24, lineHeight),
+                       Qt::AlignLeft | Qt::AlignVCenter, tr("Waveform"));
+      painter.setFont(font());
+
+      painter.setPen(
+          QPen(ThemeEngine::getColor(theme::ColorToken::Grid), 1, Qt::DashLine));
+      painter.drawLine(chart.topLeft(), chart.topRight());
+      painter.drawLine(chart.bottomLeft(), chart.bottomRight());
+      for (int cycle = 0; cycle <= 2; ++cycle) {
+        const qreal x = chart.left() + cycle * chart.width() / 2;
+        painter.drawLine(QPointF(x, chart.top()), QPointF(x, chart.bottom() + 4));
+      }
+
+      const double period     = static_cast<double>(highTime) + lowTime;
+      const double firstPhase = initialHigh ? highTime : lowTime;
+      const qreal  startY     = initialHigh ? chart.top() : chart.bottom();
+      const qreal  otherY     = initialHigh ? chart.bottom() : chart.top();
+      QPainterPath trace;
+      trace.moveTo(chart.left(), startY);
+      for (int cycle = 0; cycle < 2; ++cycle) {
+        const qreal edgeX =
+            chart.left() + (cycle + firstPhase / period) * chart.width() / 2;
+        const qreal endX = chart.left() + (cycle + 1) * chart.width() / 2;
+        trace.lineTo(edgeX, startY);
+        trace.lineTo(edgeX, otherY);
+        trace.lineTo(endX, otherY);
+        trace.lineTo(endX, startY);
+      }
+      painter.setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Orange), 2));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawPath(trace);
+
+      painter.setPen(ThemeEngine::getColor(theme::ColorToken::Ink));
+      painter.drawText(QRectF(8, chart.top() - lineHeight / 2, 14, lineHeight),
+                       Qt::AlignCenter, "1");
+      painter.drawText(QRectF(8, chart.bottom() - lineHeight / 2, 14, lineHeight),
+                       Qt::AlignCenter, "0");
+      for (int cycle = 0; cycle <= 2; ++cycle) {
+        const qreal x = chart.left() + cycle * chart.width() / 2;
+        painter.drawText(QRectF(x - 12, chart.bottom() + 8, 24, lineHeight),
+                         Qt::AlignCenter,
+                         cycle == 0   ? "0"
+                         : cycle == 1 ? "T"
+                                      : "2T");
+      }
+      painter.drawText(
+          QRectF(12, height() - lineHeight - 8, width() - 24, lineHeight),
+          Qt::AlignCenter,
+          tr("T = %1 simulation units").arg(QString::number(period, 'f', 0)));
+    }
+
+  private:
+    int  highTime;
+    int  lowTime;
+    bool initialHigh;
+  };
 
 constexpr int              BUS_IO_MIN_WIDTH     = 8 * DiagramScene::GRID_SIZE;
 constexpr int              BUS_IO_HEIGHT       = 4 * DiagramScene::GRID_SIZE;
@@ -363,6 +459,13 @@ std::vector<std::string> GraphicalClock::propertyDisplayOrder() const
 {
   return {"name",    "portOrientation", "initialHigh", "highTime",
           "lowTime", "period",          "dutyCycle"};
+}
+
+QWidget* GraphicalClock::createPropertyPreview(QWidget* parent) const
+{
+  return new ClockWaveformPreview(std::get<int>(*getProperty("highTime")),
+                                  std::get<int>(*getProperty("lowTime")),
+                                  std::get<bool>(*getProperty("initialHigh")), parent);
 }
 
 std::vector<NumericPropertyParameter> GraphicalClock::propertyParameters() const

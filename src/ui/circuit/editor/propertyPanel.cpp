@@ -680,6 +680,9 @@ void PropertyPanel::refresh()
     if (advancedLayout)
       orderPropertyRows(advancedLayout, displayOrder);
   }
+  if (selectedNodes.size() == 1)
+    if (auto* preview = selectedNodes.front()->createPropertyPreview(container))
+      layout->addRow(preview);
 }
 
 // --- Property SpinBox
