@@ -76,7 +76,8 @@ namespace settings {
       .name         = QStringLiteral("simulation/unitsPerSecond"),
       .defaultValue = 10,
       .help         = QStringLiteral(
-          "Simulation time units advanced per real second in simulation mode."),
+          "Simulation time units advanced per real second in simulation mode. "
+                  "0 means real-time (maximum speed), with waveform tracing disabled."),
   };
 
   inline const Definition MaxSimulationSteps = {
@@ -112,9 +113,21 @@ struct CommonSettingsValues {
       SILICON::ui::settings::MaxTransitionsPerDeltaCycle.defaultValue.toInt();
 };
 
-/** @brief GUI-thread pacing configuration shared by active simulation scenes. */
-int  liveSimulationUnitsPerSecond();
-void setLiveSimulationUnitsPerSecond(int value);
+/** @brief GUI-thread pacing configuration shared by settings and simulation scenes. */
+class SimulationSpeedSettings final : public QObject {
+  Q_OBJECT
+public:
+  static SimulationSpeedSettings& instance();
+  [[nodiscard]] int               unitsPerSecond() const noexcept { return value; }
+  void                            setUnitsPerSecond(int unitsPerSecond);
+
+signals:
+  void unitsPerSecondChanged(int unitsPerSecond);
+
+private:
+  SimulationSpeedSettings() = default;
+  int value                 = 10;
+};
 
 /**
  * @brief QSettings wrapper configured to read and write SILICON TOML settings files.

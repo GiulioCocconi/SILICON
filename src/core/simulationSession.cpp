@@ -52,9 +52,9 @@ Simulator::RunResult Session::runUntilIdle(Simulator::CancellationCheck isCancel
   return runtimeSimulator->runUntilIdle(std::move(isCancelled));
 }
 
-Simulator::RunResult Session::runSlice(const uint64_t               duration,
-                                       const uint64_t               maxEventBatches,
-                                       Simulator::CancellationCheck isCancelled)
+Simulator::RunResult Session::runSlice(const std::optional<uint64_t> duration,
+                                       const uint64_t                maxEventBatches,
+                                       Simulator::CancellationCheck  isCancelled)
 {
   return runtimeSimulator->runSlice(duration, maxEventBatches, std::move(isCancelled));
 }
@@ -89,6 +89,11 @@ void Session::setTraceBuses(std::vector<CircuitWriter::NamedBus> buses)
 void Session::setTraceSink(Simulator::TraceSink sink)
 {
   runtimeSimulator->setTraceSink(std::move(sink));
+}
+
+void Session::setTracingEnabled(const bool enabled)
+{
+  runtimeSimulator->setTracingEnabled(enabled);
 }
 
 void Session::setFstWriter(std::unique_ptr<CircuitWriter> writer)

@@ -170,6 +170,34 @@ TEST_F(PeriodicFixture, StepLimitRemainsEffective)
   EXPECT_EQ(probe->times, (std::vector<uint64_t>{1, 2, 3, 4}));
 }
 
+TEST_F(PeriodicFixture, UnpacedSlicesYieldAndResumeAtTheNextEvent)
+{
+  const auto id = sim.schedulePeriodic(probe, 1000000000);
+  EXPECT_EQ(sim.runSlice(std::nullopt, 2), Simulator::RunResult::Yielded);
+  EXPECT_EQ(sim.getCurrentTime(), 2000000000);
+  EXPECT_EQ(sim.runSlice(std::nullopt, 1, [] { return true; }),
+            Simulator::RunResult::Cancelled);
+  EXPECT_EQ(sim.getCurrentTime(), 2000000000);
+  EXPECT_EQ(sim.runSlice(std::nullopt, 1), Simulator::RunResult::Yielded);
+  EXPECT_EQ(probe->times, (std::vector<uint64_t>{1000000000, 2000000000, 3000000000}));
+  sim.cancelPeriodic(id);
+  EXPECT_EQ(sim.runSlice(std::nullopt, 1), Simulator::RunResult::Completed);
+  EXPECT_EQ(sim.getCurrentTime(), 3000000000);
+  EXPECT_EQ(sim.run(5), Simulator::RunResult::Completed);
+  EXPECT_EQ(sim.getCurrentTime(), 3000000005);
+}
+
+TEST_F(PeriodicFixture, UnpacedSlicesRespectStepLimits)
+{
+  const auto oldLimit = Simulator::getMaxSimulationSteps();
+  Simulator::setMaxSimulationSteps(2);
+  (void)sim.schedulePeriodic(probe, 1);
+  const auto result = sim.runSlice(std::nullopt, 10);
+  Simulator::setMaxSimulationSteps(oldLimit);
+  EXPECT_EQ(result, Simulator::RunResult::StepLimitReached);
+  EXPECT_EQ(sim.getCurrentTime(), 2);
+}
+
 TEST_F(PeriodicFixture, TimeOverflowIsRejectedAndRecurrenceRetiresAtBoundary)
 {
   constexpr auto max = std::numeric_limits<uint64_t>::max();

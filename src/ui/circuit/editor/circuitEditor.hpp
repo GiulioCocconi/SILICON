@@ -57,7 +57,7 @@ public:
 private:
   bool copySelectionToClipboard();
 
-  ProjectSession& session;
+  ProjectSession&               session;
   std::unique_ptr<DiagramScene> diagramScene;
   std::unique_ptr<DiagramView>  diagramView;
   CallbackScope                 callbacks;

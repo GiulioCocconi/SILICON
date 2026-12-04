@@ -147,10 +147,12 @@ public:
 
   /**
    * @brief Advances toward current time + duration, yielding between timestamp batches.
+   * @param duration Time window, or std::nullopt to process events without pacing.
+   * Unpaced slices leave the current time unchanged once the event queue is empty.
    * @param maxEventBatches Positive work budget; a yielded call may be resumed by
    * passing the remaining duration. An empty time window still completes normally.
    */
-  RunResult runSlice(uint64_t duration, uint64_t maxEventBatches,
+  RunResult runSlice(std::optional<uint64_t> duration, uint64_t maxEventBatches,
                      CancellationCheck isCancelled = {});
 
   /**
@@ -225,6 +227,9 @@ public:
    */
   void setTraceBuses(std::vector<CircuitWriter::NamedBus> buses);
   void setTraceSink(TraceSink sink);
+
+  /** @brief Pauses or resumes snapshots and FST writes without clearing trace setup. */
+  void setTracingEnabled(bool enabled) { tracingEnabled = enabled; }
 
   /**
    * @brief Forces a bus to a specific value and propagates the change through the
@@ -433,6 +438,9 @@ private:
 
   /** @brief Optional callback for live waveform viewers */
   TraceSink traceSink;
+
+  /** @brief Whether configured tracing currently records simulation snapshots. */
+  bool tracingEnabled = true;
 
   /** @brief Previous-state index being populated during the active reactive pass. */
   std::unordered_map<uint64_t, State>* activePreviousWireStates = nullptr;

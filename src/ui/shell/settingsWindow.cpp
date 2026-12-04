@@ -86,7 +86,12 @@ SettingsWindow::SettingsWindow(const QString& appName, QVector<ShortcutSetting> 
   themeCombo->addItem(tr("Dark"), SILICON::ui::settings::DARK_THEME);
 
   unitsPerSecondSpinBox = new QSpinBox(this);
-  unitsPerSecondSpinBox->setRange(1, std::numeric_limits<int>::max());
+  unitsPerSecondSpinBox->setObjectName(QStringLiteral("simulationUnitsPerSecond"));
+  unitsPerSecondSpinBox->setRange(0, std::numeric_limits<int>::max());
+  unitsPerSecondSpinBox->setSpecialValueText(tr("0 (real-time / max speed)"));
+  callbacks.connect(&SimulationSpeedSettings::instance(),
+                    &SimulationSpeedSettings::unitsPerSecondChanged,
+                    [this](int value) { unitsPerSecondSpinBox->setValue(value); });
 
   maxSimulationStepsSpinBox = new QSpinBox(this);
   maxSimulationStepsSpinBox->setRange(1, std::numeric_limits<int>::max());
@@ -300,7 +305,7 @@ void SettingsWindow::addShortcutEditor(const ShortcutSetting& shortcut)
 
 void SettingsWindow::applySettings()
 {
-  setLiveSimulationUnitsPerSecond(unitsPerSecondSpinBox->value());
+  SimulationSpeedSettings::instance().setUnitsPerSecond(unitsPerSecondSpinBox->value());
   SILICON::simulation::Simulator::setMaxSimulationSteps(
       static_cast<uint64_t>(maxSimulationStepsSpinBox->value()));
   SILICON::simulation::Simulator::setMaxTransitionsPerDeltaCycle(

@@ -158,10 +158,12 @@ bool DiagramSceneSimulationController::enterSimulationMode()
   resetTrace(trace);
   const auto circuit   = scene.getCircuit();
   const auto traceFile = fstTraceFile;
+  const bool tracingEnabled = SimulationSpeedSettings::instance().unitsPerSecond() != 0;
 
   liveEnabled = true;
 
-  startJob([this, circuit, trace = std::move(trace), traceFile]() mutable {
+  startJob([this, circuit, trace = std::move(trace), traceFile,
+            tracingEnabled]() mutable {
     const auto isCancelled = [this]() {
 #ifdef __EMSCRIPTEN__
       // The web build has no worker thread, so periodically service the dialog and
@@ -173,7 +175,7 @@ bool DiagramSceneSimulationController::enterSimulationMode()
 
     simulator = std::make_unique<SILICON::simulation::Session>(
         circuit, isCancelled, scene.circuitResolver());
-    configureSimulatorTrace(trace, traceFile);
+    configureSimulatorTrace(trace, traceFile, tracingEnabled);
     return settleInteractiveSimulation(*simulator, isCancelled);
   });
 
@@ -211,6 +213,7 @@ void DiagramSceneSimulationController::handleInputToggled(Bus               targ
   if (!simulator || !isJobFinished())
     return;
 
+  updateTracingForSpeed();
   startJob([this, targetBus = std::move(targetBus), value,
             source = std::move(source)]() mutable {
     const auto isCancelled = [this]() {
@@ -240,6 +243,12 @@ void DiagramSceneSimulationController::setFstTraceFile(
     return;
 
   refreshTraceConfiguration();
+}
+
+bool DiagramSceneSimulationController::isFstTracingEnabled() const
+{
+  return fstTraceFile.has_value()
+         && SimulationSpeedSettings::instance().unitsPerSecond() != 0;
 }
 
 void DiagramSceneSimulationController::refreshGraphicalOutputs()
@@ -352,8 +361,9 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
   resetTrace(trace);
   const auto circuit   = scene.getCircuit();
   const auto traceFile = fstTraceFile;
+  const bool tracingEnabled = SimulationSpeedSettings::instance().unitsPerSecond() != 0;
 
-  startJob([this, circuit, trace = std::move(trace), traceFile,
+  startJob([this, circuit, trace = std::move(trace), traceFile, tracingEnabled,
             inputDrivers   = std::move(inputDrivers), duration,
             inputSnapshots = std::move(inputSnapshots)]() mutable {
     const auto isCancelled = [this]() {
@@ -365,7 +375,7 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
 
     simulator = std::make_unique<SILICON::simulation::Session>(
         circuit, isCancelled, scene.circuitResolver());
-    configureSimulatorTrace(trace, traceFile);
+    configureSimulatorTrace(trace, traceFile, tracingEnabled);
 
     return simulator->simulateWaveform(duration, inputSnapshots, inputDrivers,
                                        isCancelled);
@@ -379,7 +389,8 @@ void DiagramSceneSimulationController::refreshTraceConfiguration()
 
   auto trace = collectTraceConfiguration();
   resetTrace(trace);
-  configureSimulatorTrace(trace, fstTraceFile);
+  configureSimulatorTrace(trace, fstTraceFile,
+                          SimulationSpeedSettings::instance().unitsPerSecond() != 0);
   if (!pendingWaveformSnapshots.isEmpty()) {
     // Trace configuration can emit an immediate snapshot outside a worker job.
     scene.waveformTraceSnapshots(std::move(pendingWaveformSnapshots));
@@ -400,8 +411,10 @@ void DiagramSceneSimulationController::resetTrace(const TraceConfiguration& trac
 }
 
 void DiagramSceneSimulationController::configureSimulatorTrace(
-    const TraceConfiguration& trace, const std::optional<std::string>& traceFile)
+    const TraceConfiguration& trace, const std::optional<std::string>& traceFile,
+    const bool tracingEnabled)
 {
+  simulator->setTracingEnabled(tracingEnabled);
   simulator->setTraceBuses(trace.buses);
   simulator->setTraceSink([this](uint64_t time, const std::vector<BusValue>& values) {
     // Collect snapshots on the worker instead of posting one GUI event per timestamp.
@@ -502,6 +515,7 @@ void DiagramSceneSimulationController::finishJob()
   worker = std::jthread{};
 #endif
 
+  updateTracingForSpeed();
   if (!pendingWaveformSnapshots.isEmpty()) {
     // Deliver one batch after the join so the viewer never observes
     // concurrently-mutated sample data and the event loop is not flooded by individual
@@ -560,10 +574,19 @@ void DiagramSceneSimulationController::resumeLiveSimulation()
 {
   if (!liveEnabled || !simulator)
     return;
-  liveRate     = liveSimulationUnitsPerSecond();
+  liveRate     = SimulationSpeedSettings::instance().unitsPerSecond();
   liveCredit   = 0;
   lastLiveTime = std::chrono::steady_clock::now();
-  liveTimer->start();
+  liveTimer->start(liveRate == 0 ? 0 : 16);
+}
+
+void DiagramSceneSimulationController::updateTracingForSpeed()
+{
+  const bool enabled = SimulationSpeedSettings::instance().unitsPerSecond() != 0;
+  if (simulator)
+    simulator->setTracingEnabled(enabled);
+  if (!enabled)
+    pendingWaveformSnapshots.clear();
 }
 
 void DiagramSceneSimulationController::advanceLiveSimulation()
@@ -575,28 +598,41 @@ void DiagramSceneSimulationController::advanceLiveSimulation()
   const auto   now     = Clock::now();
   const double elapsed = std::chrono::duration<double>(now - lastLiveTime).count();
   lastLiveTime         = now;
-  const int rate       = liveSimulationUnitsPerSecond();
+  const int rate       = SimulationSpeedSettings::instance().unitsPerSecond();
   if (rate != liveRate) {
     liveRate   = rate;
     liveCredit = 0;
+    updateTracingForSpeed();
+    liveTimer->setInterval(rate == 0 ? 0 : 16);
     return;
   }
-  liveCredit = std::min(liveCredit + elapsed * rate, std::max(1.0, rate * 0.25));
-  if (liveCredit < 1)
-    return;
+  if (rate > 0) {
+    liveCredit = std::min(liveCredit + elapsed * rate, std::max(1.0, rate * 0.25));
+    if (liveCredit < 1)
+      return;
+  }
 
   try {
     const auto startTime = simulator->getCurrentTime();
-    const auto duration  = std::min(static_cast<uint64_t>(liveCredit),
-                                    std::numeric_limits<uint64_t>::max() - startTime);
-    if (duration == 0)
-      throw std::overflow_error("Simulation reached the timestamp limit");
-    const auto targetTime = startTime + duration;
+    std::optional<uint64_t> targetTime;
+    if (rate > 0) {
+      const auto duration = std::min(static_cast<uint64_t>(liveCredit),
+                                     std::numeric_limits<uint64_t>::max() - startTime);
+      if (duration == 0)
+        throw std::overflow_error("Simulation reached the timestamp limit");
+      targetTime = startTime + duration;
+    }
     for (int batch = 0; batch < 128; ++batch) {
-      const auto result =
-          simulator->runSlice(targetTime - simulator->getCurrentTime(), 1);
-      if (result == Simulator::RunResult::Completed)
+      const auto result = simulator->runSlice(
+          targetTime ? std::optional(*targetTime - simulator->getCurrentTime())
+                     : std::nullopt,
+          1);
+      if (result == Simulator::RunResult::Completed) {
+        // An idle unpaced circuit can wait for input without spinning the event loop.
+        if (rate == 0)
+          liveTimer->setInterval(16);
         break;
+      }
       if (result != Simulator::RunResult::Yielded)
         throw std::runtime_error(
             "Live simulation stopped at the configured simulation limit");

@@ -124,7 +124,7 @@ public:
   /**
    * @brief Returns whether FST tracing is currently enabled.
    */
-  [[nodiscard]] bool isFstTracingEnabled() const { return fstTraceFile.has_value(); }
+  [[nodiscard]] bool isFstTracingEnabled() const;
 
 private:
   /** @brief Ordered buses and group metadata used by waveform tracing. */
@@ -179,6 +179,8 @@ private:
 
   void resumeLiveSimulation();
   void advanceLiveSimulation();
+  /** @brief Applies the speed's tracing policy while no worker is using the simulator. */
+  void updateTracingForSpeed();
 
   /** @brief Rebuilds the waveform viewer's signal-name configuration. */
   void resetTrace(const TraceConfiguration& trace);
@@ -187,9 +189,11 @@ private:
    * @brief Applies trace buses, snapshot collection, and optional FST output.
    * @param trace Trace buses collected from the scene
    * @param traceFile Optional destination for FST output
+   * @param tracingEnabled Whether snapshots should be recorded at the current speed
    */
   void configureSimulatorTrace(const TraceConfiguration&         trace,
-                               const std::optional<std::string>& traceFile);
+                               const std::optional<std::string>& traceFile,
+                               bool                              tracingEnabled);
 
   /** @brief Host scene that owns the graphical items and Qt signals */
   DiagramScene& scene;

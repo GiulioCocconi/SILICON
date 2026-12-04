@@ -294,6 +294,9 @@ void Simulator::setTraceSink(TraceSink sink)
 
 void Simulator::emitTraceSnapshot()
 {
+  if (!tracingEnabled)
+    return;
+
   if (fstWriter) {
     fstWriter->emitSnapshot(currentTime);
     fstWriter->flush();
@@ -826,22 +829,23 @@ std::optional<uint64_t> Simulator::nextPeriodicTime() const
   return time;
 }
 
-Simulator::RunResult Simulator::runSlice(const uint64_t    duration,
-                                         const uint64_t    maxEventBatches,
-                                         CancellationCheck isCancelled)
+Simulator::RunResult Simulator::runSlice(const std::optional<uint64_t> duration,
+                                         const uint64_t                maxEventBatches,
+                                         CancellationCheck             isCancelled)
 {
   if (maxEventBatches == 0)
     throw std::invalid_argument("Simulation slice requires a positive batch budget");
-  if (duration > std::numeric_limits<uint64_t>::max() - currentTime)
+  if (duration && *duration > std::numeric_limits<uint64_t>::max() - currentTime)
     throw std::overflow_error("Run exceeds simulation time range");
-  const uint64_t minimumEndTime = currentTime + duration;
+  const auto minimumEndTime =
+      duration ? std::optional(currentTime + *duration) : std::nullopt;
 
   uint64_t processedSteps = 0;
   for (;;) {
     discardCancelledPeriodicEvents();
     if (cancellationRequested(isCancelled))
       return RunResult::Cancelled;
-    if (eventQueue.empty() || eventQueue.top().time > minimumEndTime)
+    if (eventQueue.empty() || (minimumEndTime && eventQueue.top().time > *minimumEndTime))
       break;
     if (processedSteps >= maxSimulationSteps) {
       simulationLog.warning("Simulation step limit exceeded before the event queue "
@@ -857,8 +861,8 @@ Simulator::RunResult Simulator::runSlice(const uint64_t    duration,
       return result;
   }
 
-  if (currentTime < minimumEndTime) {
-    currentTime = minimumEndTime;
+  if (minimumEndTime && currentTime < *minimumEndTime) {
+    currentTime = *minimumEndTime;
     emitTraceSnapshot();
   }
 

@@ -59,6 +59,7 @@
 #include <ui/shell/icons.hpp>
 #include <ui/shell/logging/graphicalLogStream.hpp>
 #include <ui/shell/logging/logSideView.hpp>
+#include <ui/shell/simulationSpeedControl.hpp>
 #include <ui/shell/uiUtils.hpp>
 #include <ui/shell/windowActions.hpp>
 #include <ui/waveform/waveformController.hpp>
@@ -183,6 +184,7 @@ SiliconWindow::SiliconWindow()
   windowLifetime->toolBar = actionSet->toolBar;
 
   const auto zoomToolBar = new QToolBar(this);
+  zoomToolBar->setObjectName(QStringLiteral("zoomControls"));
   zoomToolBar->setFloatable(false);
   zoomToolBar->setMovable(false);
   zoomToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -192,7 +194,15 @@ SiliconWindow::SiliconWindow()
                     [this] { workspace->zoomActiveDocument(false); });
   callbacks.connect(zoomInAct, &QAction::triggered,
                     [this] { workspace->zoomActiveDocument(true); });
+  const auto speedControl          = new SimulationSpeedControl(this);
+  const auto updateSpeedVisibility = [this, speedControl] {
+    speedControl->setVisible(workspace->activeEditor() == circuitEditor);
+  };
+  callbacks.connect(workspace.get(), &EditorWorkspace::activeEditorChanged,
+                    updateSpeedVisibility);
+  statusBar()->addPermanentWidget(speedControl);
   statusBar()->addPermanentWidget(zoomToolBar);
+  updateSpeedVisibility();
 
   logSideView = new LogSideView(logDock);
   connect(circuitEditor->scene(), &DiagramScene::logsClearRequested, logSideView,

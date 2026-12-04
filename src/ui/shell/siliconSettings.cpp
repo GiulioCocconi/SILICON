@@ -32,7 +32,6 @@
 namespace SILICON::ui {
 
 namespace {
-  int                        liveUnitsPerSecond    = 10;
   constexpr std::string_view TYPED_VALUE_TYPE_KEY  = "__type";
   constexpr std::string_view TYPED_VALUE_VALUE_KEY = "value";
   constexpr std::string_view PATH_TYPE_NAME        = "path";
@@ -259,21 +258,26 @@ QSettings::Format SiliconSettings::format()
   return tomlFormat;
 }
 
-int liveSimulationUnitsPerSecond()
+SimulationSpeedSettings& SimulationSpeedSettings::instance()
 {
-  return liveUnitsPerSecond;
+  static SimulationSpeedSettings settings;
+  return settings;
 }
 
-void setLiveSimulationUnitsPerSecond(const int value)
+void SimulationSpeedSettings::setUnitsPerSecond(const int unitsPerSecond)
 {
-  liveUnitsPerSecond = value > 0 ? value : 10;
+  const int normalized = std::max(0, unitsPerSecond);
+  if (value == normalized)
+    return;
+  value = normalized;
+  emit unitsPerSecondChanged(value);
 }
 
 CommonSettingsValues readCommonSettings(const QSettings& settings)
 {
   return {
       .unitsPerSecond = std::max(
-          1, SILICON::ui::settings::value(settings, SILICON::ui::settings::UnitsPerSecond)
+          0, SILICON::ui::settings::value(settings, SILICON::ui::settings::UnitsPerSecond)
                  .toInt()),
       .theme =
           SILICON::ui::settings::value(settings, SILICON::ui::settings::Theme).toString(),

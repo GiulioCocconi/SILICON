@@ -63,8 +63,9 @@ public:
   Simulator::RunResult run(uint64_t                     duration,
                            Simulator::CancellationCheck isCancelled = {});
 
-  /** @brief Advances toward a duration with a bounded timestamp-batch budget. */
-  Simulator::RunResult runSlice(uint64_t duration, uint64_t maxEventBatches,
+  /** @brief Advances within a batch budget; nullopt duration runs without pacing. */
+  Simulator::RunResult runSlice(std::optional<uint64_t>      duration,
+                                uint64_t                     maxEventBatches,
                                 Simulator::CancellationCheck isCancelled = {});
 
   /**
@@ -102,6 +103,9 @@ public:
    * @brief Configures the callback that receives encoded trace snapshots.
    */
   void setTraceSink(Simulator::TraceSink sink);
+
+  /** @brief Pauses or resumes snapshot recording on the active runtime simulator. */
+  void setTracingEnabled(bool enabled);
 
   /**
    * @brief Installs or clears the active FST writer on the current runtime simulator.
