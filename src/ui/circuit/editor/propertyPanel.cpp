@@ -40,7 +40,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QTimer>
@@ -207,6 +209,21 @@ void PropertyPanel::refresh()
       selectedNodes.push_back(component);
   }
 
+  const bool sameSelection =
+      std::ranges::is_permutation(selectedNodes, displayedItems)
+      && (!selectedNodes.empty() || selectedProjectItem == displayedProjectItem);
+  displayedItems.assign(selectedNodes.begin(), selectedNodes.end());
+  displayedProjectItem       = selectedProjectItem;
+  const auto* previousScroll = qobject_cast<QScrollArea*>(propertyDock->widget());
+  const int   scrollPosition =
+      sameSelection && previousScroll ? previousScroll->verticalScrollBar()->value() : 0;
+  const auto* previousAdvanced =
+      propertyDock->widget()
+          ? propertyDock->widget()->findChild<QToolButton*>("propertyAdvancedToggle")
+          : nullptr;
+  const bool advancedOpen =
+      sameSelection && previousAdvanced && previousAdvanced->isChecked();
+
   const bool hasProperties = !selectedNodes.empty()
                              || (itemKind != ProjectTreeItemKind::Document
                                  && itemKind != ProjectTreeItemKind::Architecture);
@@ -214,11 +231,6 @@ void PropertyPanel::refresh()
   if (!hasProperties)
     return;
 
-  // Defer deletion because a property editor may still be handling its signal.
-  if (auto* previous = propertyDock->widget()) {
-    previous->hide();
-    previous->deleteLater();
-  }
   auto* container = new QWidget();
   // This dock shares its width with the document dock; its form must not raise the
   // configured minimum width of the entire dock column.
@@ -226,12 +238,25 @@ void PropertyPanel::refresh()
   auto* layout = new QFormLayout(container);
   layout->setRowWrapPolicy(QFormLayout::DontWrapRows);
 
-  auto* scrollArea = new QScrollArea(propertyDock);
-  scrollArea->setWidgetResizable(true);
-  scrollArea->setFrameShape(QFrame::NoFrame);
-  scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  scrollArea->setWidget(container);
-  propertyDock->setWidget(scrollArea);
+  auto* scrollArea = qobject_cast<QScrollArea*>(propertyDock->widget());
+  if (!scrollArea) {
+    scrollArea = new QScrollArea(propertyDock);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    propertyDock->setWidget(scrollArea);
+  }
+  // Install the populated form so its scroll range is ready before restoring
+  // the offset, including when several refreshes are queued by the same edit.
+  const auto installContent = qScopeGuard([&] {
+    // An editor may still be handling the signal that caused this refresh.
+    if (auto* previous = scrollArea->takeWidget()) {
+      previous->hide();
+      previous->deleteLater();
+    }
+    scrollArea->setWidget(container);
+    scrollArea->verticalScrollBar()->setValue(scrollPosition);
+  });
 
   if (selectedNodes.empty()) {
     if (!selectedProjectItem) {
@@ -419,7 +444,7 @@ void PropertyPanel::refresh()
   for (const auto& parameter : commonParameters) {
     auto* editor = new ParameterSpinBox(container);
     editor->setObjectName(QString::fromStdString(parameter.key));
-    editor->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    editor->setButtonSymbols(QAbstractSpinBox::UpDownArrows);
     editor->setKeyboardTracking(false);
     editor->setDecimals(parameter.decimals);
     editor->setRange(parameter.minimum, parameter.maximum);
@@ -467,6 +492,7 @@ void PropertyPanel::refresh()
     if (field.presentation.advanced) {
       if (!advancedLayout) {
         auto* toggle = new QToolButton(container);
+        toggle->setObjectName("propertyAdvancedToggle");
         toggle->setText(tr("Advanced properties"));
         toggle->setCheckable(true);
         toggle->setArrowType(Qt::RightArrow);
@@ -479,6 +505,7 @@ void PropertyPanel::refresh()
           advanced->setVisible(open);
           toggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
         });
+        toggle->setChecked(advancedOpen);
         layout->addRow(toggle);
         layout->addRow(advanced);
       }
@@ -684,7 +711,7 @@ void PropertyPanel::refresh()
 
 PropertySpinBox::PropertySpinBox(QWidget* parent) : QSpinBox(parent)
 {
-  setButtonSymbols(NoButtons);
+  setButtonSymbols(UpDownArrows);
 }
 
 void PropertySpinBox::setMixed(const bool mixed, const QString& placeholder)

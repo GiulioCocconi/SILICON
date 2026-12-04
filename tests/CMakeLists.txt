@@ -78,6 +78,12 @@ target_link_libraries(simulation_speed_tests PRIVATE GTest::gtest_main GTest::gt
 gtest_discover_tests(simulation_speed_tests DISCOVERY_MODE PRE_TEST
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(property_panel_tests propertyPanel.cpp)
+target_link_libraries(property_panel_tests PRIVATE GTest::gtest_main GTest::gtest
+        silicon_ui)
+gtest_discover_tests(property_panel_tests DISCOVERY_MODE PRE_TEST
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 if (SILICON_BUILD_DOCUMENTATION)
     add_executable(component_docs_tests component_docs.cpp)
     target_link_libraries(component_docs_tests PRIVATE GTest::gtest
