@@ -314,6 +314,8 @@ void SettingsWindow::addShortcutEditor(const ShortcutSetting& shortcut)
 
 void SettingsWindow::applySettings()
 {
+  SimulationSpeedSettings::instance().setExecutionMode(
+      readCommonSettings(settings).executionMode);
   SimulationSpeedSettings::instance().setUnitsPerSecond(unitsPerSecondSpinBox->value());
   SILICON::simulation::Simulator::setMaxSimulationSteps(
       static_cast<uint64_t>(maxSimulationStepsSpinBox->value()));

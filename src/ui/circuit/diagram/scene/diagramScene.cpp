@@ -1683,6 +1683,11 @@ void DiagramScene::setFstTraceFile(std::optional<std::string> fileName)
   simulationController->setFstTraceFile(std::move(fileName));
 }
 
+void DiagramScene::setLiveTracingEnabled(const bool enabled)
+{
+  simulationController->setLiveTracingEnabled(enabled);
+}
+
 bool DiagramScene::isFstTracingEnabled() const
 {
   return simulationController->isFstTracingEnabled();

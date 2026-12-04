@@ -108,6 +108,8 @@ public:
 
   /** @brief Pauses or resumes snapshot recording on the active runtime simulator. */
   void setTracingEnabled(bool enabled);
+  void setLiveTracingEnabled(bool enabled);
+  void setFstTracingEnabled(bool enabled);
 
   /**
    * @brief Installs or clears the active FST writer on the current runtime simulator.

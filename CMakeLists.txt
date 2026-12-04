@@ -149,6 +149,7 @@ set(UI_SOURCE_FILES
         ${src_dir}/ui/shell/aboutDialog.cpp
         ${src_dir}/ui/shell/siliconSettings.cpp
         ${src_dir}/ui/shell/settingsWindow.cpp
+        ${src_dir}/ui/shell/simulationSpeedControl.cpp
         ${src_dir}/ui/circuit/components/graphicalLogicComponent.cpp
         ${src_dir}/ui/circuit/components/graphicalIO.cpp
         ${src_dir}/ui/circuit/components/graphicalGates.cpp

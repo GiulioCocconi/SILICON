@@ -66,8 +66,8 @@ advances one display tick after each interaction. Autonomous components are reje
 in this mode after runtime elaboration.
 
 Continuous leaves future transitions for the live scheduler. Positive speeds pace
-simulation units against wall time; zero runs at maximum speed without waveform
-recording. Idle circuits schedule no work: elapsed paced time is materialized lazily
+simulation units against wall time; zero runs at maximum speed. Speed changes retain
+time credit earned at the previous rate across partially completed slices. Idle circuits schedule no work: elapsed paced time is materialized lazily
 on the next input. Time advancement is independent of trace samples, which are emitted
 only when observed values change or recording-gap boundaries must be preserved.
 
@@ -240,7 +240,9 @@ the same trace-bus configuration, so the replayed display follows kernel time ra
 than wall-clock time.
 
 Waveforms can optionally be written as FST for external viewers. Live FST tracing and UI
-snapshots observe the same named buses and timestamps. The waveform viewer can also
+snapshots observe the same named buses and absolute timestamps. The waveform window
+has a **Record live waveform** toggle independent of FST output and simulation speed;
+pausing either trace marks its unobserved interval when recording resumes. The waveform viewer can also
 export its already-collected snapshots to an FST file; FST is an interchange/output
 format, not the in-memory editing model.
 

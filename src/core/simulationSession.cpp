@@ -104,6 +104,16 @@ void Session::setTracingEnabled(const bool enabled)
   runtimeSimulator->setTracingEnabled(enabled);
 }
 
+void Session::setLiveTracingEnabled(const bool enabled)
+{
+  runtimeSimulator->setLiveTracingEnabled(enabled);
+}
+
+void Session::setFstTracingEnabled(const bool enabled)
+{
+  runtimeSimulator->setFstTracingEnabled(enabled);
+}
+
 void Session::setFstWriter(std::unique_ptr<CircuitWriter> writer)
 {
   runtimeSimulator->setFstWriter(std::move(writer));
