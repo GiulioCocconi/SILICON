@@ -27,7 +27,7 @@ jobs:
         with:
           ref: ${{ inputs.checkout_ref || github.sha }}
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - name: Generate shared palette CSS
         run: python3 ci/theme/generate.py
       - name: Generate API documentation
@@ -77,7 +77,7 @@ jobs:
         with:
           ref: ${{ inputs.checkout_ref || github.sha }}
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
       - name: Verify Pages source is current main
         env:
           EXPECTED_SHA: ${{ inputs.checkout_ref || github.sha }}

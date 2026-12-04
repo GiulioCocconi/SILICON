@@ -66,7 +66,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate-release.outputs.release_tag }}
-      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: nixbuild/nix-quick-install-action@v36
       - uses: actions/download-artifact@v8
         with:
           name: wasm-package

@@ -25,7 +25,7 @@ jobs:
           python3 ci/theme/generate.py --check
 
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@v35
+        uses: nixbuild/nix-quick-install-action@v36
 
       - name: Install clang-format
         run: |
