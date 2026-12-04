@@ -359,6 +359,57 @@ GraphicalClock::GraphicalClock(QGraphicsItem* parent)
   applyStartValue();
 }
 
+std::vector<std::string> GraphicalClock::propertyDisplayOrder() const
+{
+  return {"name",    "portOrientation", "initialHigh", "highTime",
+          "lowTime", "period",          "dutyCycle"};
+}
+
+std::vector<NumericPropertyParameter> GraphicalClock::propertyParameters() const
+{
+  const double     high        = std::get<int>(*getProperty("highTime"));
+  const double     low         = std::get<int>(*getProperty("lowTime"));
+  constexpr double maxDuration = std::numeric_limits<int>::max();
+  return {{"period",
+           tr("Period"),
+           tr("Period in simulation units. Preserves the duty ratio and rounds "
+              "durations to whole simulation units."),
+           high + low,
+           2.0,
+           2.0 * maxDuration,
+           0,
+           {}},
+          {"dutyCycle", tr("Duty cycle"),
+           tr("Percentage of the period spent HIGH. Preserves the period and "
+              "rounds durations to whole simulation units; HIGH and LOW must "
+              "each last at least one unit."),
+           100.0 * high / (high + low), 0.0, 100.0, 2, tr(" %")}};
+}
+
+PropertyMap GraphicalClock::parameterChanges(std::string_view key, double value) const
+{
+  if (key != "period" && key != "dutyCycle")
+    return GraphicalIO::parameterChanges(key, value);
+
+  const double     high          = std::get<int>(*getProperty("highTime"));
+  const double     low           = std::get<int>(*getProperty("lowTime"));
+  constexpr double maxDuration   = std::numeric_limits<int>::max();
+  const bool       editingPeriod = key == "period";
+  if (!std::isfinite(value)
+      || (editingPeriod ? value < 2.0 || value > 2.0 * maxDuration
+                        : value < 0.0 || value > 100.0))
+    throw std::invalid_argument("Clock parameter is outside its allowed range");
+
+  // Keep the stored schema and simulator's integer durations unchanged.
+  const double period = editingPeriod ? std::round(value) : high + low;
+  const double ratio  = editingPeriod ? high / (high + low) : value / 100.0;
+  const double newHigh =
+      std::clamp(std::round(period * ratio), std::max(1.0, period - maxDuration),
+                 std::min(maxDuration, period - 1.0));
+  return {{"highTime", static_cast<int>(newHigh)},
+          {"lowTime", static_cast<int>(period - newHigh)}};
+}
+
 void GraphicalClock::installNameCallback()
 {
   QPointer<GraphicalClock> safeThis(this);
