@@ -144,6 +144,7 @@ public:
   int type() const override { return SiliconTypes::CLOCK_COMPONENT; }
   std::vector<NumericPropertyParameter> propertyParameters() const override;
   std::vector<std::string>              propertyDisplayOrder() const override;
+  QWidget*    createPropertyPreview(QWidget* parent) const override;
   PropertyMap parameterChanges(std::string_view key, double value) const override;
 
   void   setComponent(const Component_ptr& component) override;

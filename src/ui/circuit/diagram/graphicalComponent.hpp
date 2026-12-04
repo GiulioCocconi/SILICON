@@ -201,6 +201,11 @@ public:
   {
     return {};
   }
+  /** Optional component-owned preview; the parent owns the returned widget. */
+  [[nodiscard]] virtual QWidget* createPropertyPreview(QWidget* parent) const
+  {
+    return nullptr;
+  }
   /** Translate a parameter edit into stored property changes without applying it. */
   [[nodiscard]] virtual PropertyMap parameterChanges(std::string_view key,
                                                      double           value) const;
