@@ -28,8 +28,9 @@ ninja -C build
 ```
 
 The shell supplies CMake, Ninja, Qt, Yosys, GoogleTest, clang tools, GDB, DDD,
-Valgrind, Doxygen, and the remaining native dependencies. Debug Linux builds
-enable AddressSanitizer and UndefinedBehaviorSanitizer by default
+Valgrind, Doxygen, and the remaining native dependencies. Sanitizers are disabled
+by default; enable AddressSanitizer and UndefinedBehaviorSanitizer explicitly with
+`-DSILICON_ENABLE_SANITIZERS=ON` when needed.
 
 ::: warning Keep the development shell active
 `nix develop` starts a shell in the current terminal. The repository's
@@ -97,7 +98,7 @@ The defaults reflect the contributor configuration:
 | --------------------------- | ------- | -------------------------------------------------------------- |
 | `SILICON_BUILD_TESTS`       | `ON`    | Build native GoogleTest targets.                               |
 | `SILICON_BUILD_BENCHMARKS`  | `ON`    | Build standalone performance benchmarks.                       |
-| `SILICON_ENABLE_SANITIZERS` | `ON`    | Enable address/undefined sanitizers on supported Linux builds. |
+| `SILICON_ENABLE_SANITIZERS` | `OFF`   | Enable address/undefined sanitizers on supported Linux builds. |
 | `SILICON_USE_VCPKG`         | `ON`    | Bootstrap/use vcpkg outside Nix.                               |
 
 Disable a feature only when it is irrelevant to the task, and mention the

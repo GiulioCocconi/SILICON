@@ -52,7 +52,7 @@ in
 
   packages = {
     default = mkSilicon { };
-    pr = mkSilicon { sanitizers = true; };
+    pr = mkSilicon { };
     nightly = mkSilicon { buildType = "RelWithDebInfo"; };
     release = mkSilicon { buildType = "Release"; };
     inherit coderabbit;

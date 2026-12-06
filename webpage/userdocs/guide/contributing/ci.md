@@ -49,7 +49,7 @@ Documentation-only changes do not trigger it.
 
 | Job         | Pull-request behavior                                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux (Nix) | Runs `nix build --print-build-logs`; the flake enables its check phase and default sanitizer configuration.                                 |
+| Linux (Nix) | Runs `nix build --print-build-logs .#pr`; the flake enables its check phase with sanitizers disabled.                                      |
 | Windows     | Configures a MinGW/Ninja Debug build, builds it, and runs `ctest --output-on-failure`.                                                      |
 | WASM        | Installs Emscripten 4.0.7 and Qt 6.11.0 for single-threaded WASM, builds Debug, and packages the result. Tests are disabled for Emscripten. |
 
