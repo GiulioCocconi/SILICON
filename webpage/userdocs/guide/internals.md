@@ -62,7 +62,9 @@ logical edge.
 
 The GUI offers **Continuous** (the default) and **Run to settle**, selected before
 starting simulation. Run to settle calls `setBus()`, drains pending propagation, then
-advances one display tick after each interaction. Autonomous components are rejected
+advances one display tick after each interaction, unless time is already at its
+maximum. This tick separates interactions in the waveform after actual propagation
+has settled. Autonomous components are rejected
 in this mode after runtime elaboration.
 
 Continuous leaves future transitions for the live scheduler. Positive speeds pace

@@ -94,8 +94,12 @@ settleInteractiveSimulation(SILICON::simulation::Session&       simulator,
                             const Simulator::CancellationCheck& isCancelled)
 {
   const auto result = simulator.runUntilIdle(isCancelled);
-  return result == Simulator::RunResult::Completed ? simulator.run(1, isCancelled)
-                                                   : result;
+  // Propagation has already settled. This display tick separates successive user
+  // interactions in the waveform; it is not an additional propagation delay.
+  if (result == Simulator::RunResult::Completed
+      && simulator.getCurrentTime() < std::numeric_limits<uint64_t>::max())
+    return simulator.run(1, isCancelled);
+  return result;
 }
 
 }  // namespace
