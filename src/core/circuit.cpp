@@ -148,9 +148,6 @@ void Circuit::rebuildEdges(VertexDescriptor v)
 
   // 1. subrange allows us to use range-based for loops with Boost.Graph
   for (auto target_v : boost::make_iterator_range(boost::vertices(graph))) {
-    if (target_v == v)
-      continue;
-
     const auto neighbor = graph[target_v].component;
     if (!neighbor)
       continue;
@@ -267,7 +264,8 @@ Circuit::Circuit(const std::vector<Component_ptr>& components, bool explore)
 Circuit::Circuit(const Component_ptr& component, const bool explore)
 {
   if (!explore) {
-    getOrAddVertex(component);
+    if (component)
+      rebuildEdges(getOrAddVertex(component));
   } else {
     addComponent(component);
   }
