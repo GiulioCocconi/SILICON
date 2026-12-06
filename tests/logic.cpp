@@ -170,6 +170,32 @@ TEST(SimulatorTest, CyclicComponentsReadOneSnapshotPerDeltaCycle)
   EXPECT_EQ(y->getCurrentState(), State::HIGH);
 }
 
+TEST(SimulatorTest, ZeroDelayNorFeedbackReachesDeltaLimitAfterInputToggles)
+{
+  auto input    = std::make_shared<Wire>(State::LOW);
+  auto feedback = std::make_shared<Wire>(State::UNKNOWN);
+  auto gate = std::make_shared<NorGate>(std::vector<Wire_ptr>{input, feedback}, feedback);
+  gate->setProperty("delay", 0);
+  auto      circuit = std::make_shared<Circuit>(Component_set{gate}, false);
+  Simulator simulator(circuit);
+
+  // UNKNOWN is a fixed point until the asserted input initializes the feedback.
+  EXPECT_EQ(feedback->getCurrentState(), State::UNKNOWN);
+  ASSERT_EQ(simulator.setBus(Bus{input}, BusValue{State::HIGH}),
+            Simulator::RunResult::Completed);
+  EXPECT_EQ(feedback->getCurrentState(), State::LOW);
+
+  // Releasing the input makes this zero-delay self-loop alternate indefinitely.
+  try {
+    simulator.setBus(Bus{input}, BusValue{State::LOW});
+    FAIL() << "Zero-delay NOR feedback must reach the delta cycle limit";
+  } catch (const std::runtime_error& error) {
+    EXPECT_STREQ(error.what(),
+                 "Delta cycle limit exceeded! Unstable zero-delay loop detected.");
+  }
+  EXPECT_EQ(simulator.getCurrentTime(), 0);
+}
+
 TEST(SimulatorTest, IndependentCyclicStepsKeepSeparateStagingBuffers)
 {
   auto x = std::make_shared<Wire>(State::LOW);
@@ -1496,7 +1522,75 @@ TEST(FlipFlopTest, TimingPropertiesAreValidated)
                std::invalid_argument);
 }
 
-TEST(SimulatorTest, InteractiveSettlingKeepsWaveformChangesAtDistinctTimes)
+TEST(SimulatorTest, CurrentTimestampSettlingLeavesDelayedPropagationPending)
+{
+  auto input        = std::make_shared<Wire>(State::LOW);
+  auto intermediate = std::make_shared<Wire>(State::UNKNOWN);
+  auto output       = std::make_shared<Wire>(State::UNKNOWN);
+  auto first        = std::make_shared<NotGate>(input, intermediate);
+  auto second       = std::make_shared<NotGate>(intermediate, output);
+  first->setProperty("delay", 5);
+  second->setProperty("delay", 5);
+  auto      circuit = std::make_shared<Circuit>(Component_set{first, second});
+  Simulator simulator(circuit);
+
+  EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.getCurrentTime(), 0);
+  EXPECT_EQ(intermediate->getCurrentState(), State::UNKNOWN);
+  EXPECT_EQ(output->getCurrentState(), State::UNKNOWN);
+
+  ASSERT_EQ(simulator.run(5), Simulator::RunResult::Completed);
+  EXPECT_EQ(intermediate->getCurrentState(), State::HIGH);
+  EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.getCurrentTime(), 5);
+  EXPECT_EQ(output->getCurrentState(), State::UNKNOWN);
+  ASSERT_EQ(simulator.run(5), Simulator::RunResult::Completed);
+  EXPECT_EQ(output->getCurrentState(), State::LOW);
+
+  ASSERT_EQ(simulator.setBus(Bus{input}, BusValue{State::HIGH}),
+            Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.run(0, [] { return true; }), Simulator::RunResult::Cancelled);
+  EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.getCurrentTime(), 10);
+  EXPECT_EQ(output->getCurrentState(), State::LOW);
+  ASSERT_EQ(simulator.run(10), Simulator::RunResult::Completed);
+  EXPECT_EQ(output->getCurrentState(), State::HIGH);
+}
+
+TEST(SimulatorTest, CurrentTimestampSettlingPreservesClocklessOscillationAcrossSlices)
+{
+  auto wire = std::make_shared<Wire>(State::LOW);
+  auto gate = std::make_shared<NotGate>(wire, wire);
+  gate->setProperty("delay", 5);
+  auto      circuit = std::make_shared<Circuit>(Component_set{gate});
+  Simulator simulator(circuit);
+
+  for (uint64_t tick = 0; tick < 8; ++tick) {
+    const auto state = tick % 2 == 0 ? State::LOW : State::HIGH;
+    EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
+    EXPECT_EQ(simulator.getCurrentTime(), tick * 5);
+    EXPECT_EQ(wire->getCurrentState(), state);
+
+    // A paced slice stops before the transition's deadline.
+    ASSERT_EQ(simulator.runSlice(4, 1), Simulator::RunResult::Completed);
+    EXPECT_EQ(wire->getCurrentState(), state);
+    EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
+    EXPECT_EQ(simulator.getCurrentTime(), tick * 5 + 4);
+    ASSERT_EQ(simulator.runSlice(1, 1), Simulator::RunResult::Completed);
+    EXPECT_EQ(wire->getCurrentState(), !state);
+  }
+
+  // Maximum-speed slices yield with the next oscillation still pending.
+  EXPECT_EQ(simulator.runSlice(std::nullopt, 3), Simulator::RunResult::Yielded);
+  EXPECT_EQ(simulator.getCurrentTime(), 55);
+  EXPECT_EQ(wire->getCurrentState(), State::HIGH);
+  EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.getCurrentTime(), 55);
+  ASSERT_EQ(simulator.runSlice(5, 1), Simulator::RunResult::Completed);
+  EXPECT_EQ(wire->getCurrentState(), State::LOW);
+}
+
+TEST(SimulatorTest, CurrentTimestampSettlingKeepsZeroDelayChangesAtTheCurrentTime)
 {
   auto a = std::make_shared<Wire>(State::LOW);
   auto b = std::make_shared<Wire>(State::HIGH);
@@ -1522,29 +1616,26 @@ TEST(SimulatorTest, InteractiveSettlingKeepsWaveformChangesAtDistinctTimes)
     appendSnapshot(time, values);
   });
 
-  auto settleInteractive = [&simulator]() {
-    const auto result = simulator.runUntilIdle();
-    if (result != Simulator::RunResult::Completed)
-      return result;
-    return simulator.run(1);
-  };
-
-  EXPECT_EQ(settleInteractive(), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
   EXPECT_EQ(simulator.setBus(Bus{a}, valueFor(Bus{a}, 1)),
             Simulator::RunResult::Completed);
-  EXPECT_EQ(settleInteractive(), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.getCurrentTime(), 0);
+  ASSERT_EQ(samples.size(), 1U);
+  EXPECT_EQ(samples[0].values,
+            (std::vector<BusValue>{busValueFromBits("1"), busValueFromBits("1")}));
+
+  // Only scheduler advancement creates a new timestamp.
+  EXPECT_EQ(simulator.run(3), Simulator::RunResult::Completed);
   EXPECT_EQ(simulator.setBus(Bus{a}, valueFor(Bus{a}, 0)),
             Simulator::RunResult::Completed);
-  EXPECT_EQ(settleInteractive(), Simulator::RunResult::Completed);
+  EXPECT_EQ(simulator.run(0), Simulator::RunResult::Completed);
 
-  ASSERT_EQ(samples.size(), 3U);
-  EXPECT_EQ(samples[0].time, 0);
-  EXPECT_EQ(samples[1].time, 1);
-  EXPECT_EQ(samples[2].time, 2);
   EXPECT_EQ(simulator.getCurrentTime(), 3);
+  ASSERT_EQ(samples.size(), 2U);
+  EXPECT_EQ(samples[0].time, 0);
+  EXPECT_EQ(samples[1].time, 3);
   EXPECT_EQ(samples[1].values,
-            (std::vector<BusValue>{busValueFromBits("1"), busValueFromBits("1")}));
-  EXPECT_EQ(samples[2].values,
             (std::vector<BusValue>{busValueFromBits("0"), busValueFromBits("0")}));
 }
 
