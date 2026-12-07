@@ -592,3 +592,49 @@ TEST(SiliconFstWriterTest, PausedTracingSkipsSnapshotsAndPreservesTheFstWriter)
   EXPECT_EQ(events, (std::vector<WaveEvent>{
                         {0, handle, "0"}, {1, handle, "x"}, {3, handle, "1"}}));
 }
+
+TEST(SiliconFstWriterTest, LiveAndFstRecordingHaveIndependentGapsAndDuration)
+{
+  const std::string                          filename = "test_independent_tracing.fst";
+  FileCleanup                                cleanup{filename};
+  auto                                       wire = std::make_shared<Wire>(State::LOW);
+  std::vector<std::pair<uint64_t, BusValue>> live;
+  {
+    Simulator simulator(std::make_shared<Circuit>());
+    simulator.setTraceBuses({{"signal", Bus{wire}}});
+    simulator.setTraceSink(
+        [&](uint64_t time, const auto& values) { live.emplace_back(time, values[0]); });
+    simulator.enableFstTracing(filename);
+    ASSERT_EQ(simulator.runSlice(1, 1), Simulator::RunResult::Completed);
+    simulator.setLiveTracingEnabled(false);
+    simulator.setBus(Bus{wire}, {State::HIGH});
+    ASSERT_EQ(simulator.runSlice(2, 1), Simulator::RunResult::Completed);
+    simulator.setBus(Bus{wire}, {State::LOW});
+    ASSERT_EQ(simulator.runSlice(2, 1), Simulator::RunResult::Completed);
+    ASSERT_EQ(live.size(), 1);
+    simulator.setLiveTracingEnabled(true);
+    EXPECT_EQ(live, (std::vector<std::pair<uint64_t, BusValue>>{
+                        {0, {State::LOW}}, {1, {State::UNKNOWN}}, {5, {State::LOW}}}));
+    simulator.setFstTracingEnabled(false);
+    simulator.setBus(Bus{wire}, {State::HIGH});
+    ASSERT_EQ(simulator.runSlice(2, 1), Simulator::RunResult::Completed);
+    simulator.setFstTracingEnabled(true);
+    ASSERT_EQ(simulator.runSlice(2, 1), Simulator::RunResult::Completed);
+    ASSERT_EQ(live.size(), 4);
+    EXPECT_EQ(live.back(), (std::pair<uint64_t, BusValue>{5, {State::HIGH}}));
+  }
+  Reader reader(filename);
+  EXPECT_EQ(reader.getEndTime(), 9);
+  const auto             handle = reader.buildHierarchyTree().vars[0].handle;
+  std::vector<WaveEvent> events;
+  reader.setFacProcessMaskAll();
+  reader.readIterateBlocks(
+      [&](uint64_t time, fstHandle signal, std::string_view value, uint32_t) {
+        events.push_back({time, signal, std::string(value)});
+      });
+  EXPECT_EQ(events, (std::vector<WaveEvent>{{0, handle, "0"},
+                                            {1, handle, "1"},
+                                            {3, handle, "0"},
+                                            {5, handle, "x"},
+                                            {7, handle, "1"}}));
+}

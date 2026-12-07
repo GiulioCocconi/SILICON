@@ -66,7 +66,8 @@ public:
   /**
    * @brief Emits all registered bus states at the given simulation timestamp.
    */
-  void emitSnapshot(uint64_t time);
+  /** @return True when values were written, false when only time advanced. */
+  bool emitSnapshot(uint64_t time);
 
   /** @brief Marks all registered buses unknown at the start of a recording gap. */
   void emitUnknownSnapshot(uint64_t time);
