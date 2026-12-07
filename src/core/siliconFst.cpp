@@ -119,7 +119,7 @@ CircuitWriter::CircuitWriter(std::string_view             fileName,
 {
 }
 
-void CircuitWriter::emitSnapshot(uint64_t time)
+bool CircuitWriter::emitSnapshot(uint64_t time)
 {
   std::vector<std::string> values;
   values.reserve(buses.size());
@@ -130,9 +130,10 @@ void CircuitWriter::emitSnapshot(uint64_t time)
   if (!previousValues || *previousValues != values) {
     writer.emitSnapshot(time, values);
     previousValues = std::move(values);
-  } else {
-    writer.advanceTime(time);
+    return true;
   }
+  writer.advanceTime(time);
+  return false;
 }
 
 void CircuitWriter::emitUnknownSnapshot(const uint64_t time)

@@ -342,10 +342,10 @@ void Simulator::setLiveTracingEnabled(const bool enabled)
 
 void Simulator::emitTraceSnapshot()
 {
-  if (fstTracingEnabled && fstWriter) {
-    fstWriter->emitSnapshot(currentTime);
+  // libfst defers flushing until the next timestamp. Flushing a time-only
+  // section can duplicate its time origin, so request a flush only after writes.
+  if (fstTracingEnabled && fstWriter && fstWriter->emitSnapshot(currentTime))
     fstWriter->flush();
-  }
 
   if (!liveTracingEnabled || !traceSink || traceBuses.empty())
     return;
