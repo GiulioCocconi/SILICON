@@ -367,6 +367,7 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
 {
   if (!isJobFinished()) {
     queuedReplay = std::pair{duration, std::move(inputSnapshots)};
+    queuedInputs.clear();
     return;
   }
 
@@ -658,6 +659,8 @@ void DiagramSceneSimulationController::finishJob(const double consumedCredit)
     if (queuedReplay) {
       auto replay = std::move(*queuedReplay);
       queuedReplay.reset();
+      // Input changes queued while waiting still belong to the previous session.
+      queuedInputs.clear();
       simulateEditedWaveform(replay.first, std::move(replay.second));
       return;
     }
