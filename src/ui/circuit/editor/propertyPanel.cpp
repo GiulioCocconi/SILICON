@@ -79,97 +79,96 @@ namespace {
     return field.definition->access != PropertyAccess::Editable;
   }
 
-QLabel* wrappingLabel(QString text, QWidget* parent)
-{
-  auto* label = new QLabel(std::move(text), parent);
-  label->setWordWrap(true);
-  // QFormLayout needs the label's width hint to reserve space or wrap the row.
-  label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-  return label;
-}
-
-class DescriptionEdit : public QPlainTextEdit {
-public:
-  using QPlainTextEdit::QPlainTextEdit;
-  std::function<void()> commit;
-
-protected:
-  void focusOutEvent(QFocusEvent* event) override
+  QLabel* wrappingLabel(QString text, QWidget* parent)
   {
-    if (commit)
-      commit();
-    QPlainTextEdit::focusOutEvent(event);
-  }
-};
-
-class ParameterSpinBox : public QDoubleSpinBox {
-public:
-  explicit ParameterSpinBox(QWidget* parent) : QDoubleSpinBox(parent)
-  {
-    connect(lineEdit(), &QLineEdit::textEdited, this, [this] { m_userEdited = true; });
+    auto* label = new QLabel(std::move(text), parent);
+    label->setWordWrap(true);
+    // QFormLayout needs the label's width hint to reserve space or wrap the row.
+    label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    return label;
   }
 
-  void setMixed(bool mixed)
-  {
-    m_isMixed = mixed;
-    m_userEdited = false;
-    lineEdit()->setPlaceholderText(mixed ? tr("Mixed values") : QString{});
-    if (mixed) {
-      setValue(minimum());
-      lineEdit()->clear();
+  class DescriptionEdit : public QPlainTextEdit {
+  public:
+    using QPlainTextEdit::QPlainTextEdit;
+    std::function<void()> commit;
+
+  protected:
+    void focusOutEvent(QFocusEvent* event) override
+    {
+      if (commit)
+        commit();
+      QPlainTextEdit::focusOutEvent(event);
     }
-  }
+  };
 
-  bool isMixed() const { return m_isMixed; }
-  bool wasEdited() const { return m_userEdited; }
+  class ParameterSpinBox : public QDoubleSpinBox {
+  public:
+    explicit ParameterSpinBox(QWidget* parent) : QDoubleSpinBox(parent)
+    {
+      connect(lineEdit(), &QLineEdit::textEdited, this, [this] { m_userEdited = true; });
+    }
 
-protected:
-  QString textFromValue(double value) const override
-  {
-    return m_isMixed && value == minimum() ? QString{}
-                                           : QDoubleSpinBox::textFromValue(value);
-  }
-
-private:
-  bool m_isMixed = false;
-  bool m_userEdited = false;
-};
-
-void orderPropertyRows(QFormLayout* form, const std::vector<std::string>& order)
-{
-  int nextRow = 0;
-  for (const auto& key : order) {
-    for (int row = nextRow; row < form->rowCount(); ++row) {
-      auto* field = form->itemAt(row, QFormLayout::FieldRole);
-      if (!field || !field->widget()
-          || field->widget()->objectName() != QString::fromStdString(key))
-        continue;
-
-      if (row != nextRow) {
-        auto taken = form->takeRow(row);
-        form->insertRow(nextRow, taken.labelItem->widget(), taken.fieldItem->widget());
-        delete taken.labelItem;
-        delete taken.fieldItem;
+    void setMixed(bool mixed)
+    {
+      m_isMixed    = mixed;
+      m_userEdited = false;
+      lineEdit()->setPlaceholderText(mixed ? tr("Mixed values") : QString{});
+      if (mixed) {
+        setValue(minimum());
+        lineEdit()->clear();
       }
-      ++nextRow;
-      break;
     }
-  }
 
-  QWidget* previous = nullptr;
-  for (int row = 0; row < form->rowCount(); ++row) {
-    auto* field  = form->itemAt(row, QFormLayout::FieldRole);
-    auto* widget = field ? field->widget() : nullptr;
-    if (widget && widget->focusPolicy() != Qt::NoFocus) {
-      if (previous)
-        QWidget::setTabOrder(previous, widget);
-      previous = widget;
+    bool isMixed() const { return m_isMixed; }
+    bool wasEdited() const { return m_userEdited; }
+
+  protected:
+    QString textFromValue(double value) const override
+    {
+      return m_isMixed && value == minimum() ? QString{}
+                                             : QDoubleSpinBox::textFromValue(value);
+    }
+
+  private:
+    bool m_isMixed    = false;
+    bool m_userEdited = false;
+  };
+
+  void orderPropertyRows(QFormLayout* form, const std::vector<std::string>& order)
+  {
+    int nextRow = 0;
+    for (const auto& key : order) {
+      for (int row = nextRow; row < form->rowCount(); ++row) {
+        auto* field = form->itemAt(row, QFormLayout::FieldRole);
+        if (!field || !field->widget()
+            || field->widget()->objectName() != QString::fromStdString(key))
+          continue;
+
+        if (row != nextRow) {
+          auto taken = form->takeRow(row);
+          form->insertRow(nextRow, taken.labelItem->widget(), taken.fieldItem->widget());
+          delete taken.labelItem;
+          delete taken.fieldItem;
+        }
+        ++nextRow;
+        break;
+      }
+    }
+
+    QWidget* previous = nullptr;
+    for (int row = 0; row < form->rowCount(); ++row) {
+      auto* field  = form->itemAt(row, QFormLayout::FieldRole);
+      auto* widget = field ? field->widget() : nullptr;
+      if (widget && widget->focusPolicy() != Qt::NoFocus) {
+        if (previous)
+          QWidget::setTabOrder(previous, widget);
+        previous = widget;
+      }
     }
   }
-}
 
 }  // namespace
-
 
 PropertyPanel::PropertyPanel(QDockWidget* dock, DiagramScene* scene, ProjectTree* tree,
                              QUndoStack*                                   history,
@@ -258,7 +257,7 @@ void PropertyPanel::refresh()
   if (selectedNodes.empty()) {
     if (!selectedProjectItem) {
       layout->addRow(wrappingLabel(tr("Select a project, circuit, or one or more "
-                                         "components to view properties."),
+                                      "components to view properties."),
                                    container));
       return;
     }
@@ -285,8 +284,7 @@ void PropertyPanel::refresh()
       if (oldValue == newValue)
         return;
 
-      undoStack->push(
-          new MetadataEditCommand(label, oldValue, newValue,
+      undoStack->push(new MetadataEditCommand(label, oldValue, newValue,
                                               callbacks.guard(std::move(apply))));
     };
 
@@ -304,25 +302,25 @@ void PropertyPanel::refresh()
       descriptionEdit->document()->setModified(false);
 
       callbacks.connect(nameEdit, &QLineEdit::editingFinished,
-              [this, nameEdit, pushMetadataEdit, schedulePropertyDockRefresh] {
-                if (!currentProjectInfo || !nameEdit->isModified())
-                  return;
+                        [this, nameEdit, pushMetadataEdit, schedulePropertyDockRefresh] {
+                          if (!currentProjectInfo || !nameEdit->isModified())
+                            return;
 
-                const auto oldValue = currentProjectInfo->name;
-                const auto newValue = nameEdit->text().toStdString();
-                nameEdit->setModified(false);
-                pushMetadataEdit(
-                    tr("Modify Project Name"), oldValue, newValue,
-                    [this, schedulePropertyDockRefresh](const std::string& value) {
-                      if (!currentProjectInfo)
-                        return;
-                      currentProjectInfo->name = value;
-                      rebuildProjectTree();
-                      schedulePropertyDockRefresh();
-                    });
-              });
+                          const auto oldValue = currentProjectInfo->name;
+                          const auto newValue = nameEdit->text().toStdString();
+                          nameEdit->setModified(false);
+                          pushMetadataEdit(tr("Modify Project Name"), oldValue, newValue,
+                                           [this, schedulePropertyDockRefresh](
+                                               const std::string& value) {
+                                             if (!currentProjectInfo)
+                                               return;
+                                             currentProjectInfo->name = value;
+                                             rebuildProjectTree();
+                                             schedulePropertyDockRefresh();
+                                           });
+                        });
       descriptionEdit->commit = callbacks.guard([this, descriptionEdit, pushMetadataEdit,
-                                 schedulePropertyDockRefresh] {
+                                                 schedulePropertyDockRefresh] {
         if (!currentProjectInfo || !descriptionEdit->document()->isModified())
           return;
 
@@ -345,7 +343,7 @@ void PropertyPanel::refresh()
   }
 
   // Components supply presentation and visibility; only common fields are edited.
-  std::vector<std::vector<EditorField>> descriptions;
+  std::vector<std::vector<EditorField>>              descriptions;
   std::vector<std::vector<NumericPropertyParameter>> parameterDescriptions;
   for (auto* node : selectedNodes) {
     std::vector<EditorField> fields;
@@ -583,16 +581,17 @@ void PropertyPanel::refresh()
           checkBox->setChecked(arg);
         }
 
-        callbacks.connect(checkBox, &QCheckBox::checkStateChanged, [=](Qt::CheckState state) {
-          if (state == Qt::PartiallyChecked)
-            return;
-          checkBox->setTristate(false);
-          applyProperty(key, state == Qt::Checked);
-        });
+        callbacks.connect(checkBox, &QCheckBox::checkStateChanged,
+                          [=](Qt::CheckState state) {
+                            if (state == Qt::PartiallyChecked)
+                              return;
+                            checkBox->setTristate(false);
+                            applyProperty(key, state == Qt::Checked);
+                          });
 
         propertyLayout->addRow(fieldLabel(), checkBox);
       } else if constexpr (std::is_same_v<T, int>) {
-        auto*         spinBox = new PropertySpinBox(container);
+        auto* spinBox = new PropertySpinBox(container);
         spinBox->setObjectName(QString::fromStdString(key));
         constexpr int MIN_VAL = std::numeric_limits<int>::min();
         constexpr int MAX_VAL = std::numeric_limits<int>::max();

@@ -19,7 +19,6 @@
 
 #include <ui/serialization/gui_component_factory.hpp>
 
-
 namespace SILICON::ui {
 void registerAllGUIComponents(GUIComponentFactory& factory);
 

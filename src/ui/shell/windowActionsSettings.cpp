@@ -68,7 +68,8 @@ BrowserShortcutCapture::BrowserShortcutCapture()
   // clang-format on
 }
 
-BrowserShortcutCapture::~BrowserShortcutCapture() {
+BrowserShortcutCapture::~BrowserShortcutCapture()
+{
   // clang-format off
 EM_ASM(
     {

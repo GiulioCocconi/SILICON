@@ -21,8 +21,8 @@
 #include "netlist.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <format>
 #include <functional>
@@ -273,16 +273,16 @@ namespace {
       }
 
       [[nodiscard]] std::vector<Bus> driverLanes(const std::string_view port,
-                                                const std::size_t laneWidth,
-                                                const std::size_t laneCount) const
+                                                 const std::size_t      laneWidth,
+                                                 const std::size_t      laneCount) const
       {
         return lanes(port, laneWidth, laneCount, ConnectionRole::Driver);
       }
 
       [[nodiscard]] std::vector<Bus> lanes(const std::string_view port,
-                                          const std::size_t laneWidth,
-                                          const std::size_t laneCount,
-                                          const ConnectionRole role) const
+                                           const std::size_t      laneWidth,
+                                           const std::size_t      laneCount,
+                                           const ConnectionRole   role) const
       {
         // Yosys flattens word lanes into one LSB-first JSON array. Decode each lane
         // separately so readBus() can recognize an all-literal word as a constant bus.
@@ -299,8 +299,8 @@ namespace {
           for (std::size_t bit = 0; bit < laneWidth; ++bit)
             laneBits.push_back(bits[lane * laneWidth + bit]);
           lanes.push_back(importer.readBus(
-              laneBits, role,
-              std::format("{}.{} lane {}", context, port, lane), laneWidth));
+              laneBits, role, std::format("{}.{} lane {}", context, port, lane),
+              laneWidth));
         }
         return lanes;
       }
@@ -903,9 +903,9 @@ namespace {
               {"ID", "WIDTH", "SIZE", "ABITS", "INIT", "RD_PORTS", "WR_PORTS"}),
           std::to_array<std::string_view>(
               {"RD_ADDR", "RD_DATA", "WR_ADDR", "WR_DATA", "WR_EN", "WR_CLK"}));
-      const auto width = cell.width("WIDTH");
+      const auto width     = cell.width("WIDTH");
       const auto count     = parseUnsigned(cell.parameter("SIZE"), cell.where());
-      const auto abits = cell.width("ABITS");
+      const auto abits     = cell.width("ABITS");
       const auto readPorts = cell.width("RD_PORTS");
       const bool writable  = cell.flag("WR_PORTS");
       if (count == 0
@@ -1047,9 +1047,9 @@ namespace {
       if (mode == 2) {
         cell.requireSchema(std::to_array<std::string_view>({"MODE", "A_WIDTH"}),
                            std::to_array<std::string_view>({"A", "Y"}));
-        const Bus a = cell.consumer("A", aWidth);
-        const Bus y = cell.driver("Y", 1);
-        auto gate = std::make_shared<NotGate>(a[0], y[0]);
+        const Bus a    = cell.consumer("A", aWidth);
+        const Bus y    = cell.driver("Y", 1);
+        auto      gate = std::make_shared<NotGate>(a[0], y[0]);
         gate->setInputs({a});
         gate->setOutputs({y});
         addWithZeroDelay(std::move(gate));
@@ -1119,19 +1119,19 @@ namespace {
 
     void importSiliconShift(const Cell& cell)
     {
-      cell.requireSchema(
-          std::to_array<std::string_view>({"WIDTH", "B_WIDTH", "DIRECTION", "ARITHMETIC"}),
-          std::to_array<std::string_view>({"A", "B", "Y"}));
-      const auto direction = parseUnsigned(cell.parameter("DIRECTION"), cell.where());
+      cell.requireSchema(std::to_array<std::string_view>(
+                             {"WIDTH", "B_WIDTH", "DIRECTION", "ARITHMETIC"}),
+                         std::to_array<std::string_view>({"A", "B", "Y"}));
+      const auto direction  = parseUnsigned(cell.parameter("DIRECTION"), cell.where());
       const auto arithmetic = cell.flag("ARITHMETIC");
       if (direction > 1 || (direction == 0 && arithmetic))
         fail(cell.where(), "invalid SILICON_SHIFT mode");
-      const auto width = cell.width("WIDTH");
-      auto shifter = std::make_shared<Shifter>(cell.consumer("A", width),
-                                               cell.consumer("B", cell.width("B_WIDTH")),
-                                               cell.driver("Y", width));
-      shifter->setProperty("mode", std::string(direction == 0 ? Shifter::LEFT_MODE
-                                                               : Shifter::RIGHT_MODE));
+      const auto width   = cell.width("WIDTH");
+      auto       shifter = std::make_shared<Shifter>(cell.consumer("A", width),
+                                                     cell.consumer("B", cell.width("B_WIDTH")),
+                                                     cell.driver("Y", width));
+      shifter->setProperty(
+          "mode", std::string(direction == 0 ? Shifter::LEFT_MODE : Shifter::RIGHT_MODE));
       shifter->setProperty("signed", arithmetic);
       addWithZeroDelay(std::move(shifter));
     }
@@ -1160,8 +1160,8 @@ namespace {
       const bool sign   = cell.flag("A_SIGNED");
       const Bus  a      = cell.consumer("A", aWidth);
       const Bus  y      = cell.driver("Y", yWidth);
-      auto complementer = std::make_shared<Complementer>(
-          resizeArithmeticOperand(a, yWidth, sign), y);
+      auto       complementer =
+          std::make_shared<Complementer>(resizeArithmeticOperand(a, yWidth, sign), y);
       addWithZeroDelay(std::move(complementer));
     }
 
@@ -1207,10 +1207,10 @@ namespace {
       if (mode >= MODES.size())
         fail(cell.where(), "invalid SILICON_COMPARE mode");
       const auto width = cell.width("WIDTH");
-      const Bus a = cell.consumer("A", width);
-      const Bus b = cell.consumer("B", width);
-      const Bus y = cell.driver("Y", 1);
-      auto comparator = std::make_shared<Comparator>(std::array<Bus, 2>{a, b}, y[0]);
+      const Bus  a     = cell.consumer("A", width);
+      const Bus  b     = cell.consumer("B", width);
+      const Bus  y     = cell.driver("Y", 1);
+      auto comparator  = std::make_shared<Comparator>(std::array<Bus, 2>{a, b}, y[0]);
       comparator->setProperty("mode", std::string(MODES[mode]));
       comparator->setProperty("signed", cell.flag("SIGNED"));
       addWithZeroDelay(std::move(comparator));
@@ -1506,20 +1506,20 @@ namespace {
         cell.requireSchema(PARAMETERS,
                            std::to_array<std::string_view>({"A", "B", "PRODUCT"}));
       else
-        cell.requireSchema(PARAMETERS, std::to_array<std::string_view>(
-                                           {"A", "B", "div", "mod"}));
-      const auto    width   = cell.width("WIDTH");
-      const bool    sign    = cell.flag("SIGNED");
-      const auto    a       = cell.consumer("A", width);
-      const auto    b       = cell.consumer("B", width);
+        cell.requireSchema(PARAMETERS,
+                           std::to_array<std::string_view>({"A", "B", "div", "mod"}));
+      const auto    width = cell.width("WIDTH");
+      const bool    sign  = cell.flag("SIGNED");
+      const auto    a     = cell.consumer("A", width);
+      const auto    b     = cell.consumer("B", width);
       Component_ptr component;
       if constexpr (multiplication)
         component = std::make_shared<Multiplier>(std::array<Bus, 2>{a, b},
                                                  cell.driver("PRODUCT", width));
       else
-        component = std::make_shared<Divider>(std::array<Bus, 2>{a, b},
-                                              cell.driver("div", width),
-                                              cell.driver("mod", width));
+        component =
+            std::make_shared<Divider>(std::array<Bus, 2>{a, b}, cell.driver("div", width),
+                                      cell.driver("mod", width));
       component->setProperty("signed", sign);
       addWithZeroDelay(std::move(component));
     }

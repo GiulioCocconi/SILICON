@@ -36,130 +36,129 @@
 #include <QPainterPathStroker>
 #include <QTextOption>
 
-#include <ui/shell/theme.hpp>
 #include <ui/documents/documentNavigator.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
+#include <ui/shell/theme.hpp>
 #include <utils/ranges_wrapper.hpp>
-
 
 namespace SILICON::ui {
 using namespace SILICON::core;
 
 namespace {
 
-constexpr qreal SelectionMargin = 4.0;
-constexpr qreal ResizeHandleRadius = 3.0;
-constexpr qreal ResizeHitRadius    = 5.0;
-constexpr qreal SelectionPenWidth = 3.0;
-constexpr qreal PortPenWidth = 3.0;
-constexpr qreal PortErrorPenWidth = 4.0;
-constexpr qreal SlashLength = 12.0;
-constexpr qreal SlashPenWidth = 2.0;
-constexpr qreal ClockIconWidth = 16.0;
-constexpr qreal ClockIconHeight = 8.0;
-constexpr qreal ClockIconPenWidth = 1.5;
+  constexpr qreal SelectionMargin    = 4.0;
+  constexpr qreal ResizeHandleRadius = 3.0;
+  constexpr qreal ResizeHitRadius    = 5.0;
+  constexpr qreal SelectionPenWidth  = 3.0;
+  constexpr qreal PortPenWidth       = 3.0;
+  constexpr qreal PortErrorPenWidth  = 4.0;
+  constexpr qreal SlashLength        = 12.0;
+  constexpr qreal SlashPenWidth      = 2.0;
+  constexpr qreal ClockIconWidth     = 16.0;
+  constexpr qreal ClockIconHeight    = 8.0;
+  constexpr qreal ClockIconPenWidth  = 1.5;
 
-class ThemedPortLineItem : public QGraphicsLineItem {
-public:
-  ThemedPortLineItem(const QLineF& line, QGraphicsItem* parent)
-    : QGraphicsLineItem(line, parent)
+  class ThemedPortLineItem : public QGraphicsLineItem {
+  public:
+    ThemedPortLineItem(const QLineF& line, QGraphicsItem* parent)
+      : QGraphicsLineItem(line, parent)
+    {
+      setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink), PortPenWidth));
+    }
+
+    void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
+               QWidget* widget) override
+    {
+      auto themedPen = pen();
+      themedPen.setColor(ThemeEngine::getColor(theme::ColorToken::Ink));
+      painter->setPen(themedPen);
+      painter->drawLine(line());
+    }
+  };
+
+  QFont portMarkerFont(const QFont& baseFont)
   {
-    setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink), PortPenWidth));
+    QFont font("NovaMono");
+    // Application fonts use pixels; pointSize() would return -1 for those fonts.
+    font.setPointSizeF(QFontInfo(baseFont).pointSizeF());
+    return font;
   }
 
-  void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
-             QWidget* widget) override
+  QRectF strokedLineRect(const QLineF& line, const qreal width)
   {
-    auto themedPen = pen();
-    themedPen.setColor(ThemeEngine::getColor(theme::ColorToken::Ink));
-    painter->setPen(themedPen);
-    painter->drawLine(line());
+    QPainterPath path;
+    path.moveTo(line.p1());
+    path.lineTo(line.p2());
+    QPainterPathStroker stroker;
+    stroker.setWidth(width);
+    stroker.setCapStyle(Qt::SquareCap);
+    return stroker.createStroke(path).boundingRect();
   }
-};
 
-QFont portMarkerFont(const QFont& baseFont)
-{
-  QFont font("NovaMono");
-  // Application fonts use pixels; pointSize() would return -1 for those fonts.
-  font.setPointSizeF(QFontInfo(baseFont).pointSizeF());
-  return font;
-}
-
-QRectF strokedLineRect(const QLineF& line, const qreal width)
-{
-  QPainterPath path;
-  path.moveTo(line.p1());
-  path.lineTo(line.p2());
-  QPainterPathStroker stroker;
-  stroker.setWidth(width);
-  stroker.setCapStyle(Qt::SquareCap);
-  return stroker.createStroke(path).boundingRect();
-}
-
-QLineF portSlash(const QLineF& line)
-{
-  QTransform transform;
-  transform.translate(line.center().x(), line.center().y());
-  transform.rotate(-line.angle() + 60.0);
-  return transform.map(QLineF(-SlashLength / 2.0, 0, SlashLength / 2.0, 0));
-}
-
-QRectF portNameRect(const QLineF& line, const QString& name, const PortSide side,
-                    const QFont& font, const qreal margin)
-{
-  const QFontMetricsF metrics(font);
-  const QString       label  = name.startsWith('!') ? name.mid(1) : name;
-  const QPointF       point  = line.p2();
-  const bool          clock  = name == QStringLiteral("clk");
-  const qreal         width  = clock ? ClockIconWidth : metrics.horizontalAdvance(label);
-  const qreal         height = clock ? ClockIconHeight : metrics.height();
-  QMarginsF           padding;
-  if (clock) {
-    // Match the visible text edge, including font padding and the icon's stroke.
-    const QRectF glyphs = metrics.tightBoundingRect(label);
-    constexpr qreal halfPen = ClockIconPenWidth / 2.0;
-    padding = QMarginsF(glyphs.left() + halfPen,
-                        metrics.ascent() + glyphs.top() + halfPen,
-                        metrics.horizontalAdvance(label) - glyphs.right() + halfPen,
-                        metrics.height() - metrics.ascent() - glyphs.bottom() + halfPen);
+  QLineF portSlash(const QLineF& line)
+  {
+    QTransform transform;
+    transform.translate(line.center().x(), line.center().y());
+    transform.rotate(-line.angle() + 60.0);
+    return transform.map(QLineF(-SlashLength / 2.0, 0, SlashLength / 2.0, 0));
   }
-  switch (side) {
-    case PortSide::DOWN:
-      return {point.x() - width / 2.0,
-              point.y() - margin / 1.5 - padding.bottom() - height, width, height};
-    case PortSide::UP:
-      return {point.x() - width / 2.0, point.y() + margin / 1.5 + padding.top(),
-              width, height};
-    case PortSide::LEFT:
-      return {point.x() + margin + padding.left(), point.y() - height / 2.0,
-              width, height};
-    case PortSide::RIGHT:
-      return {point.x() - margin - padding.right() - width,
-              point.y() - height / 2.0, width, height};
-  }
-  std::unreachable();
-}
 
-QRectF portSizeLabelRect(const QPointF& midpoint, const QRectF& textRect,
-                         const PortSide direction)
-{
-  if (direction == PortSide::UP || direction == PortSide::DOWN) {
-    return {midpoint.x() - textRect.width(), midpoint.y() - textRect.height() / 2.0,
+  QRectF portNameRect(const QLineF& line, const QString& name, const PortSide side,
+                      const QFont& font, const qreal margin)
+  {
+    const QFontMetricsF metrics(font);
+    const QString       label = name.startsWith('!') ? name.mid(1) : name;
+    const QPointF       point = line.p2();
+    const bool          clock = name == QStringLiteral("clk");
+    const qreal         width = clock ? ClockIconWidth : metrics.horizontalAdvance(label);
+    const qreal         height = clock ? ClockIconHeight : metrics.height();
+    QMarginsF           padding;
+    if (clock) {
+      // Match the visible text edge, including font padding and the icon's stroke.
+      const QRectF    glyphs  = metrics.tightBoundingRect(label);
+      constexpr qreal halfPen = ClockIconPenWidth / 2.0;
+      padding =
+          QMarginsF(glyphs.left() + halfPen, metrics.ascent() + glyphs.top() + halfPen,
+                    metrics.horizontalAdvance(label) - glyphs.right() + halfPen,
+                    metrics.height() - metrics.ascent() - glyphs.bottom() + halfPen);
+    }
+    switch (side) {
+      case PortSide::DOWN:
+        return {point.x() - width / 2.0,
+                point.y() - margin / 1.5 - padding.bottom() - height, width, height};
+      case PortSide::UP:
+        return {point.x() - width / 2.0, point.y() + margin / 1.5 + padding.top(), width,
+                height};
+      case PortSide::LEFT:
+        return {point.x() + margin + padding.left(), point.y() - height / 2.0, width,
+                height};
+      case PortSide::RIGHT:
+        return {point.x() - margin - padding.right() - width, point.y() - height / 2.0,
+                width, height};
+    }
+    std::unreachable();
+  }
+
+  QRectF portSizeLabelRect(const QPointF& midpoint, const QRectF& textRect,
+                           const PortSide direction)
+  {
+    if (direction == PortSide::UP || direction == PortSide::DOWN) {
+      return {midpoint.x() - textRect.width(), midpoint.y() - textRect.height() / 2.0,
+              textRect.width(), textRect.height()};
+    }
+
+    return {midpoint.x() - textRect.width() / 2.0, midpoint.y() - textRect.height(),
             textRect.width(), textRect.height()};
   }
 
-  return {midpoint.x() - textRect.width() / 2.0, midpoint.y() - textRect.height(),
-          textRect.width(), textRect.height()};
-}
-
-QRectF portNameBounds(QRectF rect, const QString& name)
-{
-  if (name == QStringLiteral("clk")) {
-    constexpr qreal halfPen = ClockIconPenWidth / 2.0;
-    rect.adjust(-halfPen, -halfPen, halfPen, halfPen);
+  QRectF portNameBounds(QRectF rect, const QString& name)
+  {
+    if (name == QStringLiteral("clk")) {
+      constexpr qreal halfPen = ClockIconPenWidth / 2.0;
+      rect.adjust(-halfPen, -halfPen, halfPen, halfPen);
+    }
+    return rect;
   }
-  return rect;
-}
 
 }  // namespace
 
@@ -394,8 +393,8 @@ void GraphicalComponent::paint(QPainter* painter, const QStyleOptionGraphicsItem
 
 QRectF GraphicalComponent::collisionRectForWires() const
 {
-  QRectF rect = itemShape ? itemShape->mapRectToParent(itemShape->boundingRect())
-                         : QRectF{};
+  QRectF rect =
+      itemShape ? itemShape->mapRectToParent(itemShape->boundingRect()) : QRectF{};
 
   for (const auto port : getPorts())
     rect = rect.united(port->mapRectToParent(port->collisionRect()));
@@ -426,8 +425,8 @@ QVariant GraphicalComponent::itemChange(GraphicsItemChange change, const QVarian
 
 QRectF GraphicalComponent::getCollisionRect() const
 {
-  QRectF rect = itemShape ? itemShape->mapRectToParent(itemShape->boundingRect())
-                         : QRectF{};
+  QRectF rect =
+      itemShape ? itemShape->mapRectToParent(itemShape->boundingRect()) : QRectF{};
   for (const auto* port : getPorts()) {
     if (port->line)
       rect = rect.united(port->line->mapRectToParent(port->line->boundingRect()));
@@ -441,7 +440,7 @@ void GraphicalComponent::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
 }
 
 bool GraphicalComponent::openDocumentOnDoubleClick(QGraphicsSceneMouseEvent* event,
-                                                   const std::string& path)
+                                                   const std::string&        path)
 {
   auto* diagram = qobject_cast<DiagramScene*>(scene());
   if (event->button() != Qt::LeftButton || !diagram
@@ -758,9 +757,9 @@ void Port::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
   }
 
   if (printName) {
-    const bool        inverted  = name.startsWith('!');
-    const QString     label     = inverted ? name.mid(1) : name;
-    const QRectF labelRect = portNameRect(portLine, name, side, markerFont, labelInset);
+    const bool    inverted  = name.startsWith('!');
+    const QString label     = inverted ? name.mid(1) : name;
+    const QRectF  labelRect = portNameRect(portLine, name, side, markerFont, labelInset);
     const QTextOption textOption(Qt::AlignCenter);
 
     painter->save();
@@ -774,8 +773,8 @@ void Port::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
       clock.lineTo(labelRect.center().x(), labelRect.bottom());
       clock.lineTo(labelRect.center().x(), labelRect.top());
       clock.lineTo(labelRect.right(), labelRect.top());
-      painter->setPen(QPen(portColor, ClockIconPenWidth, Qt::SolidLine,
-                          Qt::FlatCap, Qt::MiterJoin));
+      painter->setPen(
+          QPen(portColor, ClockIconPenWidth, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
       painter->setBrush(Qt::NoBrush);
       painter->drawPath(clock);
     } else {
@@ -831,7 +830,9 @@ QRectF Port::collisionRect() const
 }
 
 std::string GraphicalComponent::getTypeName() const
-{ return "Unknown"; }
+{
+  return "Unknown";
+}
 
 nlohmann::ordered_json GraphicalComponent::serialize() const
 {
@@ -841,7 +842,9 @@ nlohmann::ordered_json GraphicalComponent::serialize() const
 }
 
 void GraphicalComponent::loadSerializedState(const nlohmann::json& j)
-{ Q_UNUSED(j); }
+{
+  Q_UNUSED(j);
+}
 
 std::unique_ptr<GraphicalComponent>
 GraphicalComponent::deserialize(const nlohmann::json& j, GUIComponentFactory& factory)

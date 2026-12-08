@@ -26,7 +26,6 @@
 #include <QPushButton>
 #include <QStringBuilder>
 
-
 namespace SILICON::ui {
 
 AboutDialog::AboutDialog(const QString& title, QWidget* parent) : QDialog(parent)

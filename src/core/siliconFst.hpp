@@ -96,8 +96,8 @@ public:
   [[nodiscard]] static char stateToFstValue(State state);
 
 private:
-  std::vector<NamedBus> buses;
-  TraceWriter           writer;
+  std::vector<NamedBus>                   buses;
+  TraceWriter                             writer;
   std::optional<std::vector<std::string>> previousValues;
 };
 

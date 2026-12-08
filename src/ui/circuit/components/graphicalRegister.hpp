@@ -20,17 +20,16 @@
 #include <core/register.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 
 class GraphicalRegister : public GraphicalLogicComponent {
   Q_OBJECT
 private:
-  void setupCallbacks();
-  void updateLayout();
-  void updateLayout(const std::string& inputType, const std::string& outputType);
-  int  applySize(int size);
+  void        setupCallbacks();
+  void        updateLayout();
+  void        updateLayout(const std::string& inputType, const std::string& outputType);
+  int         applySize(int size);
   std::string applyInputType(const std::string& inputType);
   std::string applyOutputType(const std::string& outputType);
 

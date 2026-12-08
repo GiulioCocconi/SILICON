@@ -17,7 +17,6 @@
 
 #include "textItem.hpp"
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 

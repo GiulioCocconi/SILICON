@@ -15,7 +15,6 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-
 #include "tests.hpp"
 
 #include <chrono>
@@ -327,14 +326,14 @@ TEST(ProjectFileTest, RoundTripsCodeDocuments)
 
 TEST(ProjectFileTest, RoundTripsRawBinaryDocumentsByteForByte)
 {
-  const auto                    path = tempProjectPath("binary_files");
-  FileCleanup                   cleanup{path};
+  const auto                      path = tempProjectPath("binary_files");
+  FileCleanup                     cleanup{path};
   const std::vector<std::uint8_t> raw{0, 1, 0x7F, 0x80, 0xFF};
-  SILICON::project::ProjectFile projectFile{
-      .metadata  = SILICON::project::metadataForNewFile(),
-      .project   = {.name = "Binary", .description = ""},
-      .documents = {{std::string(SILICON::project::DEFAULT_CIRCUIT_PATH), "{}"},
-                    {"bin/firmware", raw}}};
+  SILICON::project::ProjectFile   projectFile{
+        .metadata  = SILICON::project::metadataForNewFile(),
+        .project   = {.name = "Binary", .description = ""},
+        .documents = {{std::string(SILICON::project::DEFAULT_CIRCUIT_PATH), "{}"},
+                      {"bin/firmware", raw}}};
 
   SILICON::project::writeProjectFile(path, projectFile);
   const auto loaded = SILICON::project::readProjectFile(path);
@@ -363,7 +362,7 @@ TEST(ProjectFileTest, RejectsNonDocumentEntries)
                            {"code/adder.sv", "unsupported"}});
   EXPECT_THROW(readProjectFileIgnoringResult(collisionPath), std::runtime_error);
 
-  const auto oldSislPath = tempProjectPath("old_sisl_entry");
+  const auto  oldSislPath = tempProjectPath("old_sisl_entry");
   FileCleanup oldSislCleanup{oldSislPath};
   writeZip(oldSislPath, {{"mimetype", std::string(SILICON::project::MIME_TYPE)},
                          {"metadata.json", validMetadata().dump(2)},

@@ -77,8 +77,8 @@ void GraphicalLogicComponent::updatePortSizes()
 
   update();
   if (auto* diagram = qobject_cast<DiagramScene*>(scene());
-      diagram && diagram->getInteractionMode()
-                     != DiagramScene::InteractionMode::SIMULATION_MODE)
+      diagram
+      && diagram->getInteractionMode() != DiagramScene::InteractionMode::SIMULATION_MODE)
     diagram->requestConnectionsRefresh();
 }
 
@@ -89,7 +89,7 @@ bool GraphicalLogicComponent::acceptsInputPortCount(
 }
 
 unsigned int
-GraphicalLogicComponent::inputPortSize(const size_t             portIndex,
+GraphicalLogicComponent::inputPortSize(const size_t            portIndex,
                                        const std::vector<Bus>& componentInputs) const
 {
   if (portIndex >= componentInputs.size())

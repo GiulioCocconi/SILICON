@@ -27,7 +27,6 @@
 #include <QPointF>
 #include <QRectF>
 
-
 namespace SILICON::ui {
 class TextItem : public QGraphicsItem {
 public:

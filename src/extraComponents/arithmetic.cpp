@@ -17,8 +17,8 @@
 
 #include "arithmetic.hpp"
 
-#include <core/wireUtils.hpp>
 #include <core/simulator.hpp>
+#include <core/wireUtils.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -404,9 +404,9 @@ void Shifter::simulate(SILICON::simulation::Simulator& sim)
       || inputs[1].size() == 0 || outputs[0].size() != inputs[0].size())
     return;
 
-  const BusValue value = inputs[0].getCurrentValue();
+  const BusValue value  = inputs[0].getCurrentValue();
   const BusValue amount = inputs[1].getCurrentValue();
-  BusValue result;
+  BusValue       result;
   if (std::ranges::find(amount, State::ERROR) != amount.end()) {
     result.assign(value.size(), State::ERROR);
   } else if (std::ranges::find(amount, State::UNKNOWN) != amount.end()) {
@@ -418,11 +418,14 @@ void Shifter::simulate(SILICON::simulation::Simulator& sim)
       count = std::min(value.size(), count * 2 + (amount[bit] == State::HIGH));
     }
     const bool left =
-        getPropertyValue<std::string>("mode").value_or(std::string(RIGHT_MODE)) == LEFT_MODE;
+        getPropertyValue<std::string>("mode").value_or(std::string(RIGHT_MODE))
+        == LEFT_MODE;
     const auto signedness = getPropertyValue<bool>("signed").value_or(false)
-                                ? Signedness::SIGNED : Signedness::UNSIGNED;
-    result = shift(value, left ? -static_cast<ptrdiff_t>(count)
-                               : static_cast<ptrdiff_t>(count), signedness);
+                                ? Signedness::SIGNED
+                                : Signedness::UNSIGNED;
+    result                = shift(value,
+                   left ? -static_cast<ptrdiff_t>(count) : static_cast<ptrdiff_t>(count),
+                                  signedness);
   }
   sim.updateBus(outputs[0], result, getPropertyValue<int>("delay").value_or(0),
                 weak_from_this());
@@ -620,9 +623,8 @@ void Comparator::simulate(SILICON::simulation::Simulator& sim)
     return;
   }
 
-  const auto isSigned = getPropertyValue<bool>("signed").value_or(false);
-  const auto compareResult =
-      compare(a, b, static_cast<Signedness>(isSigned));
+  const auto isSigned      = getPropertyValue<bool>("signed").value_or(false);
+  const auto compareResult = compare(a, b, static_cast<Signedness>(isSigned));
 
   if (compareResult == std::partial_ordering::unordered) {
     setOutput(State::UNKNOWN);

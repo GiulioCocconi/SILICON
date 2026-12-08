@@ -42,36 +42,35 @@
 #include <ui/shell/inputDialogUtils.hpp>
 #include <ui/shell/theme.hpp>
 
-
 namespace SILICON::ui {
 
 namespace {
-void copySettings(QSettings& source, QSettings& target)
-{
-  for (const QString& key : source.allKeys())
-    target.setValue(key, source.value(key));
-}
+  void copySettings(QSettings& source, QSettings& target)
+  {
+    for (const QString& key : source.allKeys())
+      target.setValue(key, source.value(key));
+  }
 
-void applySettingHelp(QWidget* widget, const SILICON::ui::settings::Definition& setting)
-{
-  if (!setting.help.has_value())
-    return;
+  void applySettingHelp(QWidget* widget, const SILICON::ui::settings::Definition& setting)
+  {
+    if (!setting.help.has_value())
+      return;
 
-  widget->setToolTip(*setting.help);
-  widget->setStatusTip(*setting.help);
-}
+    widget->setToolTip(*setting.help);
+    widget->setStatusTip(*setting.help);
+  }
 
-void addSettingRow(QFormLayout* layout, const QString& label, QWidget* editor,
-                   const SILICON::ui::settings::Definition& setting)
-{
-  const auto labelWidget = new QLabel(label, layout->parentWidget());
-  labelWidget->setBuddy(editor);
+  void addSettingRow(QFormLayout* layout, const QString& label, QWidget* editor,
+                     const SILICON::ui::settings::Definition& setting)
+  {
+    const auto labelWidget = new QLabel(label, layout->parentWidget());
+    labelWidget->setBuddy(editor);
 
-  applySettingHelp(labelWidget, setting);
-  applySettingHelp(editor, setting);
+    applySettingHelp(labelWidget, setting);
+    applySettingHelp(editor, setting);
 
-  layout->addRow(labelWidget, editor);
-}
+    layout->addRow(labelWidget, editor);
+  }
 }  // namespace
 
 SettingsWindow::SettingsWindow(const QString& appName, QVector<ShortcutSetting> shortcuts,
@@ -160,10 +159,11 @@ SettingsWindow::SettingsWindow(const QString& appName, QVector<ShortcutSetting> 
                     [this] { restoreDefaults(); });
   callbacks.connect(buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked,
                     [this] { reject(); });
-  callbacks.connect(buttonBox->button(QDialogButtonBox::Save), &QPushButton::clicked, [this] {
-    if (saveSettings())
-      accept();
-  });
+  callbacks.connect(buttonBox->button(QDialogButtonBox::Save), &QPushButton::clicked,
+                    [this] {
+                      if (saveSettings())
+                        accept();
+                    });
 
   loadSettings();
 }
@@ -184,7 +184,8 @@ void SettingsWindow::loadSettings()
 
   for (int i = 0; i < shortcuts.size(); ++i) {
     shortcutEditors[i]->setKeySequence(
-        SILICON::ui::settings::value(settings, shortcuts[i].setting).value<QKeySequence>());
+        SILICON::ui::settings::value(settings, shortcuts[i].setting)
+            .value<QKeySequence>());
   }
 }
 
@@ -334,7 +335,8 @@ void SettingsWindow::writeVisibleSettings(QSettings& target) const
 {
   target.setValue(SILICON::ui::settings::UnitsPerSecond.name,
                   unitsPerSecondSpinBox->value());
-  target.setValue(SILICON::ui::settings::Theme.name, themeCombo->currentData().toString());
+  target.setValue(SILICON::ui::settings::Theme.name,
+                  themeCombo->currentData().toString());
   target.setValue(SILICON::ui::settings::MaxSimulationSteps.name,
                   maxSimulationStepsSpinBox->value());
   target.setValue(SILICON::ui::settings::MaxTransitionsPerDeltaCycle.name,

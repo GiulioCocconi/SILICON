@@ -17,18 +17,18 @@
 
 #include "undoCommands.hpp"
 
-#include <cstdint>
 #include <array>
+#include <cstdint>
 #include <map>
 #include <utility>
 
 #include <core/serialization/component_registry.hpp>
 
-#include <ui/circuit/diagram/scene/diagramScene.hpp>
-#include <ui/documents/documentNavigator.hpp>
+#include <ui/circuit/components/graphicalLogicComponent.hpp>
 #include <ui/circuit/diagram/graphicalComponent.hpp>
 #include <ui/circuit/diagram/graphicalItem.hpp>
-#include <ui/circuit/components/graphicalLogicComponent.hpp>
+#include <ui/circuit/diagram/scene/diagramScene.hpp>
+#include <ui/documents/documentNavigator.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
 
 namespace SILICON::ui {
@@ -80,17 +80,19 @@ namespace {
 WireTopologyCommand::WireTopologyCommand(
     DiagramScene* diagram, const std::vector<GraphicalWireSegment*>& segments,
     const Operation operation, const bool skipInitialRedo, QUndoCommand* parent)
-  : QUndoCommand(parent), scene(diagram), documentPath(activeDocumentPath(diagram)),
-    operation(operation), skipInitialRedo(skipInitialRedo)
+  : QUndoCommand(parent),
+    scene(diagram),
+    documentPath(activeDocumentPath(diagram)),
+    operation(operation),
+    skipInitialRedo(skipInitialRedo)
 {
   setText(operation == Operation::Add ? "Add Wire" : "Remove Wire");
   for (const auto* segment : segments) {
     if (!segment || !segment->getGraphicalWire())
       continue;
-    snapshots.push_back({segment->getUiId(),
-                         segment->getGraphicalWire()->getRouteId(),
-                         segment->getGraphicalWire()->getBus(),
-                         segment->pos(), segment->getPoints()});
+    snapshots.push_back({segment->getUiId(), segment->getGraphicalWire()->getRouteId(),
+                         segment->getGraphicalWire()->getBus(), segment->pos(),
+                         segment->getPoints()});
   }
 }
 
@@ -109,8 +111,8 @@ void WireTopologyCommand::apply(const bool restore)
     return;
   }
 
-  auto& manager = scene->getWireManager();
-  WireManager::Batch batch(manager);
+  auto&                                              manager = scene->getWireManager();
+  WireManager::Batch                                 batch(manager);
   std::map<uint64_t, std::shared_ptr<GraphicalWire>> groups;
   for (const auto& snapshot : snapshots)
     for (const auto& wire : manager.wires())
@@ -201,11 +203,11 @@ void MoveItemCommand::redo()
 
 // --- EditWireRouteCommand ---
 
-EditWireRouteCommand::EditWireRouteCommand(GraphicalWireSegment* segment,
+EditWireRouteCommand::EditWireRouteCommand(GraphicalWireSegment*        segment,
                                            std::vector<WireRouteChange> routeChanges,
-                                           const WireDragKind kind,
-                                           WireEndpointEdit contacts,
-                                           QUndoCommand* parent)
+                                           const WireDragKind           kind,
+                                           WireEndpointEdit             contacts,
+                                           QUndoCommand*                parent)
   : QUndoCommand(parent),
     scene(itemScene(segment)),
     documentPath(activeDocumentPath(scene)),
@@ -387,7 +389,7 @@ void ModifyPropertyCommand::apply(const bool useNewValue)
 {
   if (!changes.empty() && !activateDocument(changes.front().scene, documentPath))
     return;
-  bool applied = false;
+  bool                                                  applied = false;
   std::vector<std::pair<GraphicalComponent*, Snapshot>> rollback;
   try {
     for (auto& change : changes) {

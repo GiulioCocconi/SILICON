@@ -31,8 +31,8 @@
 #include <extraComponents/multiplexer.hpp>
 #include <extraComponents/utils.hpp>
 
-#include <limits>
 #include <bit>
+#include <limits>
 #include <optional>
 #include <ranges>
 
@@ -479,34 +479,32 @@ void Divider::serializeYosys(SerializationContext& context) const
   const auto& b         = requireBusWidth(*this, true, 1, *width);
   const auto& quotient  = requireBusWidth(*this, false, 0, *width);
   const auto& remainder = requireBusWidth(*this, false, 1, *width);
-  context.addCell("divider", SILICON::yosys::cells::DIVIDER,
-                  Json{{"WIDTH", SerializationContext::parameter(*width)},
-                       {"SIGNED", SerializationContext::parameter(*sign, 1)}},
-                  directions({{"A", "input"},
-                              {"B", "input"},
-                              {"div", "output"},
-                              {"mod", "output"}}),
-                  Json{{"A", context.bits(a)},
-                       {"B", context.bits(b)},
-                       {"div", context.bits(quotient)},
-                       {"mod", context.bits(remainder)}});
+  context.addCell(
+      "divider", SILICON::yosys::cells::DIVIDER,
+      Json{{"WIDTH", SerializationContext::parameter(*width)},
+           {"SIGNED", SerializationContext::parameter(*sign, 1)}},
+      directions({{"A", "input"}, {"B", "input"}, {"div", "output"}, {"mod", "output"}}),
+      Json{{"A", context.bits(a)},
+           {"B", context.bits(b)},
+           {"div", context.bits(quotient)},
+           {"mod", context.bits(remainder)}});
 }
 
 void Shifter::serializeYosys(SerializationContext& context) const
 {
   requireBusCounts(*this, 2, 1);
-  const auto width = getPropertyValue<int>("size");
+  const auto width       = getPropertyValue<int>("size");
   const auto amountWidth = getPropertyValue<int>("amountSize");
-  const auto mode = getPropertyValue<std::string>("mode");
-  const auto isSigned = getPropertyValue<bool>("signed");
+  const auto mode        = getPropertyValue<std::string>("mode");
+  const auto isSigned    = getPropertyValue<bool>("signed");
   if (!width || *width < 1 || !amountWidth || *amountWidth < 1 || !mode
       || (*mode != LEFT_MODE && *mode != RIGHT_MODE) || !isSigned)
     throw std::runtime_error("Cannot export malformed 'Shifter': invalid properties");
 
-  const auto& value = requireBusWidth(*this, true, 0, *width);
+  const auto& value  = requireBusWidth(*this, true, 0, *width);
   const auto& amount = requireBusWidth(*this, true, 1, *amountWidth);
   const auto& result = requireBusWidth(*this, false, 0, *width);
-  const auto type = *mode == LEFT_MODE ? "$shl" : (*isSigned ? "$sshr" : "$shr");
+  const auto  type   = *mode == LEFT_MODE ? "$shl" : (*isSigned ? "$sshr" : "$shr");
   context.addCell(
       "shifter", type,
       Json{{"A_SIGNED", SerializationContext::parameter(*isSigned ? 1 : 0, 1)},
@@ -568,8 +566,8 @@ void Multiplexer::serializeYosys(SerializationContext& context) const
       || selectionWidth >= std::numeric_limits<std::size_t>::digits) {
     throw std::runtime_error("Cannot export malformed multiplexer properties");
   }
-  const std::size_t laneCount      = std::size_t{1} << selectionWidth;
-  const auto&       table          = selectionTableIndices();
+  const std::size_t laneCount = std::size_t{1} << selectionWidth;
+  const auto&       table     = selectionTableIndices();
   const std::size_t dataCount =
       table.empty() ? laneCount
                     : static_cast<std::size_t>(*std::ranges::max_element(table)) + 1;
@@ -799,7 +797,7 @@ void Register::serializeYosys(SerializationContext& context) const
   const auto& clear               = requireBus(*this, true, 3);
   if (clear.size() != 1)
     throw std::runtime_error("Cannot export malformed 'Register': clear must be one bit");
-  const auto& output              = requireBusWidth(*this, false, 0, expectedOutputWidth);
+  const auto& output = requireBusWidth(*this, false, 0, expectedOutputWidth);
   Json        parameters{{"WIDTH", SerializationContext::parameter(width)},
                          {"CLK_POLARITY", SerializationContext::parameter(1, 1)},
                          {"EN_POLARITY", SerializationContext::parameter(1, 1)},

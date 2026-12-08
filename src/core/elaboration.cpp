@@ -165,7 +165,7 @@ namespace {
 
     if (!context.resolver)
       throw std::runtime_error("Subcircuit elaboration requires a circuit resolver");
-    auto definition = context.resolver->resolve(*slug);
+    auto       definition = context.resolver->resolve(*slug);
     const auto instance   = std::dynamic_pointer_cast<SubcircuitComponent>(component);
     const auto inputs     = instance->inputsForPorts(definition.inputs);
     const auto outputs    = instance->outputsForPorts(definition.outputs);

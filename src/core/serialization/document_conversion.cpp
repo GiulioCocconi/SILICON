@@ -111,7 +111,8 @@ namespace {
       const auto slug = memory->getPropertyValue<std::string>("binaryContents");
       std::shared_ptr<const std::vector<std::uint8_t>> snapshot;
       if (slug && !slug->empty()) {
-        const auto path = SILICON::project::documentPathForSlug(DocumentType::RawBinary, *slug);
+        const auto path =
+            SILICON::project::documentPathForSlug(DocumentType::RawBinary, *slug);
         for (const auto& document : projectDocuments)
           if (document.getPath() == path)
             snapshot = std::make_shared<const std::vector<std::uint8_t>>(
@@ -198,17 +199,24 @@ namespace {
                       circuit.getComponentByVertexId(vertex));
                   if (!memory)
                     continue;
-                  const auto slug = memory->getPropertyValue<std::string>("binaryContents");
+                  const auto slug =
+                      memory->getPropertyValue<std::string>("binaryContents");
                   const auto contents = memory->binaryContentsSnapshot();
                   if (!contents && (!slug || slug->empty()))
                     continue;
                   if (!slug || !contents)
                     throw std::runtime_error("Imported memory has no binary contents");
-                  const auto path = SILICON::project::documentPathForSlug(DocumentType::RawBinary, *slug);
-                  const auto existing = std::ranges::find_if(generated, [&](const SemanticDocument& item) { return item.path == path; });
+                  const auto path = SILICON::project::documentPathForSlug(
+                      DocumentType::RawBinary, *slug);
+                  const auto existing =
+                      std::ranges::find_if(generated, [&](const SemanticDocument& item) {
+                        return item.path == path;
+                      });
                   if (existing == generated.end())
-                    generated.push_back({.path = path, .payload = BinarySource{*contents}});
-                  else if (std::get<BinarySource>(existing->payload).contents != *contents)
+                    generated.push_back(
+                        {.path = path, .payload = BinarySource{*contents}});
+                  else if (std::get<BinarySource>(existing->payload).contents
+                           != *contents)
                     throw std::runtime_error("Conflicting memory binary document names");
                 }
                 generated.push_back({

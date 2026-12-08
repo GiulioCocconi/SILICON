@@ -2,7 +2,6 @@
 
 #include <ui/shell/theme.hpp>
 
-
 namespace SILICON::ui {
 namespace {
   class ThemedPathItem : public QGraphicsPathItem {

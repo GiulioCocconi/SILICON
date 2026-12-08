@@ -72,7 +72,7 @@ ProjectFileController::ProjectFileController(ProjectSession&            session,
 
 void ProjectFileController::setFileName(const QString& fn)
 {
-  session.currentFileName      = fn;
+  session.currentFileName       = fn;
   const QString displayFileName = QFileInfo(session.currentFileName).fileName();
 
   if (!displayFileName.isEmpty())
@@ -98,7 +98,7 @@ void ProjectFileController::resetProjectState()
   session.currentProjectInfo =
       projectDocumentPolicy::defaultProjectInfo(session.currentFileName);
   session.activeDocumentPath = projectDocumentPolicy::defaultCircuitPath();
-  auto document               = projectDocumentPolicy::defaultCircuitDocument();
+  auto document              = projectDocumentPolicy::defaultCircuitDocument();
   document.setContents(workspace.circuitEditor().scene()->serialize());
   session.projectContext.setDocuments({std::move(document)});
   documents.notifyActiveDocumentActivated();

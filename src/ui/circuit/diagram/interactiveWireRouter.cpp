@@ -204,8 +204,9 @@ RoutePreview InteractiveWireRouter::routeComponents(
   return routeWithLibavoid(request);
 }
 
-RoutePreview InteractiveWireRouter::routeWireBend(
-    const uint64_t segmentId, const std::size_t bendIndex, const QPointF position) const
+RoutePreview InteractiveWireRouter::routeWireBend(const uint64_t    segmentId,
+                                                  const std::size_t bendIndex,
+                                                  const QPointF     position) const
 {
   if (auto local = LocalWireEditor(components, segments, gridSize)
                        .moveBend(segmentId, bendIndex, position))
@@ -218,10 +219,9 @@ RoutePreview InteractiveWireRouter::routeWireBend(
   return routeWithLibavoid(request);
 }
 
-RoutePreview
-InteractiveWireRouter::routeWireEndpoint(const uint64_t    segmentId,
-                                         const std::size_t endpointIndex,
-                                         const QPointF     position) const
+RoutePreview InteractiveWireRouter::routeWireEndpoint(const uint64_t    segmentId,
+                                                      const std::size_t endpointIndex,
+                                                      const QPointF     position) const
 {
   Request request;
   request.handle    = Handle::Endpoint;
@@ -231,10 +231,9 @@ InteractiveWireRouter::routeWireEndpoint(const uint64_t    segmentId,
   return routeWithLibavoid(request);
 }
 
-RoutePreview
-InteractiveWireRouter::routeWireEdge(const uint64_t    segmentId,
-                                     const std::size_t edgeIndex,
-                                     const QPointF     displacement) const
+RoutePreview InteractiveWireRouter::routeWireEdge(const uint64_t    segmentId,
+                                                  const std::size_t edgeIndex,
+                                                  const QPointF     displacement) const
 {
   if (auto local = LocalWireEditor(components, segments, gridSize)
                        .moveEdge(segmentId, edgeIndex, displacement))
@@ -247,8 +246,7 @@ InteractiveWireRouter::routeWireEdge(const uint64_t    segmentId,
   return routeWithLibavoid(request);
 }
 
-RoutePreview
-InteractiveWireRouter::routeWithLibavoid(const Request request) const
+RoutePreview InteractiveWireRouter::routeWithLibavoid(const Request request) const
 {
   // Validate before inspecting endpoints or allocating libavoid objects.
   // Collect endpoints per net so coincident points on different nets stay separate.

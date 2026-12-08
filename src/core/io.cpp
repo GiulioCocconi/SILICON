@@ -54,8 +54,8 @@ namespace {
 
   constexpr std::string_view                PORT_ORIENTATION_PROPERTY = "portOrientation";
   constexpr std::array<std::string_view, 4> PORT_ORIENTATIONS = {"UP", "DOWN", "LEFT",
-                                                                "RIGHT"};
-  [[nodiscard]] StringPropertyOptions orientationOptions()
+                                                                 "RIGHT"};
+  [[nodiscard]] StringPropertyOptions       orientationOptions()
   {
     return PORT_ORIENTATIONS | std::ranges::to<StringPropertyOptions>();
   }

@@ -55,10 +55,10 @@ ArchitectureWorkspace::ArchitectureWorkspace(QWidget* parent) : QTabWidget(paren
     codeEditor->setFileType(component.type);
     codeEditors.emplace(component.type, codeEditor);
     callbacks.connect(codeEditor->document(), &QTextDocument::modificationChanged,
-            [this](bool modified) {
-              if (modified)
-                emit documentModified();
-            });
+                      [this](bool modified) {
+                        if (modified)
+                          emit documentModified();
+                      });
     callbacks.connect(codeEditor, &QPlainTextEdit::textChanged, [this] {
       const int index = indexOf(visualizer);
       if (index >= 0) {
@@ -78,8 +78,9 @@ ArchitectureWorkspace::editor(const SILICON::project::DocumentType type) const n
 
 bool ArchitectureWorkspace::hasModifiedEditors() const
 {
-  return std::ranges::any_of(
-      codeEditors, [](const auto& entry) { return entry.second->document()->isModified(); });
+  return std::ranges::any_of(codeEditors, [](const auto& entry) {
+    return entry.second->document()->isModified();
+  });
 }
 
 bool ArchitectureWorkspace::isVisualizerActive() const noexcept

@@ -29,7 +29,6 @@
 
 #include <ui/circuit/diagram/enums.hpp>
 
-
 namespace SILICON::ui {
 
 class ComponentSearchBox : public QGraphicsProxyWidget {

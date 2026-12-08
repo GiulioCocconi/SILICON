@@ -75,16 +75,14 @@ CircuitEditor::CircuitEditor(ProjectSession& session, QWidget* parent,
   // Selection and interaction mode both decide which diagram commands apply, so the scene
   // reports them through the workspace. The clipboard is not observed here: the workspace
   // watches it once and this editor only answers what its own contents mean.
-  const auto reportEditState = [notifications] { notifications.editStateChanged(); };
+  const auto reportEditState   = [notifications] { notifications.editStateChanged(); };
   const auto reportEditHistory = [notifications, reportEditState] {
     reportEditState();
     notifications.historyChanged();
   };
 
   callbacks.connect(diagramScene.get(), &DiagramScene::selectionChanged, reportEditState);
-  callbacks.connect(diagramScene.get(), &DiagramScene::modeChanged,
-                   reportEditHistory);
-
+  callbacks.connect(diagramScene.get(), &DiagramScene::modeChanged, reportEditHistory);
 }
 
 CircuitEditor::~CircuitEditor() = default;
@@ -124,7 +122,7 @@ void CircuitEditor::flush(const std::string& path)
   auto serialized = diagramScene->serialize();
   if (const auto* existing = session.projectContext.documents().find(path)) {
     try {
-      auto       json     = nlohmann::json::parse(serialized);
+      auto       json = nlohmann::json::parse(serialized);
       const auto fallback =
           parseGraphicalSubcircuitMetadata(
               nlohmann::json::parse(existing->getContents(), nullptr, false))
@@ -234,9 +232,9 @@ void CircuitEditor::paste()
       return;
 
     if (projectHistory)
-      projectHistory->push(
-          new SceneSelectionCommand(diagramScene.get(), diagramScene->serializeSelection(),
-                                    SceneSelectionCommand::Operation::Add, true));
+      projectHistory->push(new SceneSelectionCommand(
+          diagramScene.get(), diagramScene->serializeSelection(),
+          SceneSelectionCommand::Operation::Add, true));
   } catch (const std::exception&) {
   }
 }
@@ -252,7 +250,7 @@ void CircuitEditor::deleteSelection()
     return;
 
   std::vector<GraphicalWireSegment*> wires;
-  std::vector<QGraphicsItem*> components;
+  std::vector<QGraphicsItem*>        components;
   for (auto* item : itemsToDelete) {
     if (auto* wire = category_cast<GraphicalWireSegment>(item, ItemCategory::WireSegment))
       wires.push_back(wire);
@@ -263,17 +261,15 @@ void CircuitEditor::deleteSelection()
     QUndoCommand* command = nullptr;
     if (projectHistory) {
       if (components.empty()) {
-        command = new WireTopologyCommand(
-            diagramScene.get(), wires, WireTopologyCommand::Operation::Remove);
+        command = new WireTopologyCommand(diagramScene.get(), wires,
+                                          WireTopologyCommand::Operation::Remove);
       } else {
         command = new QUndoCommand("Remove Selection");
         new WireTopologyCommand(diagramScene.get(), wires,
-                                WireTopologyCommand::Operation::Remove, true,
-                                command);
-        new SceneSelectionCommand(diagramScene.get(),
-                                  diagramScene->serializeItems(components),
-                                  SceneSelectionCommand::Operation::Remove,
-                                  true, command);
+                                WireTopologyCommand::Operation::Remove, true, command);
+        new SceneSelectionCommand(
+            diagramScene.get(), diagramScene->serializeItems(components),
+            SceneSelectionCommand::Operation::Remove, true, command);
       }
     }
     diagramScene->removeItems(itemsToDelete);

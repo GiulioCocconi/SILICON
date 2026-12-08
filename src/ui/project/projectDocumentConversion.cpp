@@ -15,9 +15,9 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <ui/documents/editorWorkspace.hpp>
-#include <ui/circuit/editor/circuitEditor.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
+#include <ui/circuit/editor/circuitEditor.hpp>
+#include <ui/documents/editorWorkspace.hpp>
 #include <ui/project/projectDocumentController.hpp>
 #include <ui/project/projectSession.hpp>
 
@@ -41,8 +41,8 @@
 #include <QVBoxLayout>
 
 #include <core/serialization/component_registry.hpp>
-#include <ui/shell/inputDialogUtils.hpp>
 #include <ui/serialization/document_conversion.hpp>
+#include <ui/shell/inputDialogUtils.hpp>
 #include <utils/transparent_string.hpp>
 
 namespace SILICON::ui {
@@ -89,8 +89,8 @@ namespace {
     constexpr int EXPLICITLY_SELECTED_ROLE = Qt::UserRole;
     constexpr int CHOICE_ID_ROLE           = Qt::UserRole + 1;
 
-    const auto addDependencies = [&choicesById](this auto&&           addDependencies,
-                                                QTreeWidgetItem*      parentItem,
+    const auto addDependencies = [&choicesById](this auto&&            addDependencies,
+                                                QTreeWidgetItem*       parentItem,
                                                 const std::string_view choiceId) -> void {
       const auto choice = choicesById.find(choiceId);
       if (choice == choicesById.end())
@@ -149,7 +149,7 @@ namespace {
           importButton->setEnabled(!roots.empty());
           std::vector<std::string> dependencies;
           const auto               collectDependencies =
-              [&choicesById, &dependencies](this auto&&           collectDependencies,
+              [&choicesById, &dependencies](this auto&&            collectDependencies,
                                             const std::string_view id) -> void {
             const auto choice = choicesById.find(id);
             if (choice == choicesById.end())
@@ -165,9 +165,9 @@ namespace {
             collectDependencies(root);
 
           for (int index = 0; index < tree->topLevelItemCount(); ++index) {
-            auto*      item       = tree->topLevelItem(index);
-            const auto name       = item->data(0, CHOICE_ID_ROLE).toString().toStdString();
-            const bool selected   = item->data(0, EXPLICITLY_SELECTED_ROLE).toBool();
+            auto*      item     = tree->topLevelItem(index);
+            const auto name     = item->data(0, CHOICE_ID_ROLE).toString().toStdString();
+            const bool selected = item->data(0, EXPLICITLY_SELECTED_ROLE).toBool();
             const bool dependency = std::ranges::contains(dependencies, name);
 
             auto flags = item->flags() | Qt::ItemIsUserCheckable;

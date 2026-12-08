@@ -23,7 +23,6 @@
 #include <ui/circuit/editor/componentSearchMatcher.hpp>
 #include <ui/shell/theme.hpp>
 
-
 namespace SILICON::ui {
 
 ComponentSearchBox::ComponentSearchBox(std::vector<std::string> list, QString title,

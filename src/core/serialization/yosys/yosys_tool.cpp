@@ -470,8 +470,7 @@ std::string elaborateHierarchy(const std::string_view json, const ToolOptions& o
   if (!plugin)
     throw std::runtime_error(
         "SILICON Yosys legalization requires the SILICON Yosys plugin");
-  const std::string pluginLoad =
-      std::format("plugin -i {}\n", quotePath(*plugin));
+  const std::string pluginLoad = std::format("plugin -i {}\n", quotePath(*plugin));
   const std::string legalization =
       std::format("silicon_legalize {}\n", quotePath(library.technologyMap));
 
@@ -485,8 +484,7 @@ std::string elaborateHierarchy(const std::string_view json, const ToolOptions& o
                               "{}"
                               "write_json {}\n",
                               quotePath(library.cells), quotePath(inputPath), pluginLoad,
-                              legalization,
-                              quotePath(outputPath)),
+                              legalization, quotePath(outputPath)),
                   options);
   return readFile(outputPath, "Yosys-elaboration output-reading phase");
 }
@@ -506,7 +504,8 @@ std::string writeVerilog(std::string_view json, const ToolOptions& options)
   // Emit attributes only when a ROM document name must survive Verilog export.
   const std::string_view backendOptions =
       json.find(attributes::BINARY_DOCUMENT) != std::string_view::npos
-          ? "-norename -decimal" : "-noattr -norename -decimal";
+          ? "-norename -decimal"
+          : "-noattr -norename -decimal";
 
   (void)runScript(std::format("read_verilog -lib -D SILICON_BLACKBOX {}\n"
                               "read_json {}\n"
@@ -520,8 +519,8 @@ std::string writeVerilog(std::string_view json, const ToolOptions& options)
                               "rename -enumerate\n"
                               "write_verilog {} {}\n",
                               quotePath(library.cells), quotePath(jsonPath),
-                              quotePath(library.cells), muxExport,
-                              backendOptions, quotePath(verilogPath)),
+                              quotePath(library.cells), muxExport, backendOptions,
+                              quotePath(verilogPath)),
                   options);
   return readFile(verilogPath, "Verilog-export output-reading phase");
 }

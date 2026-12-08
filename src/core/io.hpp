@@ -62,9 +62,9 @@ public:
   [[nodiscard]] std::vector<PortDescription> portDescriptions() const override;
 
   /** Persistent interface identity, independent of labels, wires and graph order. */
-  [[nodiscard]] uint64_t           portId() const { return portIdentity; }
-  void                             setPortId(uint64_t id);
-  void                             resetPortId();
+  [[nodiscard]] uint64_t portId() const { return portIdentity; }
+  void                   setPortId(uint64_t id);
+  void                   resetPortId();
   void serializeYosys(SILICON::yosys::SerializationContext& context) const override;
 };
 
@@ -92,8 +92,8 @@ public:
                                         const SILICON::simulation::Context& context) override;
 
 private:
-  bool                                 high         = false;
-  SILICON::simulation::WakeupId        nextWakeup   = 0;
+  bool                          high       = false;
+  SILICON::simulation::WakeupId nextWakeup = 0;
 };
 
 /** @brief Logical model behind the graphical single-bit input. */

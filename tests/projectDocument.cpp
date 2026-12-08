@@ -46,7 +46,8 @@ TEST(ProjectDocumentTest, ClassifiesCanonicalFlatPaths)
   EXPECT_EQ(SILICON::project::documentTypeForPath("circuits/main.json"),
             DocumentType::Circuit);
   EXPECT_EQ(SILICON::project::documentTypeForPath("code/adder.v"), DocumentType::Verilog);
-  EXPECT_EQ(SILICON::project::documentTypeForPath("isa/rv32/instr_format.sisl"), DocumentType::Sisl);
+  EXPECT_EQ(SILICON::project::documentTypeForPath("isa/rv32/instr_format.sisl"),
+            DocumentType::Sisl);
   EXPECT_FALSE(SILICON::project::documentTypeForPath("code/rv32.isa"));
   EXPECT_EQ(SILICON::project::documentTypeForPath("bin/firmware"),
             DocumentType::RawBinary);
@@ -147,8 +148,7 @@ TEST(ProjectDocumentTest, ReadsArchitectureDeclarationWithoutCompilingTheBody)
                std::invalid_argument);
   EXPECT_EQ(renameArchitectureDeclaration("// note\narch RV32 = {};", "RV32", "RV64"),
             "// note\narch RV64 = {};");
-  EXPECT_THROW((void)importDocument("broken.sisl", "module X;"),
-               std::invalid_argument);
+  EXPECT_THROW((void)importDocument("broken.sisl", "module X;"), std::invalid_argument);
 }
 
 TEST(ProjectDocumentTest, ImportsDocumentsDetectedFromContents)
@@ -180,7 +180,8 @@ TEST(ProjectDocumentTest, ExportsCanonicalDocumentLeafNames)
 {
   EXPECT_EQ(documentFileName(Document("circuits/adder.json", "{}")), "adder.json");
   EXPECT_EQ(documentFileName(Document("code/adder.v", "")), "adder.v");
-  EXPECT_EQ(documentFileName(Document("isa/rv32/instr_format.sisl", "")), "instr_format.sisl");
+  EXPECT_EQ(documentFileName(Document("isa/rv32/instr_format.sisl", "")),
+            "instr_format.sisl");
   EXPECT_EQ(documentFileName(Document("bin/firmware.bin", std::vector<std::uint8_t>{})),
             "firmware.bin");
 }

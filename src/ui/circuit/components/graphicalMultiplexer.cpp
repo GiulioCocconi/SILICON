@@ -32,84 +32,85 @@ using namespace SILICON::core;
 using namespace SILICON::extra;
 
 namespace {
-std::shared_ptr<Multiplexer> makeMultiplexer()
-{
-  return std::make_shared<Multiplexer>(Bus(2), Bus(1), Wire_ptr{});
-}
-
-std::shared_ptr<Demultiplexer> makeDemultiplexer()
-{
-  return std::make_shared<Demultiplexer>(Bus(1), Bus(1), Bus(2));
-}
-
-std::shared_ptr<Decoder> makeDecoder()
-{
-  return std::make_shared<Decoder>(Bus(1), Bus(1), Bus(2));
-}
-
-int getMuxWidth(const int numberOfInputs)
-{
-  return std::max(150, 40 + (numberOfInputs - 1) * 40);
-}
-
-class LabeledMuxRectItem : public QGraphicsRectItem {
-public:
-  explicit LabeledMuxRectItem(const QRectF& rect, QString label)
-    : QGraphicsRectItem(rect), label(std::move(label))
+  std::shared_ptr<Multiplexer> makeMultiplexer()
   {
+    return std::make_shared<Multiplexer>(Bus(2), Bus(1), Wire_ptr{});
   }
 
-  void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
-             QWidget* widget) override
+  std::shared_ptr<Demultiplexer> makeDemultiplexer()
   {
-    Q_UNUSED(option);
-    Q_UNUSED(widget);
-
-    painter->save();
-    painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink), 3));
-    painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
-    painter->drawRect(rect());
-
-    painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
-    painter->setFont(QFont("NovaMono", 9));
-    painter->drawText(rect().adjusted(6, 6, -6, -6), label,
-                      QTextOption(Qt::AlignCenter));
-    painter->restore();
+    return std::make_shared<Demultiplexer>(Bus(1), Bus(1), Bus(2));
   }
 
-private:
-  QString label;
-};
+  std::shared_ptr<Decoder> makeDecoder()
+  {
+    return std::make_shared<Decoder>(Bus(1), Bus(1), Bus(2));
+  }
 
-QGraphicsItem* busShape(const int busSize, const int selectionSize, const bool demux,
-                        const int distinctInputs = 0)
-{
-  const int     dataBusCount = distinctInputs > 0 ? distinctInputs : 1 << selectionSize;
-  const int width = getMuxWidth(dataBusCount);
-  constexpr int HEIGHT   = 90;
-  QString       label = demux ? QString("%1 demux 1 to %2").arg(busSize).arg(dataBusCount)
-                              : QString("%1 mux %2 to 1").arg(busSize).arg(dataBusCount);
-  if (!demux && dataBusCount != 1 << selectionSize)
-    label = QString("%1-bit mux\n%2 choices / %3 selections")
-                .arg(busSize)
-                .arg(dataBusCount)
-                .arg(1 << selectionSize);
-  return new LabeledMuxRectItem(QRectF(0, 0, width, HEIGHT), label);
-}
+  int getMuxWidth(const int numberOfInputs)
+  {
+    return std::max(150, 40 + (numberOfInputs - 1) * 40);
+  }
 
-std::vector<PortPair> northBusPorts(const int count, const QString& prefix,
-                                    const int width)
-{
-  std::vector<PortPair> ports;
-  ports.reserve(static_cast<std::size_t>(count));
+  class LabeledMuxRectItem : public QGraphicsRectItem {
+  public:
+    explicit LabeledMuxRectItem(const QRectF& rect, QString label)
+      : QGraphicsRectItem(rect), label(std::move(label))
+    {
+    }
 
-  const int startX = (width - (count - 1) * 40) / 2;
-  for (int index = 0; index < count; ++index)
-    ports.emplace_back(PortPair{QString("%1[%2]").arg(prefix).arg(index),
-                                DiagramScene::snapToGrid(QPoint(startX + index * 40, -20))});
+    void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
+               QWidget* widget) override
+    {
+      Q_UNUSED(option);
+      Q_UNUSED(widget);
 
-  return ports;
-}
+      painter->save();
+      painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink), 3));
+      painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
+      painter->drawRect(rect());
+
+      painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
+      painter->setFont(QFont("NovaMono", 9));
+      painter->drawText(rect().adjusted(6, 6, -6, -6), label,
+                        QTextOption(Qt::AlignCenter));
+      painter->restore();
+    }
+
+  private:
+    QString label;
+  };
+
+  QGraphicsItem* busShape(const int busSize, const int selectionSize, const bool demux,
+                          const int distinctInputs = 0)
+  {
+    const int     dataBusCount = distinctInputs > 0 ? distinctInputs : 1 << selectionSize;
+    const int     width        = getMuxWidth(dataBusCount);
+    constexpr int HEIGHT       = 90;
+    QString label = demux ? QString("%1 demux 1 to %2").arg(busSize).arg(dataBusCount)
+                          : QString("%1 mux %2 to 1").arg(busSize).arg(dataBusCount);
+    if (!demux && dataBusCount != 1 << selectionSize)
+      label = QString("%1-bit mux\n%2 choices / %3 selections")
+                  .arg(busSize)
+                  .arg(dataBusCount)
+                  .arg(1 << selectionSize);
+    return new LabeledMuxRectItem(QRectF(0, 0, width, HEIGHT), label);
+  }
+
+  std::vector<PortPair> northBusPorts(const int count, const QString& prefix,
+                                      const int width)
+  {
+    std::vector<PortPair> ports;
+    ports.reserve(static_cast<std::size_t>(count));
+
+    const int startX = (width - (count - 1) * 40) / 2;
+    for (int index = 0; index < count; ++index)
+      ports.emplace_back(
+          PortPair{QString("%1[%2]").arg(prefix).arg(index),
+                   DiagramScene::snapToGrid(QPoint(startX + index * 40, -20))});
+
+    return ports;
+  }
 }  // namespace
 
 // --- Graphical Multiplexer -------------------------------------------------------------
@@ -136,9 +137,10 @@ void GraphicalMultiplexer::setupCallbacks()
   if (!associatedComponent)
     return;
 
-  associatedComponent->setPropertyCallback("selectionSize", [this](const PropertyValue& value) {
-    return applySelectionSize(std::get<int>(value));
-  });
+  associatedComponent->setPropertyCallback(
+      "selectionSize", [this](const PropertyValue& value) {
+        return applySelectionSize(std::get<int>(value));
+      });
 
   associatedComponent->setPropertyCallback("busSize", [this](const PropertyValue& value) {
     return applyBusSize(std::get<int>(value));
@@ -169,8 +171,8 @@ void GraphicalMultiplexer::updateLayout(const int selectionSize, const int busSi
     if (!table.empty()) {
       std::vector<QString> values(static_cast<std::size_t>(dataBusCount));
       for (std::size_t first = 0; first < table.size();) {
-        const int port = table[first];
-        std::size_t end = first + 1;
+        const int   port = table[first];
+        std::size_t end  = first + 1;
         while (end < table.size() && table[end] == port)
           ++end;
         if (port >= 0 && port < dataBusCount) {
@@ -178,13 +180,14 @@ void GraphicalMultiplexer::updateLayout(const int selectionSize, const int busSi
           if (!text.isEmpty())
             text += ", ";
           text += end == first + 1 ? QString::number(first)
-                                    : QString("%1–%2").arg(first).arg(end - 1);
+                                   : QString("%1–%2").arg(first).arg(end - 1);
         }
         first = end;
       }
       for (int port = 0; port < dataBusCount; ++port)
         getInputPorts()[port]->setToolTip(
-            QString("Selected when sel is %1").arg(values[static_cast<std::size_t>(port)]));
+            QString("Selected when sel is %1")
+                .arg(values[static_cast<std::size_t>(port)]));
     }
     return;
   }
@@ -199,8 +202,10 @@ void GraphicalMultiplexer::updateLayout(const int selectionSize, const int busSi
 
 int GraphicalMultiplexer::applySelectionSize(const int selectionSize)
 {
-  const int appliedSelectionSize = getComponentAsMultiplexer()->setSelectionSize(selectionSize);
-  const int appliedBusSize = associatedComponent->getPropertyValue<int>("busSize").value_or(1);
+  const int appliedSelectionSize =
+      getComponentAsMultiplexer()->setSelectionSize(selectionSize);
+  const int appliedBusSize =
+      associatedComponent->getPropertyValue<int>("busSize").value_or(1);
   updateLayout(appliedSelectionSize, appliedBusSize);
   return appliedSelectionSize;
 }
@@ -208,7 +213,8 @@ int GraphicalMultiplexer::applySelectionSize(const int selectionSize)
 int GraphicalMultiplexer::applyBusSize(const int busSize)
 {
   const int appliedBusSize = getComponentAsMultiplexer()->setBusSize(busSize);
-  const int appliedSelectionSize = associatedComponent->getPropertyValue<int>("selectionSize").value_or(1);
+  const int appliedSelectionSize =
+      associatedComponent->getPropertyValue<int>("selectionSize").value_or(1);
   updateLayout(appliedSelectionSize, appliedBusSize);
   return appliedBusSize;
 }
@@ -220,11 +226,12 @@ void GraphicalMultiplexer::setComponent(const Component_ptr& component)
     return;
 
   setupCallbacks();
-  const int appliedSelSize = getComponentAsMultiplexer()->setSelectionSize(component->getPropertyValue<int>("selectionSize").value_or(1));
-  const int appliedBusSize = getComponentAsMultiplexer()->setBusSize(component->getPropertyValue<int>("busSize").value_or(1));
+  const int appliedSelSize = getComponentAsMultiplexer()->setSelectionSize(
+      component->getPropertyValue<int>("selectionSize").value_or(1));
+  const int appliedBusSize = getComponentAsMultiplexer()->setBusSize(
+      component->getPropertyValue<int>("busSize").value_or(1));
   updateLayout(appliedSelSize, appliedBusSize);
 }
-
 
 // --- Graphical Demultiplexer -----------------------------------------------------------
 
@@ -251,9 +258,10 @@ void GraphicalDemultiplexer::setupCallbacks()
   if (!associatedComponent)
     return;
 
-  associatedComponent->setPropertyCallback("selectionSize", [this](const PropertyValue& value) {
-    return applySelectionSize(std::get<int>(value));
-  });
+  associatedComponent->setPropertyCallback(
+      "selectionSize", [this](const PropertyValue& value) {
+        return applySelectionSize(std::get<int>(value));
+      });
 
   associatedComponent->setPropertyCallback("busSize", [this](const PropertyValue& value) {
     return applyBusSize(std::get<int>(value));
@@ -280,8 +288,10 @@ void GraphicalDemultiplexer::updateLayout(const int selectionSize, const int bus
 
 int GraphicalDemultiplexer::applySelectionSize(const int selectionSize)
 {
-  const int appliedSelectionSize = getComponentAsDemultiplexer()->setSelectionSize(selectionSize);
-  const int appliedBusSize = associatedComponent->getPropertyValue<int>("busSize").value_or(1);
+  const int appliedSelectionSize =
+      getComponentAsDemultiplexer()->setSelectionSize(selectionSize);
+  const int appliedBusSize =
+      associatedComponent->getPropertyValue<int>("busSize").value_or(1);
   updateLayout(appliedSelectionSize, appliedBusSize);
   return appliedSelectionSize;
 }
@@ -289,7 +299,8 @@ int GraphicalDemultiplexer::applySelectionSize(const int selectionSize)
 int GraphicalDemultiplexer::applyBusSize(const int busSize)
 {
   const int appliedBusSize = getComponentAsDemultiplexer()->setBusSize(busSize);
-  const int appliedSelectionSize = associatedComponent->getPropertyValue<int>("selectionSize").value_or(1);
+  const int appliedSelectionSize =
+      associatedComponent->getPropertyValue<int>("selectionSize").value_or(1);
   updateLayout(appliedSelectionSize, appliedBusSize);
   return appliedBusSize;
 }
@@ -301,8 +312,10 @@ void GraphicalDemultiplexer::setComponent(const Component_ptr& component)
     return;
 
   setupCallbacks();
-  const int appliedSelSize = getComponentAsDemultiplexer()->setSelectionSize(component->getPropertyValue<int>("selectionSize").value_or(1));
-  const int appliedBusSize = getComponentAsDemultiplexer()->setBusSize(component->getPropertyValue<int>("busSize").value_or(1));
+  const int appliedSelSize = getComponentAsDemultiplexer()->setSelectionSize(
+      component->getPropertyValue<int>("selectionSize").value_or(1));
+  const int appliedBusSize = getComponentAsDemultiplexer()->setBusSize(
+      component->getPropertyValue<int>("busSize").value_or(1));
   updateLayout(appliedSelSize, appliedBusSize);
 }
 
@@ -330,15 +343,17 @@ void GraphicalDecoder::setupCallbacks()
   if (!associatedComponent)
     return;
 
-  associatedComponent->setPropertyCallback("selectionSize", [this](const PropertyValue& value) {
-    return applySelectionSize(std::get<int>(value));
-  });
+  associatedComponent->setPropertyCallback(
+      "selectionSize", [this](const PropertyValue& value) {
+        return applySelectionSize(std::get<int>(value));
+      });
 }
 
 int GraphicalDecoder::applySelectionSize(const int selectionSize)
 {
-  const int appliedSelectionSize = getComponentAsDecoder()->setSelectionSize(selectionSize);
-  
+  const int appliedSelectionSize =
+      getComponentAsDecoder()->setSelectionSize(selectionSize);
+
   setPorts({PortPair{"en", QPoint(40, -10)}, PortPair{"sel", QPoint(60, -10)}},
            {PortPair{"out", QPoint(120, 50)}});
 

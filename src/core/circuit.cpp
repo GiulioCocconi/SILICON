@@ -67,8 +67,7 @@ namespace {
   {
     const auto index = static_cast<std::size_t>(vertex);
     if (index >= visited.size())
-      throw std::logic_error(
-          "Circuit vertex index exceeds the reachability set size");
+      throw std::logic_error("Circuit vertex index exceeds the reachability set size");
     if (visited.test(index))
       return false;
 
@@ -85,7 +84,7 @@ namespace {
   [[nodiscard]] std::vector<CircuitPort> boundaryPorts(const CircuitGraph& graph,
                                                        const PortRole      role)
   {
-    std::vector<CircuitPort> ports;
+    std::vector<CircuitPort>     ports;
     std::unordered_set<uint64_t> identities;
     for (const auto vertex : boost::make_iterator_range(boost::vertices(graph))) {
       const auto& component = graph[vertex].component;

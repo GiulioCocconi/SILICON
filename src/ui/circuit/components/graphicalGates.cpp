@@ -17,7 +17,6 @@
 
 #include "graphicalGates.hpp"
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 

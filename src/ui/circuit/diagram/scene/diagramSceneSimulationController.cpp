@@ -53,54 +53,54 @@ using namespace SILICON::waveform::fst;
 
 namespace {
 
-constexpr ItemCategory INPUT_CATEGORY  = ItemCategory::IO | ItemCategory::Input;
-constexpr ItemCategory OUTPUT_CATEGORY = ItemCategory::IO | ItemCategory::Output;
-const SILICON::logging::Logger           simulationUiLog("simulation-ui");
+  constexpr ItemCategory INPUT_CATEGORY  = ItemCategory::IO | ItemCategory::Input;
+  constexpr ItemCategory OUTPUT_CATEGORY = ItemCategory::IO | ItemCategory::Output;
+  const SILICON::logging::Logger simulationUiLog("simulation-ui");
 
-void ensureClockOutput(const Component_ptr& component)
-{
-  if (!std::dynamic_pointer_cast<Clock>(component))
-    return;
-  const auto outputs = component->outputBuses();
-  if (outputs.empty() || outputs[0].size() == 0 || !outputs[0][0])
-    component->setOutputs({Bus{std::make_shared<Wire>(State::UNKNOWN)}});
-}
+  void ensureClockOutput(const Component_ptr& component)
+  {
+    if (!std::dynamic_pointer_cast<Clock>(component))
+      return;
+    const auto outputs = component->outputBuses();
+    if (outputs.empty() || outputs[0].size() == 0 || !outputs[0][0])
+      component->setOutputs({Bus{std::make_shared<Wire>(State::UNKNOWN)}});
+  }
 
-std::string componentNameOr(const Component_ptr& component, const std::string& fallback)
-{
-  if (!component)
+  std::string componentNameOr(const Component_ptr& component, const std::string& fallback)
+  {
+    if (!component)
+      return fallback;
+
+    const auto property = component->getProperty("name");
+    if (!property)
+      return fallback;
+
+    if (const auto* name = std::get_if<std::string>(&*property); name && !name->empty())
+      return *name;
+
     return fallback;
+  }
 
-  const auto property = component->getProperty("name");
-  if (!property)
-    return fallback;
+  uint64_t availableDuration(const double credit, const uint64_t currentTime)
+  {
+    const auto available = std::numeric_limits<uint64_t>::max() - currentTime;
+    return static_cast<long double>(credit) >= static_cast<long double>(available)
+               ? available
+               : static_cast<uint64_t>(credit);
+  }
 
-  if (const auto* name = std::get_if<std::string>(&*property); name && !name->empty())
-    return *name;
-
-  return fallback;
-}
-
-uint64_t availableDuration(const double credit, const uint64_t currentTime)
-{
-  const auto available = std::numeric_limits<uint64_t>::max() - currentTime;
-  return static_cast<long double>(credit) >= static_cast<long double>(available)
-             ? available
-             : static_cast<uint64_t>(credit);
-}
-
-Simulator::RunResult
-settleInteractiveSimulation(SILICON::simulation::Session&       simulator,
-                            const Simulator::CancellationCheck& isCancelled)
-{
-  const auto result = simulator.runUntilIdle(isCancelled);
-  // Propagation has already settled. This display tick separates successive user
-  // interactions in the waveform; it is not an additional propagation delay.
-  if (result == Simulator::RunResult::Completed
-      && simulator.getCurrentTime() < std::numeric_limits<uint64_t>::max())
-    return simulator.run(1, isCancelled);
-  return result;
-}
+  Simulator::RunResult
+  settleInteractiveSimulation(SILICON::simulation::Session&       simulator,
+                              const Simulator::CancellationCheck& isCancelled)
+  {
+    const auto result = simulator.runUntilIdle(isCancelled);
+    // Propagation has already settled. This display tick separates successive user
+    // interactions in the waveform; it is not an additional propagation delay.
+    if (result == Simulator::RunResult::Completed
+        && simulator.getCurrentTime() < std::numeric_limits<uint64_t>::max())
+      return simulator.run(1, isCancelled);
+    return result;
+  }
 
 }  // namespace
 
@@ -108,7 +108,7 @@ DiagramSceneSimulationController::DiagramSceneSimulationController(DiagramScene&
   : scene(scene)
 {
   completionContext = std::make_unique<QObject>();
-  liveTimer = new QTimer(&scene);
+  liveTimer         = new QTimer(&scene);
   liveTimer->setSingleShot(true);
   liveTimer->setTimerType(Qt::PreciseTimer);
   QObject::connect(liveTimer, &QTimer::timeout, &scene,
@@ -186,8 +186,8 @@ bool DiagramSceneSimulationController::enterSimulationMode()
 
   auto trace = collectTraceConfiguration();
   resetTrace(trace);
-  const auto circuit   = scene.getCircuit();
-  const auto traceFile = fstTraceFile;
+  const auto circuit        = scene.getCircuit();
+  const auto traceFile      = fstTraceFile;
   const bool tracingEnabled = liveTracingEnabled;
 
   liveEnabled = executionMode == ExecutionMode::Continuous;
@@ -420,8 +420,8 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
   scene.setCircuit(std::make_shared<Circuit>(coreComps, false));
   auto trace = collectTraceConfiguration();
   resetTrace(trace);
-  const auto circuit   = scene.getCircuit();
-  const auto traceFile = fstTraceFile;
+  const auto circuit        = scene.getCircuit();
+  const auto traceFile      = fstTraceFile;
   const bool tracingEnabled = true;
   completedTime             = 0;
   liveCredit                = 0;
@@ -498,8 +498,8 @@ void DiagramSceneSimulationController::configureSimulatorTrace(
     return;
   }
 
-  simulator->setFstWriter(std::make_unique<CircuitWriter>(
-      *traceFile, trace.buses, CircuitWriter::Options{}));
+  simulator->setFstWriter(
+      std::make_unique<CircuitWriter>(*traceFile, trace.buses, CircuitWriter::Options{}));
 }
 
 void DiagramSceneSimulationController::dispatch(std::function<void()> job)
@@ -542,7 +542,7 @@ void DiagramSceneSimulationController::startJob(std::function<Simulator::RunResu
   jobFinished = false;
   resetJobCancellation();
   foregroundJob = foreground;
-  jobException = nullptr;
+  jobException  = nullptr;
   pendingWaveformSnapshots.clear();
   if (foreground)
     setupJobUI();

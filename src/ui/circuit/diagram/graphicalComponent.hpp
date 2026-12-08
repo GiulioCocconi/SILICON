@@ -31,10 +31,9 @@
 #include <ui/circuit/diagram/portGeometry.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 
+#include <QLineF>
 #include <QPoint>
 #include <QRect>
-#include <QLineF>
-
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -106,7 +105,7 @@ private:
   bool inputAssignmentError = false;
 
   [[nodiscard]] QTransform labelTransform(const QRectF& rect, bool insideShape) const;
-  void prepareBoundsChange();
+  void                     prepareBoundsChange();
 
 public:
   /**
@@ -184,16 +183,17 @@ public:
 class GraphicalComponent : public GraphicalItem {
   Q_OBJECT
   friend class Port;
+
 public:
   /** @brief Properties exposed by graphical and simulation components alike. */
-  [[nodiscard]] virtual const PropertyMap&   getProperties() const;
+  [[nodiscard]] virtual const PropertyMap& getProperties() const;
   [[nodiscard]] virtual std::optional<PropertyValue>
   getProperty(std::string_view key) const;
   [[nodiscard]] virtual PropertyPresentation
                propertyPresentation(std::string_view key) const;
   virtual void applyProperty(std::string_view key, const PropertyValue& value);
   /** Apply a compound edit without re-running an interactive selection action. */
-  virtual void applyProperties(const PropertyMap& values);
+  virtual void                                 applyProperties(const PropertyMap& values);
   [[nodiscard]] virtual PropertyDefinitionView propertyDefinitions() const;
   [[nodiscard]] virtual std::vector<NumericPropertyParameter> propertyParameters() const;
   /** Preferred panel order for stored properties and derived parameters. */
@@ -280,7 +280,7 @@ protected:
 
   /** @brief Queues document navigation for a left double-click in normal mode. */
   bool openDocumentOnDoubleClick(QGraphicsSceneMouseEvent* event,
-                                 const std::string& path);
+                                 const std::string&        path);
 
   /** @brief Input connection ports */
   std::vector<Port*> inputPorts;

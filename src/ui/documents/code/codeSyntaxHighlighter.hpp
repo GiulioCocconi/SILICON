@@ -81,10 +81,10 @@ private:
   void applyContainedRules(const QString& text, qsizetype start, qsizetype end,
                            const std::vector<CompiledContainedRule>& rules);
 
-  const CodeSyntax*                       syntax = nullptr;
-  std::vector<CompiledKeywordGroup>       keywordGroups;
-  std::vector<CompiledMatchRule>          matchRules;
-  std::vector<CompiledRegionRule>         regionRules;
+  const CodeSyntax*                        syntax = nullptr;
+  std::vector<CompiledKeywordGroup>        keywordGroups;
+  std::vector<CompiledMatchRule>           matchRules;
+  std::vector<CompiledRegionRule>          regionRules;
   std::array<QTextCharFormat, STYLE_COUNT> formats;
 };
 

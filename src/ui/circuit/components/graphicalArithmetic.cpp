@@ -58,8 +58,7 @@ namespace {
       const QPoint leftPoint =
           rect().center().toPoint() - QPoint(iconWidth / 2, iconWidth / 2);
       painter->setPen(QPen(ink));
-      Icon(iconName)
-          .paint(painter, leftPoint.x(), leftPoint.y(), iconWidth, iconWidth);
+      Icon(iconName).paint(painter, leftPoint.x(), leftPoint.y(), iconWidth, iconWidth);
     }
 
   private:
@@ -87,7 +86,8 @@ namespace {
       painter->save();
       painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
       painter->setFont(QFont("Quicksand", 12, QFont::Bold));
-      painter->drawText(QRect(QPoint(40, 30), QPoint(60, 40)), mode, QTextOption(Qt::AlignCenter));
+      painter->drawText(QRect(QPoint(40, 30), QPoint(60, 40)), mode,
+                        QTextOption(Qt::AlignCenter));
       painter->restore();
     }
 
@@ -105,37 +105,37 @@ namespace {
     return std::make_shared<Complementer>(Bus(4), Bus(4));
   }
 
-std::shared_ptr<HalfAdder> makeHalfAdder()
-{
-  return std::make_shared<HalfAdder>(std::array<Wire_ptr, 2>{Wire_ptr{}, Wire_ptr{}},
-                                     Wire_ptr{}, Wire_ptr{});
-}
+  std::shared_ptr<HalfAdder> makeHalfAdder()
+  {
+    return std::make_shared<HalfAdder>(std::array<Wire_ptr, 2>{Wire_ptr{}, Wire_ptr{}},
+                                       Wire_ptr{}, Wire_ptr{});
+  }
 
-std::shared_ptr<FullAdder> makeFullAdder()
-{
-  return std::make_shared<FullAdder>(std::array<Wire_ptr, 2>{Wire_ptr{}, Wire_ptr{}},
-                                     Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
-}
+  std::shared_ptr<FullAdder> makeFullAdder()
+  {
+    return std::make_shared<FullAdder>(std::array<Wire_ptr, 2>{Wire_ptr{}, Wire_ptr{}},
+                                       Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
+  }
 
-std::shared_ptr<Comparator> makeComparator()
-{
-  return std::make_shared<Comparator>(std::array<Bus, 2>{Bus(4), Bus(4)}, Wire_ptr{});
-}
+  std::shared_ptr<Comparator> makeComparator()
+  {
+    return std::make_shared<Comparator>(std::array<Bus, 2>{Bus(4), Bus(4)}, Wire_ptr{});
+  }
 
-std::shared_ptr<AdderNBits> makeAdderNBits()
-{
-  constexpr unsigned short DEFAULT_SIZE = 4;
-  return std::make_shared<AdderNBits>(
-      std::array<Bus, 2>{Bus(DEFAULT_SIZE), Bus(DEFAULT_SIZE)}, Bus(DEFAULT_SIZE),
-      Wire_ptr{});
-}
+  std::shared_ptr<AdderNBits> makeAdderNBits()
+  {
+    constexpr unsigned short DEFAULT_SIZE = 4;
+    return std::make_shared<AdderNBits>(
+        std::array<Bus, 2>{Bus(DEFAULT_SIZE), Bus(DEFAULT_SIZE)}, Bus(DEFAULT_SIZE),
+        Wire_ptr{});
+  }
 
-std::shared_ptr<Shifter> makeShifter()
-{
-  constexpr unsigned short DEFAULT_SIZE = 4;
-  return std::make_shared<Shifter>(Bus(DEFAULT_SIZE), Bus(DEFAULT_SIZE),
-                                   Bus(DEFAULT_SIZE));
-}
+  std::shared_ptr<Shifter> makeShifter()
+  {
+    constexpr unsigned short DEFAULT_SIZE = 4;
+    return std::make_shared<Shifter>(Bus(DEFAULT_SIZE), Bus(DEFAULT_SIZE),
+                                     Bus(DEFAULT_SIZE));
+  }
 
 }  // namespace
 
@@ -240,8 +240,8 @@ void GraphicalShifter::setComponent(const Component_ptr& component)
     return;
 
   setupCallbacks();
-  applyMode(component->getPropertyValue<std::string>("mode")
-                .value_or(std::string(Shifter::RIGHT_MODE)));
+  applyMode(component->getPropertyValue<std::string>("mode").value_or(
+      std::string(Shifter::RIGHT_MODE)));
 }
 
 GraphicalComparator::GraphicalComparator(QGraphicsItem* parent)

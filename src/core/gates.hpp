@@ -37,11 +37,11 @@ namespace SILICON::core {
  */
 class Gate : public Component {
 private:
-  void initializeProperties(bool enableBitwiseProperties);
-  void        configureIO(int size, bool bitwise);
+  void                      initializeProperties(bool enableBitwiseProperties);
+  void                      configureIO(int size, bool bitwise);
   [[nodiscard]] std::size_t configuredInputCount(int width, bool bitwise) const;
   static unsigned int       configuredOutputWidth(unsigned int width, bool bitwise);
-  std::size_t scalarInputCount = 2;
+  std::size_t               scalarInputCount = 2;
 
 public:
   [[nodiscard]] std::vector<PortDescription> portDescriptions() const override;

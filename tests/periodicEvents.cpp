@@ -35,9 +35,9 @@ namespace {
 class PeriodicProbe : public Component {
 public:
   using Action = std::function<void(Simulator&, const Context&)>;
-  Action                       action;
-  std::vector<uint64_t>        times;
-  std::vector<WakeupId>        ids;
+  Action                action;
+  std::vector<uint64_t> times;
+  std::vector<WakeupId> ids;
 
   explicit PeriodicProbe(std::vector<Bus> outputs = {})
     : Component({}, std::move(outputs))

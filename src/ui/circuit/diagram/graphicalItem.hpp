@@ -27,9 +27,8 @@
 #include <unordered_set>
 #include <vector>
 
-#include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/enums.hpp>
-
+#include <ui/circuit/diagram/scene/diagramScene.hpp>
 
 namespace SILICON::ui {
 class DiagramScene;
@@ -164,7 +163,7 @@ private:
   uint64_t uiId = 0;
 
   /** @brief Scene used for `uiId` registration bookkeeping during destruction */
-  DiagramScene* owningScene = nullptr;
+  DiagramScene* owningScene             = nullptr;
   bool          settingGeometryPosition = false;
 };
 

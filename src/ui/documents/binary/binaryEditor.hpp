@@ -81,12 +81,12 @@ private:
   void refreshOffset();
   void updateEditorState();
 
-  QByteArray             bytes;
-  std::size_t            selectedByte        = 0;
-  bool                   highHexDigitEntered = false;
-  BinaryHexView*         hexView;
-  QLineEdit*             offsetEdit;
-  std::vector<Inspector> inspectors;
+  QByteArray                       bytes;
+  std::size_t                      selectedByte        = 0;
+  bool                             highHexDigitEntered = false;
+  BinaryHexView*                   hexView;
+  QLineEdit*                       offsetEdit;
+  std::vector<Inspector>           inspectors;
   std::unique_ptr<BinaryUndoStack> undoHistory;
   CallbackScope                    callbacks;
 };

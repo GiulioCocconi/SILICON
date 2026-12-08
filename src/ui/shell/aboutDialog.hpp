@@ -24,7 +24,6 @@
 
 #include <ui/shell/icons.hpp>
 
-
 namespace SILICON::ui {
 
 class AboutDialog : public QDialog {

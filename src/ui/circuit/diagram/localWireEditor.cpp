@@ -10,39 +10,40 @@
 
 namespace SILICON::ui {
 namespace {
-bool onSpan(QPointF point, QPointF first, QPointF last)
-{
-  const std::array span{first, last};
-  return core::pointOnOrthogonalRoute(point, span);
-}
+  bool onSpan(QPointF point, QPointF first, QPointF last)
+  {
+    const std::array span{first, last};
+    return core::pointOnOrthogonalRoute(point, span);
+  }
 
-bool portAt(std::span<const RoutingComponent> components, QPointF point)
-{
-  for (const auto& component : components)
-    if (std::ranges::find(component.ports, point) != component.ports.end())
-      return true;
-  return false;
-}
+  bool portAt(std::span<const RoutingComponent> components, QPointF point)
+  {
+    for (const auto& component : components)
+      if (std::ranges::find(component.ports, point) != component.ports.end())
+        return true;
+    return false;
+  }
 
-bool attachedAt(const RoutingSegment& selected, const RoutingSegment& other,
-                const QPointF point, const QPointF otherTip)
-{
-  if (selected.electricalVertices.empty() || other.electricalVertices.empty())
-    return point == otherTip;
-  for (const auto& [vertex, location] : selected.electricalVertices)
-    if (location == point && vertex)
-      for (const auto& [otherVertex, otherLocation] : other.electricalVertices)
-        if (vertex == otherVertex && otherLocation == otherTip)
-          return true;
-  return false;
-}
+  bool attachedAt(const RoutingSegment& selected, const RoutingSegment& other,
+                  const QPointF point, const QPointF otherTip)
+  {
+    if (selected.electricalVertices.empty() || other.electricalVertices.empty())
+      return point == otherTip;
+    for (const auto& [vertex, location] : selected.electricalVertices)
+      if (location == point && vertex)
+        for (const auto& [otherVertex, otherLocation] : other.electricalVertices)
+          if (vertex == otherVertex && otherLocation == otherTip)
+            return true;
+    return false;
+  }
 }  // namespace
 
 LocalWireEditor::LocalWireEditor(std::span<const RoutingComponent> components,
-                                 std::span<const RoutingSegment> segments,
-                                 const qreal gridSize)
+                                 std::span<const RoutingSegment>   segments,
+                                 const qreal                       gridSize)
   : components(components), segments(segments), gridSize(gridSize)
-{}
+{
+}
 
 QPointF LocalWireEditor::snap(QPointF point) const
 {
@@ -59,20 +60,19 @@ const RoutingSegment* LocalWireEditor::find(const uint64_t id) const
   return it == segments.end() ? nullptr : &*it;
 }
 
-RoutePreview LocalWireEditor::moveComponents(
-    const std::span<const ComponentRouteMove> moves) const
+RoutePreview
+LocalWireEditor::moveComponents(const std::span<const ComponentRouteMove> moves) const
 {
   using PointKey = std::pair<qreal, qreal>;
-  std::map<PointKey, QPointF> movedPorts;
-  std::vector<QRectF> movedBounds;
+  std::map<PointKey, QPointF>   movedPorts;
+  std::vector<QRectF>           movedBounds;
   std::vector<RoutingComponent> movedComponents(components.begin(), components.end());
   for (const auto& move : moves) {
-    const auto component = std::ranges::find(components, move.id,
-                                             &RoutingComponent::id);
+    const auto component = std::ranges::find(components, move.id, &RoutingComponent::id);
     if (component == components.end())
       return std::nullopt;
-    const QRectF bounds = move.bounds.normalized();
-    const QPointF delta = bounds.topLeft() - component->bounds.normalized().topLeft();
+    const QRectF  bounds = move.bounds.normalized();
+    const QPointF delta  = bounds.topLeft() - component->bounds.normalized().topLeft();
     movedBounds.push_back(bounds);
     auto& movedComponent  = movedComponents[component - components.begin()];
     movedComponent.bounds = bounds;
@@ -80,8 +80,8 @@ RoutePreview LocalWireEditor::moveComponents(
       port += delta;
     for (const QPointF port : component->ports) {
       const PointKey key{port.x(), port.y()};
-      if (const auto existing = movedPorts.find(key); existing != movedPorts.end()
-          && existing->second != port + delta)
+      if (const auto existing = movedPorts.find(key);
+          existing != movedPorts.end() && existing->second != port + delta)
         return std::nullopt;
       movedPorts[key] = port + delta;
     }
@@ -91,14 +91,14 @@ RoutePreview LocalWireEditor::moveComponents(
   for (const auto& segment : segments) {
     if (segment.points.size() < 2)
       return std::nullopt;
-    const auto first = movedPorts.find({segment.points.front().x(),
-                                        segment.points.front().y()});
-    const auto last = movedPorts.find({segment.points.back().x(),
-                                       segment.points.back().y()});
-    const bool moveFirst = first != movedPorts.end()
-                           && first->second != segment.points.front();
-    const bool moveLast = last != movedPorts.end()
-                          && last->second != segment.points.back();
+    const auto first =
+        movedPorts.find({segment.points.front().x(), segment.points.front().y()});
+    const auto last =
+        movedPorts.find({segment.points.back().x(), segment.points.back().y()});
+    const bool moveFirst =
+        first != movedPorts.end() && first->second != segment.points.front();
+    const bool moveLast =
+        last != movedPorts.end() && last->second != segment.points.back();
     if (moveFirst && moveLast)
       return std::nullopt;
     if (!moveFirst && !moveLast)
@@ -118,14 +118,14 @@ RoutePreview LocalWireEditor::moveComponents(
     return std::nullopt;
   for (const auto& route : *result)
     for (const QRectF bounds : movedBounds)
-      if (core::orthogonalRouteCrossesObstacleInterior(route.points,
-                                                       std::array{bounds}))
+      if (core::orthogonalRouteCrossesObstacleInterior(route.points, std::array{bounds}))
         return std::nullopt;
   return result;
 }
 
-std::optional<std::vector<QPointF>> LocalWireEditor::moveAttachedEndpoint(
-    const RoutingSegment& segment, const bool first, const QPointF destination)
+std::optional<std::vector<QPointF>>
+LocalWireEditor::moveAttachedEndpoint(const RoutingSegment& segment, const bool first,
+                                      const QPointF destination)
 {
   auto points = segment.points;
   if (points.size() < 2)
@@ -142,34 +142,35 @@ std::optional<std::vector<QPointF>> LocalWireEditor::moveAttachedEndpoint(
     points.insert(points.begin() + 1, {points[1].x(), destination.y()});
   }
   points.front() = destination;
-  points = core::canonicalizeOrthogonalRoute(std::move(points));
+  points         = core::canonicalizeOrthogonalRoute(std::move(points));
   if (!first)
     std::ranges::reverse(points);
   return points;
 }
 
-RoutePreview LocalWireEditor::moveBend(
-    const uint64_t segmentId, const std::size_t index, QPointF position) const
+RoutePreview LocalWireEditor::moveBend(const uint64_t segmentId, const std::size_t index,
+                                       QPointF position) const
 {
   const auto* selected = find(segmentId);
   if (!selected || index == 0 || index + 1 >= selected->points.size())
     return std::nullopt;
   const auto& old = selected->points;
-  position = snap(position);
+  position        = snap(position);
   std::vector<QPointF> points;
-  points.insert(points.end(), old.begin(), old.begin() + static_cast<std::ptrdiff_t>(index));
+  points.insert(points.end(), old.begin(),
+                old.begin() + static_cast<std::ptrdiff_t>(index));
   const bool enteringHorizontal = old[index - 1].y() == old[index].y();
   points.push_back(enteringHorizontal ? QPointF(position.x(), old[index - 1].y())
                                       : QPointF(old[index - 1].x(), position.y()));
   points.push_back(position);
   points.push_back(enteringHorizontal ? QPointF(old[index + 1].x(), position.y())
                                       : QPointF(position.x(), old[index + 1].y()));
-  points.insert(points.end(), old.begin() + static_cast<std::ptrdiff_t>(index + 1), old.end());
+  points.insert(points.end(), old.begin() + static_cast<std::ptrdiff_t>(index + 1),
+                old.end());
   std::vector<RoutedSegment> routes{{segmentId, std::move(points)}};
-  const QPointF oldJunction = old[index];
+  const QPointF              oldJunction = old[index];
   for (const auto& other : segments) {
-    if (other.id == segmentId || other.net != selected->net
-        || other.points.size() < 2)
+    if (other.id == segmentId || other.net != selected->net || other.points.size() < 2)
       continue;
     for (const bool first : {true, false}) {
       const QPointF tip = first ? other.points.front() : other.points.back();
@@ -187,15 +188,15 @@ RoutePreview LocalWireEditor::moveBend(
   return finish(segmentId, std::move(routes));
 }
 
-RoutePreview LocalWireEditor::moveEdge(
-    const uint64_t segmentId, const std::size_t index, QPointF displacement) const
+RoutePreview LocalWireEditor::moveEdge(const uint64_t segmentId, const std::size_t index,
+                                       QPointF displacement) const
 {
   const auto* selected = find(segmentId);
   if (!selected || index + 1 >= selected->points.size())
     return std::nullopt;
-  const auto& old = selected->points;
-  const bool horizontal = old[index].y() == old[index + 1].y();
-  displacement = snap(displacement);
+  const auto& old        = selected->points;
+  const bool  horizontal = old[index].y() == old[index + 1].y();
+  displacement           = snap(displacement);
   if (horizontal)
     displacement.setX(0);
   else
@@ -203,9 +204,9 @@ RoutePreview LocalWireEditor::moveEdge(
   if (displacement.isNull())
     return std::nullopt;
 
-  std::vector<QPointF> points = old;
-  const QPointF movedFirst = old[index] + displacement;
-  const QPointF movedLast = old[index + 1] + displacement;
+  std::vector<QPointF> points     = old;
+  const QPointF        movedFirst = old[index] + displacement;
+  const QPointF        movedLast  = old[index + 1] + displacement;
   if (index == 0)
     points.insert(points.begin() + 1, movedFirst);
   else
@@ -218,8 +219,7 @@ RoutePreview LocalWireEditor::moveEdge(
 
   std::vector<RoutedSegment> routes{{segmentId, std::move(points)}};
   for (const auto& other : segments) {
-    if (other.id == segmentId || other.net != selected->net
-        || other.points.size() < 2)
+    if (other.id == segmentId || other.net != selected->net || other.points.size() < 2)
       continue;
     for (const bool first : {true, false}) {
       const QPointF tip = first ? other.points.front() : other.points.back();
@@ -242,8 +242,8 @@ RoutePreview LocalWireEditor::moveEdge(
   return finish(segmentId, std::move(routes));
 }
 
-RoutePreview LocalWireEditor::finish(
-    const uint64_t editedId, std::vector<RoutedSegment> routes) const
+RoutePreview LocalWireEditor::finish(const uint64_t             editedId,
+                                     std::vector<RoutedSegment> routes) const
 {
   for (auto& route : routes)
     route.points = core::canonicalizeOrthogonalRoute(std::move(route.points));
@@ -254,13 +254,13 @@ RoutePreview LocalWireEditor::finish(
   for (const auto& segment : segments) {
     const auto found = std::ranges::find(routes, segment.id, &RoutedSegment::id);
     complete.push_back(found == routes.end() ? RoutedSegment{segment.id, segment.points}
-                                               : *found);
+                                             : *found);
   }
   return complete;
 }
 
 bool LocalWireEditor::valid(std::span<const RoutedSegment> routes,
-                            const uint64_t editedSegment) const
+                            const uint64_t                 editedSegment) const
 {
   std::map<uint64_t, std::span<const QPointF>> candidate;
   for (const auto& route : routes) {
@@ -270,8 +270,9 @@ bool LocalWireEditor::valid(std::span<const RoutedSegment> routes,
     candidate[route.id] = route.points;
   }
   for (const auto& segment : segments) {
-    const auto points = candidate.contains(segment.id) ? candidate.at(segment.id)
-                                                       : std::span<const QPointF>(segment.points);
+    const auto points = candidate.contains(segment.id)
+                            ? candidate.at(segment.id)
+                            : std::span<const QPointF>(segment.points);
     if (!candidate.contains(segment.id))
       continue;
     for (const auto& component : components) {
@@ -296,8 +297,9 @@ bool LocalWireEditor::valid(std::span<const RoutedSegment> routes,
     for (const auto& other : segments) {
       if (other.id == segment.id)
         continue;
-      const auto otherPoints = candidate.contains(other.id) ? candidate.at(other.id)
-                                                             : std::span<const QPointF>(other.points);
+      const auto otherPoints = candidate.contains(other.id)
+                                   ? candidate.at(other.id)
+                                   : std::span<const QPointF>(other.points);
       if (other.net != segment.net) {
         if (core::orthogonalRoutesShareSegment(points, otherPoints))
           return false;
@@ -318,7 +320,7 @@ bool LocalWireEditor::valid(std::span<const RoutedSegment> routes,
               if (!vertex || vertex != otherVertex)
                 continue;
               std::optional<QPointF> position;
-              const auto endpointPosition = [&](const RoutingSegment& member,
+              const auto             endpointPosition = [&](const RoutingSegment&    member,
                                                 std::span<const QPointF> route) {
                 if (member.electricalVertices.front().first == vertex)
                   return std::optional<QPointF>{route.front()};
@@ -327,7 +329,7 @@ bool LocalWireEditor::valid(std::span<const RoutedSegment> routes,
                   return std::optional<QPointF>{route.back()};
                 return std::optional<QPointF>{};
               };
-              position = endpointPosition(segment, points);
+              position                  = endpointPosition(segment, points);
               const auto secondPosition = endpointPosition(other, otherPoints);
               if (position && secondPosition && *position != *secondPosition)
                 return false;
@@ -338,9 +340,10 @@ bool LocalWireEditor::valid(std::span<const RoutedSegment> routes,
                 return false;
             }
         } else {
-          const bool hadContact = core::orthogonalRoutesTouch(segment.points, other.points);
-          if (segment.id != editedSegment && other.id != editedSegment
-              && hadContact && !core::orthogonalRoutesTouch(points, otherPoints))
+          const bool hadContact =
+              core::orthogonalRoutesTouch(segment.points, other.points);
+          if (segment.id != editedSegment && other.id != editedSegment && hadContact
+              && !core::orthogonalRoutesTouch(points, otherPoints))
             return false;
         }
       }

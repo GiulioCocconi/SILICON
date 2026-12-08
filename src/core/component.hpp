@@ -193,7 +193,7 @@ struct PropertyDefinition {
   std::optional<PropertyValue> defaultValue{};
   std::vector<PropertyValue>   acceptedValues{};
   PropertyConstraints          constraints = PropertyConstraints();
-  PropertyAccess               access = PropertyAccess::Editable;
+  PropertyAccess               access      = PropertyAccess::Editable;
   /** Human-readable applicability; active queries evaluate component-specific rules. */
   std::string availability{};
   /** Enforce local type, choices and bounds. Callbacks enforce dependent constraints. */
@@ -590,7 +590,7 @@ public:
    */
   [[nodiscard]] PropertyDefinitionView propertyDefinitions() const;
   [[nodiscard]] virtual bool           isPropertyActive(std::string_view key) const;
-  [[nodiscard]] virtual std::vector<PortDescription>    portDescriptions() const;
+  [[nodiscard]] virtual std::vector<PortDescription> portDescriptions() const;
   /** Configuration-aware description; does not wire, reshape or simulate the component.
    * Attached buses supply their actual widths; unwired components describe logical ports.
    */

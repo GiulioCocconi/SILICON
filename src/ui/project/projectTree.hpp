@@ -50,12 +50,12 @@ public:
   void selectDocument(std::string_view path);
   void clearDocumentSelection();
 
-  [[nodiscard]] QTreeWidgetItem* selectedProjectItem() const;
+  [[nodiscard]] QTreeWidgetItem*                            selectedProjectItem() const;
   [[nodiscard]] std::optional<ProjectTreeDocumentSelection> selectedDocument() const;
 
   [[nodiscard]] static ProjectTreeItemKind itemKind(const QTreeWidgetItem* item);
   [[nodiscard]] static std::optional<project::DocumentType>
-                                   itemDocumentType(const QTreeWidgetItem* item);
+  itemDocumentType(const QTreeWidgetItem* item);
   [[nodiscard]] static std::optional<project::DocumentCategory>
                                    itemDocumentCategory(const QTreeWidgetItem* item);
   [[nodiscard]] static std::string documentPath(const QTreeWidgetItem* item);

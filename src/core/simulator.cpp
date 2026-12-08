@@ -29,8 +29,8 @@
 #include <utils/num_formatting.hpp>
 #include <utils/ranges_wrapper.hpp>
 
-#include <logging/logger.hpp>
 #include <limits>
+#include <logging/logger.hpp>
 
 namespace SILICON::simulation {
 
@@ -457,7 +457,7 @@ void Simulator::stageCyclicWireUpdate(const Wire_ptr& target, const State newSta
   // an unowned wire the same owner regardless of evaluation order.
   if (!staged.conflict) {
     staged.conflictingSource = source;
-    staged.conflict           = true;
+    staged.conflict          = true;
   }
 
   const auto before = std::less<const Component*>{};
@@ -559,9 +559,9 @@ Simulator::compileExecutionPlan(std::span<const Circuit::SimulationBlock> blocks
       continue;
     }
 
-    std::vector<Component_ptr>     cyclicComps;
-    const auto&                    blockGraph = block.circuit.getGraph();
-    auto [viBegin, viEnd]                     = boost::vertices(blockGraph);
+    std::vector<Component_ptr> cyclicComps;
+    const auto&                blockGraph = block.circuit.getGraph();
+    auto [viBegin, viEnd]                 = boost::vertices(blockGraph);
     for (const auto vertex : std::ranges::subrange(viBegin, viEnd)) {
       if (auto comp = blockGraph[vertex].component)
         cyclicComps.push_back(comp);
@@ -610,7 +610,7 @@ bool Simulator::evaluateExecutionStep(const ExecutionStep& step, const Context& 
 
   auto&       staging               = *step.cyclicStaging;
   auto* const previousCyclicStaging = activeCyclicStaging;
-  activeCyclicStaging = &staging;
+  activeCyclicStaging               = &staging;
   boost::scope::scope_exit restoreStaging([&] {
     discardStagedCyclicTransitions(staging);
     activeCyclicStaging = previousCyclicStaging;
@@ -639,8 +639,8 @@ bool Simulator::evaluateExecutionStep(const ExecutionStep& step, const Context& 
 }
 
 bool Simulator::evaluateExecutionPlan(std::span<const ExecutionStep> steps,
-                                      const Context&                  context,
-                                      const CancellationCheck&        isCancelled)
+                                      const Context&                 context,
+                                      const CancellationCheck&       isCancelled)
 {
   for (const auto& step : steps) {
     if (!evaluateExecutionStep(step, context, isCancelled))
@@ -732,9 +732,8 @@ void Simulator::updateBus(const Bus& bus, const BusValue& value, const uint64_t 
                           const Component_weakPtr& source)
 {
   if (value.size() != bus.size()) {
-    throw std::invalid_argument(
-        std::format("Trying to set size {} bus to size {} busValue", bus.size(),
-        value.size()));
+    throw std::invalid_argument(std::format(
+        "Trying to set size {} bus to size {} busValue", bus.size(), value.size()));
   }
 
   for (auto i = 0uz; i < bus.size(); ++i) {
@@ -764,8 +763,8 @@ void Simulator::discardStagedSequentialTransitions()
 
 Simulator::RunResult
 Simulator::evaluateExecutionPlanAndTrace(std::span<const ExecutionStep> steps,
-                                         const Context&                  context,
-                                         const CancellationCheck&        isCancelled)
+                                         const Context&                 context,
+                                         const CancellationCheck&       isCancelled)
 {
   if (!evaluateExecutionPlan(steps, context, isCancelled))
     return RunResult::Cancelled;
@@ -789,7 +788,7 @@ Simulator::RunResult Simulator::evaluateForwardConeAndTrace(
     // Keep every pass staged: a committed output may itself clock another storage
     // element. Publishing that element's outputs immediately would let downstream
     // components observe new data on the same edge, depending on plan order.
-    for (int delta = 0; ; ++delta) {
+    for (int delta = 0;; ++delta) {
       evaluationState.setActivePreviousWireStates(&context.previousWireStates);
       if (!evaluateExecutionSteps(steps, context, isCancelled)
           || cancellationRequested(isCancelled)) {
@@ -1104,7 +1103,7 @@ Simulator::applyWaveformInputSample(std::span<const BusValue>            values,
   std::unordered_map<uint64_t, State> previousWireStates;
   for (std::size_t i = 0; i < inputCount; ++i) {
     const auto& driver     = inputDrivers[i];
-    auto        bus    = driver.bus;
+    auto        bus        = driver.bus;
     const auto  normalized = SILICON::wireUtils::normalizeBusValue(values[i], bus.size());
 
     if (bus.getCurrentValue() != normalized) {

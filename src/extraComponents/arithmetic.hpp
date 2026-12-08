@@ -37,7 +37,7 @@ public:
   [[nodiscard]] std::vector<DocumentationConfiguration>
   documentationConfigurations() const override;
 
-  static constexpr std::string_view Type         = "Extender";
+  static constexpr std::string_view Type          = "Extender";
   static constexpr std::string_view SIGNED_MODE   = "signed";
   static constexpr std::string_view UNSIGNED_MODE = "unsigned";
 
@@ -288,14 +288,14 @@ class Shifter : public Component {
 public:
   [[nodiscard]] std::vector<PortDescription> portDescriptions() const override;
 
-  static constexpr std::string_view Type = "Shifter";
-  static constexpr std::string_view LEFT_MODE = "left";
+  static constexpr std::string_view Type       = "Shifter";
+  static constexpr std::string_view LEFT_MODE  = "left";
   static constexpr std::string_view RIGHT_MODE = "right";
 
   enum class Inputs : unsigned int { Value = 0, Amount = 1 };
   enum class Outputs : unsigned int { Result = 0 };
 
-  std::string_view typeName() const override { return Type; }
+  std::string_view  typeName() const override { return Type; }
   ComponentMetadata metadata() const override
   {
     return {.displayName             = "Shifter",
@@ -307,8 +307,8 @@ public:
   Shifter();
   Shifter(Bus value, Bus amount, Bus result);
 
-  int setSize(int width);
-  int setAmountSize(int width);
+  int  setSize(int width);
+  int  setAmountSize(int width);
   void simulate(SILICON::simulation::Simulator& sim) override;
   void serializeYosys(SILICON::yosys::SerializationContext& context) const override;
 };
@@ -367,7 +367,6 @@ public:
 };
 
 class Comparator : public Component {
-
 public:
   [[nodiscard]] std::vector<PortDescription> portDescriptions() const override;
 
@@ -388,7 +387,7 @@ public:
   void simulate(SILICON::simulation::Simulator& sim) override;
   void serializeYosys(SILICON::yosys::SerializationContext& context) const override;
 
-  int setSize(int width);
+  int         setSize(int width);
   std::string setMode(std::string mode);
 
 private:

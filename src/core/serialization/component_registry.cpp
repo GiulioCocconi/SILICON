@@ -39,10 +39,10 @@ ComponentRegistry& ComponentRegistry::instance()
 
 namespace {
 
-bool isValidMetadata(const ComponentMetadata& metadata)
-{
-  return !metadata.displayName.empty() && !metadata.description.empty();
-}
+  bool isValidMetadata(const ComponentMetadata& metadata)
+  {
+    return !metadata.displayName.empty() && !metadata.description.empty();
+  }
 
 }  // namespace
 

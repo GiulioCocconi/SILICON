@@ -167,21 +167,21 @@ bool orthogonalRouteSelfIntersects(const std::span<const QPointF> points)
       if (c == d)
         continue;
       const bool sharesVertex = adjacent;
-      adjacent = false;
+      adjacent                = false;
 
-      const bool firstHorizontal = a.y() == b.y();
+      const bool firstHorizontal  = a.y() == b.y();
       const bool secondHorizontal = c.y() == d.y();
       if (firstHorizontal == secondHorizontal) {
-        const qreal firstAxis = firstHorizontal ? a.y() : a.x();
+        const qreal firstAxis  = firstHorizontal ? a.y() : a.x();
         const qreal secondAxis = secondHorizontal ? c.y() : c.x();
         if (firstAxis != secondAxis)
           continue;
-        const qreal overlapStart = firstHorizontal
-                                       ? std::max(std::min(a.x(), b.x()), std::min(c.x(), d.x()))
-                                       : std::max(std::min(a.y(), b.y()), std::min(c.y(), d.y()));
-        const qreal overlapEnd = firstHorizontal
-                                     ? std::min(std::max(a.x(), b.x()), std::max(c.x(), d.x()))
-                                     : std::min(std::max(a.y(), b.y()), std::max(c.y(), d.y()));
+        const qreal overlapStart =
+            firstHorizontal ? std::max(std::min(a.x(), b.x()), std::min(c.x(), d.x()))
+                            : std::max(std::min(a.y(), b.y()), std::min(c.y(), d.y()));
+        const qreal overlapEnd =
+            firstHorizontal ? std::min(std::max(a.x(), b.x()), std::max(c.x(), d.x()))
+                            : std::min(std::max(a.y(), b.y()), std::max(c.y(), d.y()));
         if (overlapStart < overlapEnd || (!sharesVertex && overlapStart == overlapEnd))
           return true;
       } else {
@@ -190,8 +190,7 @@ bool orthogonalRouteSelfIntersects(const std::span<const QPointF> points)
         const QPointF& v1 = firstHorizontal ? c : a;
         const QPointF& v2 = firstHorizontal ? d : b;
         if (!sharesVertex && v1.x() >= std::min(h1.x(), h2.x())
-            && v1.x() <= std::max(h1.x(), h2.x())
-            && h1.y() >= std::min(v1.y(), v2.y())
+            && v1.x() <= std::max(h1.x(), h2.x()) && h1.y() >= std::min(v1.y(), v2.y())
             && h1.y() <= std::max(v1.y(), v2.y()))
           return true;
       }
@@ -200,8 +199,8 @@ bool orthogonalRouteSelfIntersects(const std::span<const QPointF> points)
   return false;
 }
 
-bool orthogonalRouteCrossesObstacleInterior(
-    const std::span<const QPointF> route, const std::span<const QRectF> obstacles)
+bool orthogonalRouteCrossesObstacleInterior(const std::span<const QPointF> route,
+                                            const std::span<const QRectF>  obstacles)
 {
   for (std::size_t i = 1; i < route.size(); ++i) {
     const auto& a = route[i - 1];
@@ -415,9 +414,9 @@ std::vector<QPointF> canonicalizeOrthogonalRoute(std::vector<QPointF> points)
     const QPointF& next       = points[i + 1];
     const bool     vertical   = previous.x() == current.x() && current.x() == next.x();
     const bool     horizontal = previous.y() == current.y() && current.y() == next.y();
-    const bool between = vertical
-                             ? (current.y() - previous.y()) * (current.y() - next.y()) <= 0
-                             : (current.x() - previous.x()) * (current.x() - next.x()) <= 0;
+    const bool     between =
+        vertical ? (current.y() - previous.y()) * (current.y() - next.y()) <= 0
+                     : (current.x() - previous.x()) * (current.x() - next.x()) <= 0;
     if ((vertical || horizontal) && between) {
       points.erase(points.begin() + static_cast<std::ptrdiff_t>(i));
       continue;

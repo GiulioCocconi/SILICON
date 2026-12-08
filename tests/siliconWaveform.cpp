@@ -19,8 +19,8 @@
 
 #include <core/fstWrapper.hpp>
 #include <core/io.hpp>
-#include <core/simulator.hpp>
 #include <core/siliconWaveform.hpp>
+#include <core/simulator.hpp>
 
 #include <algorithm>
 #include <cstdio>
@@ -157,11 +157,11 @@ TEST(SiliconWaveformTest, RollingHistoryPreservesAbsoluteTimestampsAndValues)
 TEST(SiliconWaveformTest, ClockFstRecordingOutlivesTrimmedLiveHistory)
 {
   const std::string filename = "test_clock_full_recording.fst";
-  FileCleanup cleanup{filename};
-  Trace live;
+  FileCleanup       cleanup{filename};
+  Trace             live;
   resetTrace(live, {{"clk", 1}}, 0);
   {
-    auto wire = std::make_shared<Wire>();
+    auto                           wire  = std::make_shared<Wire>();
     auto                           clock = std::make_shared<Clock>(wire);
     SILICON::simulation::Simulator sim(
         std::make_shared<Circuit>(Component_set{clock}, false));
@@ -179,10 +179,8 @@ TEST(SiliconWaveformTest, ClockFstRecordingOutlivesTrimmedLiveHistory)
   Reader reader(filename);
   reader.setFacProcessMaskAll();
   std::vector<std::pair<uint64_t, std::string>> events;
-  reader.readIterateBlocks(
-      [&](uint64_t time, fstHandle, std::string_view value, uint32_t) {
-        events.emplace_back(time, value);
-      });
+  reader.readIterateBlocks([&](uint64_t time, fstHandle, std::string_view value,
+                               uint32_t) { events.emplace_back(time, value); });
   ASSERT_EQ(events.size(), 5);
   for (uint64_t edge = 0; edge <= 4; ++edge)
     EXPECT_EQ(events[edge], (std::pair{edge * 5, std::string(edge % 2 ? "1" : "0")}));

@@ -23,58 +23,57 @@
 #include <QPainter>
 #include <QTextOption>
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 
 namespace {
 
-constexpr QRectF FlipFlopBodyRect(0.0, 0.0, 80.0, 80.0);
+  constexpr QRectF FlipFlopBodyRect(0.0, 0.0, 80.0, 80.0);
 
-std::shared_ptr<DFlipFlop> makeDFlipFlop()
-{
-  return std::make_shared<DFlipFlop>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{},
-                                     Wire_ptr{}, Wire_ptr{});
-}
-
-std::shared_ptr<EFlipFlop> makeEFlipFlop()
-{
-  return std::make_shared<EFlipFlop>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{},
-                                     Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
-}
-
-std::shared_ptr<DLatch> makeDLatch()
-{
-  return std::make_shared<DLatch>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
-}
-
-std::shared_ptr<JKFlipFlop> makeJKFlipFlop()
-{
-  return std::make_shared<JKFlipFlop>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{},
-                                      Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
-}
-
-class FlipFlopShape : public QGraphicsRectItem {
-public:
-  explicit FlipFlopShape(QGraphicsItem* parent = nullptr)
-    : QGraphicsRectItem(FlipFlopBodyRect, parent)
+  std::shared_ptr<DFlipFlop> makeDFlipFlop()
   {
+    return std::make_shared<DFlipFlop>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{},
+                                       Wire_ptr{}, Wire_ptr{});
   }
 
-  void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
-             QWidget* widget) override
+  std::shared_ptr<EFlipFlop> makeEFlipFlop()
   {
-    Q_UNUSED(option);
-    Q_UNUSED(widget);
-
-    const QColor ink = ThemeEngine::getColor(theme::ColorToken::Ink);
-
-    painter->setRenderHint(QPainter::Antialiasing, false);
-    painter->setPen(QPen(ink, 3));
-    painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
-    painter->drawRect(rect());
+    return std::make_shared<EFlipFlop>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{},
+                                       Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
   }
-};
+
+  std::shared_ptr<DLatch> makeDLatch()
+  {
+    return std::make_shared<DLatch>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
+  }
+
+  std::shared_ptr<JKFlipFlop> makeJKFlipFlop()
+  {
+    return std::make_shared<JKFlipFlop>(Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Wire_ptr{},
+                                        Wire_ptr{}, Wire_ptr{}, Wire_ptr{});
+  }
+
+  class FlipFlopShape : public QGraphicsRectItem {
+  public:
+    explicit FlipFlopShape(QGraphicsItem* parent = nullptr)
+      : QGraphicsRectItem(FlipFlopBodyRect, parent)
+    {
+    }
+
+    void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
+               QWidget* widget) override
+    {
+      Q_UNUSED(option);
+      Q_UNUSED(widget);
+
+      const QColor ink = ThemeEngine::getColor(theme::ColorToken::Ink);
+
+      painter->setRenderHint(QPainter::Antialiasing, false);
+      painter->setPen(QPen(ink, 3));
+      painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
+      painter->drawRect(rect());
+    }
+  };
 
 }  // namespace
 

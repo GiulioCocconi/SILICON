@@ -34,7 +34,6 @@ class QPushButton;
 class QSettings;
 class QSpinBox;
 
-
 namespace SILICON::ui {
 
 /**
@@ -42,8 +41,8 @@ namespace SILICON::ui {
  */
 struct ShortcutSetting {
   SILICON::ui::settings::Definition setting;
-  QString                    label;
-  QAction*                   action;
+  QString                           label;
+  QAction*                          action;
 };
 
 /**

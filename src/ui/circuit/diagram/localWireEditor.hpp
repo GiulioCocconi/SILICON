@@ -54,8 +54,8 @@ public:
    * @param position Destination in scene coordinates, snapped to the grid.
    * @return Complete snapshot routes, or no value if the local edit is invalid.
    */
-  [[nodiscard]] RoutePreview
-  moveBend(uint64_t segmentId, std::size_t index, QPointF position) const;
+  [[nodiscard]] RoutePreview moveBend(uint64_t segmentId, std::size_t index,
+                                      QPointF position) const;
 
   /**
    * @brief Offsets an edge perpendicular to its direction, preserving endpoints.
@@ -64,8 +64,8 @@ public:
    * @param displacement Offset in scene coordinates, snapped to the grid.
    * @return Complete snapshot routes, or no value if the local edit is invalid.
    */
-  [[nodiscard]] RoutePreview
-  moveEdge(uint64_t segmentId, std::size_t index, QPointF displacement) const;
+  [[nodiscard]] RoutePreview moveEdge(uint64_t segmentId, std::size_t index,
+                                      QPointF displacement) const;
 
   /**
    * @brief Checks route geometry, obstacles, and preservation of electrical contacts.
@@ -74,7 +74,7 @@ public:
    * @return Whether the candidates satisfy the shared local and automatic routing checks.
    */
   [[nodiscard]] bool valid(std::span<const RoutedSegment> routes,
-                           uint64_t editedSegment) const;
+                           uint64_t                       editedSegment) const;
 
 private:
   /** @brief Snaps a scene point to the grid when the grid spacing is positive. */
@@ -89,20 +89,19 @@ private:
    * @return Adjusted points, or no value if the original route has fewer than two points.
    */
   [[nodiscard]] static std::optional<std::vector<QPointF>>
-  moveAttachedEndpoint(const RoutingSegment& segment, bool first,
-                       QPointF destination);
+  moveAttachedEndpoint(const RoutingSegment& segment, bool first, QPointF destination);
   /**
    * @brief Canonicalizes and validates edits, then fills in unchanged snapshot routes.
    * @param editedId Edited segment identifier, or zero for component moves.
    * @param routes Candidate route changes.
    * @return Complete snapshot routes, or no value if validation fails.
    */
-  [[nodiscard]] RoutePreview
-  finish(uint64_t editedId, std::vector<RoutedSegment> routes) const;
+  [[nodiscard]] RoutePreview finish(uint64_t                   editedId,
+                                    std::vector<RoutedSegment> routes) const;
 
   std::span<const RoutingComponent> components;
-  std::span<const RoutingSegment> segments;
-  qreal gridSize;
+  std::span<const RoutingSegment>   segments;
+  qreal                             gridSize;
 };
 
 }  // namespace SILICON::ui

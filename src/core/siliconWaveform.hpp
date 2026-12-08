@@ -35,7 +35,7 @@ struct Signal {
 };
 
 struct Sample {
-  uint64_t                 time = 0;
+  uint64_t                    time = 0;
   std::vector<core::BusValue> values;
 };
 

@@ -39,8 +39,9 @@ EditorWorkspace::EditorWorkspace(ProjectSession& session, QWidget* parent)
   layout->setContentsMargins(0, 0, 0, 0);
   layout->addWidget(stack);
   activeDocumentEditor = &circuitEditor();
-  callbacks.connect(this, &EditorWorkspace::editorCreated,
-          [this](DocumentEditor* editor) { editor->setProjectHistory(projectHistory); });
+  callbacks.connect(
+      this, &EditorWorkspace::editorCreated,
+      [this](DocumentEditor* editor) { editor->setProjectHistory(projectHistory); });
   // The clipboard is global while the editors answering editState() are local, so it is
   // observed exactly once here. The active editor still decides what its contents mean.
   callbacks.connect(QApplication::clipboard(), &QClipboard::dataChanged,

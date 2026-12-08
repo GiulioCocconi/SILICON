@@ -509,9 +509,9 @@ std::size_t Memory::readPortCount() const
 
 void Memory::reshapeBuses()
 {
-  const auto       readPorts   = readPortCount();
-  const auto       addressBits = addressWidth();
-  const auto       width       = static_cast<unsigned short>(configuredDataWidth());
+  const auto       readPorts    = readPortCount();
+  const auto       addressBits  = addressWidth();
+  const auto       width        = static_cast<unsigned short>(configuredDataWidth());
   const auto       oldReadPorts = outputs.size();
   std::vector<Bus> newInputs(readPorts
                              + (isWritable() ? busIndex(WriteInputs::Clock) + 1 : 0));

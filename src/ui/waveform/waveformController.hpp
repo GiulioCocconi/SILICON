@@ -52,11 +52,11 @@ private:
   void closeViewer();
   void setTraceActionChecked(bool checked);
 
-  DiagramScene&     scene;
-  QAction*          toggleAction = nullptr;
-  waveform::Viewer* viewer       = nullptr;
-  QString           activeDocumentPath;
-  bool              activeIsDiagram = false;
+  DiagramScene&            scene;
+  QAction*                 toggleAction = nullptr;
+  waveform::Viewer*        viewer       = nullptr;
+  QString                  activeDocumentPath;
+  bool                     activeIsDiagram = false;
   std::unique_ptr<QDialog> window;
   CallbackScope            callbacks;
 };

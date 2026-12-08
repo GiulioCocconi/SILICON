@@ -17,7 +17,6 @@
 
 #include <ui/serialization/gui_component_factory.hpp>
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 

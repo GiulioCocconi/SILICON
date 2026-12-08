@@ -28,17 +28,17 @@
 #include <nlohmann/json.hpp>
 
 #include <core/circuit.hpp>
-#include <core/memory.hpp>
-#include <core/register.hpp>
 #include <core/elaboration.hpp>
 #include <core/io.hpp>
+#include <core/memory.hpp>
 #include <core/projectCircuitResolver.hpp>
 #include <core/projectContext.hpp>
-#include <core/subcircuit.hpp>
+#include <core/register.hpp>
 #include <core/serialization/component_registration.hpp>
 #include <core/serialization/component_registry.hpp>
 #include <core/simulationSession.hpp>
 #include <core/simulator.hpp>
+#include <core/subcircuit.hpp>
 
 using namespace SILICON::core;
 
@@ -356,9 +356,9 @@ TEST(ROMTest, ReadsEveryAddressWithoutControlInputs)
 
 TEST(ROMTest, OneWordRomChecksAddressStateAndBounds)
 {
-  auto               rom     = configuredRom((std::vector<std::uint8_t>{0xA6}), 8);
-  auto               circuit = std::make_shared<Circuit>(Component_set{rom});
-  Simulator          simulator(circuit);
+  auto      rom     = configuredRom((std::vector<std::uint8_t>{0xA6}), 8);
+  auto      circuit = std::make_shared<Circuit>(Component_set{rom});
+  Simulator simulator(circuit);
 
   Bus       address = rom->inputBuses()[0];
   const Bus data    = rom->outputBuses()[0];
@@ -604,8 +604,8 @@ TEST(ROMTest, BinaryDocumentChangesPreserveGeometryAndClearStaleContent)
 
 TEST(ROMTest, SerializationPreservesWiringAndExplicitHydrationFeedsRuntimeSnapshot)
 {
-  auto rom = configuredRom((std::vector<std::uint8_t>{0x5A, 0xC3, 0x7E}), 8);
-  Circuit            original(Component_set{rom});
+  auto    rom = configuredRom((std::vector<std::uint8_t>{0x5A, 0xC3, 0x7E}), 8);
+  Circuit original(Component_set{rom});
 
   ComponentRegistry registry;
   registerAllComponents(registry);
@@ -636,7 +636,8 @@ TEST(ROMTest, SerializationPreservesWiringAndExplicitHydrationFeedsRuntimeSnapsh
 
   restoredComponent->refreshBinaryContents(
       binarySnapshot((std::vector<std::uint8_t>{0x00, 0x00, 0x00})));
-  ASSERT_EQ(session.setBus(address, valueFor(address, 2)), Simulator::RunResult::Completed);
+  ASSERT_EQ(session.setBus(address, valueFor(address, 2)),
+            Simulator::RunResult::Completed);
   EXPECT_EQ(data.getCurrentValue(), valueFor(data, 0x7E));
 }
 
@@ -653,7 +654,7 @@ namespace {
 
 struct RamFixture {
   std::shared_ptr<Memory>    ram = configuredRam();
-  std::shared_ptr<Circuit> circuit;
+  std::shared_ptr<Circuit>   circuit;
   std::unique_ptr<Simulator> sim;
 
   explicit RamFixture(int width = 8, int depth = 3,
@@ -667,7 +668,7 @@ struct RamFixture {
     if (!initial.empty())
       ram->setBinaryDocument("initial", binarySnapshot(std::move(initial)));
     circuit = std::make_shared<Circuit>(Component_set{ram}, false);
-    sim = std::make_unique<Simulator>(circuit);
+    sim     = std::make_unique<Simulator>(circuit);
     set(0, 0);
     set(Memory::WriteInputs::Address, 0);
     set(Memory::WriteInputs::Data, 0);
@@ -689,7 +690,8 @@ struct RamFixture {
   }
   void set(std::size_t port, std::uint64_t value)
   {
-    EXPECT_EQ(sim->setBus(input(port), valueFor(input(port), value)), Simulator::RunResult::Completed);
+    EXPECT_EQ(sim->setBus(input(port), valueFor(input(port), value)),
+              Simulator::RunResult::Completed);
   }
   void set(std::size_t port, const BusValue& value)
   {
@@ -702,7 +704,7 @@ struct RamFixture {
   }
 };
 
-} // namespace
+}  // namespace
 
 TEST(RAMTest, ValidatesGeometryAndBinaryImages)
 {
@@ -864,7 +866,8 @@ TEST(RAMTest, UnknownMasksAndDataPreserveFourStates)
   f.set(Memory::WriteInputs::Enable,
         BusValue{State::UNKNOWN, State::UNKNOWN, State::HIGH, State::HIGH});
   f.pulse();
-  EXPECT_EQ(f.output().getCurrentValue(), (BusValue{State::HIGH, State::UNKNOWN, State::UNKNOWN, State::ERROR}));
+  EXPECT_EQ(f.output().getCurrentValue(),
+            (BusValue{State::HIGH, State::UNKNOWN, State::UNKNOWN, State::ERROR}));
   f.set(Memory::WriteInputs::Enable,
         BusValue{State::ERROR, State::LOW, State::LOW, State::LOW});
   f.pulse();
@@ -878,7 +881,7 @@ TEST(RAMTest, UnknownWriteAddressOnlyAffectsPossibleWordsAndEnabledBits)
   f.set(Memory::WriteInputs::Enable, 1);
   f.pulse();
   auto expected = valueFor(8, 0x55);
-  expected[0] = State::UNKNOWN;
+  expected[0]   = State::UNKNOWN;
   EXPECT_EQ(f.output().getCurrentValue(), expected);
   f.set(0, 1);
   EXPECT_EQ(f.output().getCurrentValue(), expected);
@@ -887,7 +890,7 @@ TEST(RAMTest, UnknownWriteAddressOnlyAffectsPossibleWordsAndEnabledBits)
   f.set(Memory::WriteInputs::Address, BusValue{State::UNKNOWN, State::HIGH});
   f.set(Memory::WriteInputs::Data, 1);
   f.pulse();
-  expected = valueFor(8, 0xAA);
+  expected    = valueFor(8, 0xAA);
   expected[0] = State::UNKNOWN;
   EXPECT_EQ(f.output().getCurrentValue(), expected);
   f.set(Memory::WriteInputs::Enable, 0);
@@ -938,15 +941,18 @@ TEST(RAMTest, SamplesRegisterOutputsAndReadDataBeforeTheSameEdge)
   auto ram = configuredRam();
   ram->setBinaryDocument("initial", binarySnapshot({0x12}));
   const auto clock = ram->inputBuses()[4][0];
-  const Bus data(8);
+  const Bus  data(8);
   const auto high = std::make_shared<Wire>(State::HIGH);
-  const auto low = std::make_shared<Wire>(State::LOW);
+  const auto low    = std::make_shared<Wire>(State::LOW);
   auto writer = std::make_shared<Register>(data, clock, high, low, ram->inputBuses()[2]);
   const Bus captured(8);
-  auto reader = std::make_shared<Register>(ram->outputBuses()[0], clock, high, low, captured);
+  auto       reader =
+      std::make_shared<Register>(ram->outputBuses()[0], clock, high, low, captured);
   auto circuit = std::make_shared<Circuit>(Component_set{ram, writer, reader}, false);
-  Simulator sim(circuit);
-  const auto set = [&](const Bus& bus, std::uint64_t value) { EXPECT_EQ(sim.setBus(bus, valueFor(bus, value)), Simulator::RunResult::Completed); };
+  Simulator  sim(circuit);
+  const auto set = [&](const Bus& bus, std::uint64_t value) {
+    EXPECT_EQ(sim.setBus(bus, valueFor(bus, value)), Simulator::RunResult::Completed);
+  };
   set(ram->inputBuses()[0], 0);
   set(ram->inputBuses()[1], 0);
   set(ram->inputBuses()[3], 0);
@@ -1038,17 +1044,24 @@ TEST(RAMTest, SessionsResetFromImmutableInitializationAndKeepTheirOwnContents)
   Session replacement(f.circuit);
   EXPECT_EQ(f.output().getCurrentValue(), valueFor(8, 0x56));
 
-  auto copy = std::make_shared<Circuit>(Circuit::deserialize(f.circuit->serialize(), registry));
+  auto copy =
+      std::make_shared<Circuit>(Circuit::deserialize(f.circuit->serialize(), registry));
   auto other = std::dynamic_pointer_cast<Memory>(copy->getComponentByVertexId(0));
   ASSERT_TRUE(other);
   other->refreshBinaryContents(f.ram->binaryContentsSnapshot());
   Session independent(copy);
-  EXPECT_EQ(independent.setBus(other->inputBuses()[0], valueFor(1, 0)), Simulator::RunResult::Completed);
-  EXPECT_EQ(independent.setBus(other->inputBuses()[1], valueFor(1, 0)), Simulator::RunResult::Completed);
-  EXPECT_EQ(independent.setBus(other->inputBuses()[3], valueFor(8, 0xFF)), Simulator::RunResult::Completed);
-  EXPECT_EQ(independent.setBus(other->inputBuses()[2], valueFor(8, 0x78)), Simulator::RunResult::Completed);
-  EXPECT_EQ(independent.setBus(other->inputBuses()[4], valueFor(1, 0)), Simulator::RunResult::Completed);
-  EXPECT_EQ(independent.setBus(other->inputBuses()[4], valueFor(1, 1)), Simulator::RunResult::Completed);
+  EXPECT_EQ(independent.setBus(other->inputBuses()[0], valueFor(1, 0)),
+            Simulator::RunResult::Completed);
+  EXPECT_EQ(independent.setBus(other->inputBuses()[1], valueFor(1, 0)),
+            Simulator::RunResult::Completed);
+  EXPECT_EQ(independent.setBus(other->inputBuses()[3], valueFor(8, 0xFF)),
+            Simulator::RunResult::Completed);
+  EXPECT_EQ(independent.setBus(other->inputBuses()[2], valueFor(8, 0x78)),
+            Simulator::RunResult::Completed);
+  EXPECT_EQ(independent.setBus(other->inputBuses()[4], valueFor(1, 0)),
+            Simulator::RunResult::Completed);
+  EXPECT_EQ(independent.setBus(other->inputBuses()[4], valueFor(1, 1)),
+            Simulator::RunResult::Completed);
   EXPECT_EQ(other->outputBuses()[0].getCurrentValue(), valueFor(8, 0x78));
   EXPECT_EQ(f.output().getCurrentValue(), valueFor(8, 0x56));
 }
@@ -1059,12 +1072,13 @@ TEST(RAMTest, RepeatedSubcircuitInstancesHaveIndependentContents)
     registerAllComponents(ComponentRegistry::instance());
   auto ram = configuredRam();
   ram->setProperty("binaryContents", std::string("initial"));
-  Circuit leaf(Component_set{ram}, false);
+  Circuit                          leaf(Component_set{ram}, false);
   SILICON::project::ProjectContext project;
   project.setDocuments({{"circuits/ram.json", leaf.serialize()},
                         {"bin/initial", std::vector<std::uint8_t>{0x12}}});
-  SILICON::project::ProjectCircuitResolver resolver(project, ComponentRegistry::instance());
-  auto first = std::make_shared<SubcircuitComponent>(&resolver);
+  SILICON::project::ProjectCircuitResolver resolver(project,
+                                                    ComponentRegistry::instance());
+  auto first  = std::make_shared<SubcircuitComponent>(&resolver);
   auto second = std::make_shared<SubcircuitComponent>(&resolver);
   first->setProperty("slug", std::string("ram"));
   second->setProperty("slug", std::string("ram"));
@@ -1073,13 +1087,17 @@ TEST(RAMTest, RepeatedSubcircuitInstancesHaveIndependentContents)
     Session session(root, {}, &resolver);
     for (const auto& instance : {first, second}) {
       for (auto port : {0, 1, 4})
-        EXPECT_EQ(session.setBus(instance->inputBuses()[port], valueFor(instance->inputBuses()[port], 0)),
+        EXPECT_EQ(session.setBus(instance->inputBuses()[port],
+                                 valueFor(instance->inputBuses()[port], 0)),
                   Simulator::RunResult::Completed);
       EXPECT_EQ(instance->outputBuses()[0].getCurrentValue(), valueFor(8, 0x12));
     }
-    EXPECT_EQ(session.setBus(first->inputBuses()[2], valueFor(8, 0x34)), Simulator::RunResult::Completed);
-    EXPECT_EQ(session.setBus(first->inputBuses()[3], valueFor(8, 0xFF)), Simulator::RunResult::Completed);
-    EXPECT_EQ(session.setBus(first->inputBuses()[4], valueFor(1, 1)), Simulator::RunResult::Completed);
+    EXPECT_EQ(session.setBus(first->inputBuses()[2], valueFor(8, 0x34)),
+              Simulator::RunResult::Completed);
+    EXPECT_EQ(session.setBus(first->inputBuses()[3], valueFor(8, 0xFF)),
+              Simulator::RunResult::Completed);
+    EXPECT_EQ(session.setBus(first->inputBuses()[4], valueFor(1, 1)),
+              Simulator::RunResult::Completed);
     EXPECT_EQ(first->outputBuses()[0].getCurrentValue(), valueFor(8, 0x34));
     EXPECT_EQ(second->outputBuses()[0].getCurrentValue(), valueFor(8, 0x12));
   }
@@ -1092,13 +1110,13 @@ namespace {
 
 class MemoryReadObserver : public Component {
 public:
-  int evaluations = 0;
-  bool* cancel = nullptr;
+  int      evaluations = 0;
+  bool*    cancel      = nullptr;
   Wire_ptr cancelWhenHigh;
   bool     fail = false;
   explicit MemoryReadObserver(Bus input) : Component({std::move(input)}, {}) {}
   std::string_view typeName() const override { return "MemoryReadObserver"; }
-  void simulate(Simulator&) override
+  void             simulate(Simulator&) override
   {
     ++evaluations;
     if (cancel && (!cancelWhenHigh || cancelWhenHigh->getCurrentState() == State::HIGH))
@@ -1108,24 +1126,30 @@ public:
   }
 };
 
-} // namespace
+}  // namespace
 
 TEST(RAMTest, StateCommitsOnlyReevaluateTheAffectedConeAndCancellationDiscardsWrites)
 {
   auto ram = configuredRam();
   ram->setBinaryDocument("initial", binarySnapshot({0x12}));
-  auto observer = std::make_shared<MemoryReadObserver>(ram->outputBuses()[0]);
+  auto observer  = std::make_shared<MemoryReadObserver>(ram->outputBuses()[0]);
   auto unrelated = std::make_shared<MemoryReadObserver>(Bus(8));
-  auto circuit = std::make_shared<Circuit>(Component_set{ram, observer, unrelated}, false);
-  Simulator sim(circuit);
+  auto circuit =
+      std::make_shared<Circuit>(Component_set{ram, observer, unrelated}, false);
+  Simulator  sim(circuit);
   const auto set = [&](std::size_t port, std::uint64_t value) {
-    EXPECT_EQ(sim.setBus(ram->inputBuses()[port], valueFor(ram->inputBuses()[port], value)),
-              Simulator::RunResult::Completed);
+    EXPECT_EQ(
+        sim.setBus(ram->inputBuses()[port], valueFor(ram->inputBuses()[port], value)),
+        Simulator::RunResult::Completed);
   };
-  set(0, 0); set(1, 0); set(2, 0x34); set(3, 0xFF); set(4, 0);
+  set(0, 0);
+  set(1, 0);
+  set(2, 0x34);
+  set(3, 0xFF);
+  set(4, 0);
   const auto unrelatedBefore = unrelated->evaluations;
-  bool cancel = false;
-  observer->cancel = &cancel;
+  bool       cancel          = false;
+  observer->cancel           = &cancel;
   EXPECT_EQ(sim.setBus(ram->inputBuses()[4], valueFor(1, 1), [&] { return cancel; }),
             Simulator::RunResult::Cancelled);
   observer->cancel = nullptr;
@@ -1146,18 +1170,25 @@ TEST(RAMTest, FeedbackUsesOneSamplePerClockEdge)
   ram->setProperty("dataWidth", 2);
   ram->setBinaryDocument("initial", binarySnapshot({1}));
   const auto high = std::make_shared<Wire>(State::HIGH);
-  const auto low = std::make_shared<Wire>(State::LOW);
+  const auto low  = std::make_shared<Wire>(State::LOW);
   auto reg = std::make_shared<Register>(ram->outputBuses()[0], ram->inputBuses()[4][0],
-      high, low, ram->inputBuses()[2]);
+                                        high, low, ram->inputBuses()[2]);
   auto circuit = std::make_shared<Circuit>(Component_set{ram, reg}, false);
-  Simulator sim(circuit);
+  Simulator  sim(circuit);
   const auto set = [&](std::size_t port, std::uint64_t value) {
-    EXPECT_EQ(sim.setBus(ram->inputBuses()[port], valueFor(ram->inputBuses()[port], value)),
-              Simulator::RunResult::Completed);
+    EXPECT_EQ(
+        sim.setBus(ram->inputBuses()[port], valueFor(ram->inputBuses()[port], value)),
+        Simulator::RunResult::Completed);
   };
-  set(0, 0); set(1, 0); set(3, 0); set(4, 0); set(4, 1);
+  set(0, 0);
+  set(1, 0);
+  set(3, 0);
+  set(4, 0);
+  set(4, 1);
   EXPECT_EQ(ram->inputBuses()[2].getCurrentValue(), valueFor(2, 1));
-  set(4, 0); set(3, 3); set(4, 1);
+  set(4, 0);
+  set(3, 3);
+  set(4, 1);
   EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), valueFor(2, 1));
 }
 

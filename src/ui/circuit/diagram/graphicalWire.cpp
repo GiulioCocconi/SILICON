@@ -30,18 +30,17 @@
 #include <unordered_set>
 
 #include <core/wire.hpp>  // Gives access to State enum for coloring
-#include <ui/shell/theme.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
 #include <ui/circuit/diagram/wireManager.hpp>
 #include <ui/circuit/diagram/wireRouting.hpp>
 #include <ui/shell/siliconWindow.hpp>
-
+#include <ui/shell/theme.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
 
 namespace {
-std::atomic<uint64_t> nextGraphicalWireRouteId{1};
+  std::atomic<uint64_t> nextGraphicalWireRouteId{1};
 }
 
 // --- Graphical Wire --------------------------------------------------------------------
@@ -50,14 +49,13 @@ GraphicalWire::GraphicalWire() : routeId(nextGraphicalWireRouteId++) {}
 
 void GraphicalWire::restoreRouteId(const uint64_t id)
 {
-  routeId = id;
+  routeId           = id;
   uint64_t expected = nextGraphicalWireRouteId.load();
   while (expected <= id
          && !nextGraphicalWireRouteId.compare_exchange_weak(expected, id + 1)) {}
 }
 
-GraphicalWire::GraphicalWire(unsigned int busSize)
-  : GraphicalWire()
+GraphicalWire::GraphicalWire(unsigned int busSize) : GraphicalWire()
 {
   setBusSize(busSize);
 }
@@ -206,7 +204,6 @@ void GraphicalWireSegment::setGraphicalWire(GraphicalWire* newWire)
   if (!graphicalWire)
     throw std::logic_error("setGraphicalWire: failed to create wire");
   graphicalWire->addSegment(this);
-
 }
 
 void GraphicalWireSegment::setShowPoints(const std::vector<QPointF>& newShowPoints)
@@ -424,18 +421,18 @@ std::optional<size_t> GraphicalWireSegment::pointIndexAt(const QPointF localPos)
   return std::nullopt;
 }
 
-
 std::optional<size_t> GraphicalWireSegment::edgeIndexAt(const QPointF localPos) const
 {
   constexpr qreal radiusSq = GRAB_RADIUS * GRAB_RADIUS;
 
-  for (auto [i, segment] : points | SILICON::views::adjacent<2> | SILICON::views::enumerate) {
+  for (auto [i, segment] :
+       points | SILICON::views::adjacent<2> | SILICON::views::enumerate) {
     auto [p1, p2] = segment;
 
-    const QPointF dir = p2 - p1;
-    const qreal dirSq = QPointF::dotProduct(dir, dir);
+    const QPointF dir   = p2 - p1;
+    const qreal   dirSq = QPointF::dotProduct(dir, dir);
 
-    if (qFuzzyIsNull(dirSq)) // Safer and faster than length() == 0
+    if (qFuzzyIsNull(dirSq))  // Safer and faster than length() == 0
       continue;
 
     const qreal t = QPointF::dotProduct(localPos - p1, dir) / dirSq;
@@ -522,7 +519,7 @@ bool GraphicalWireSegment::isAlignedWith(const GraphicalWireSegment* other) cons
 void GraphicalWireSegment::mousePressEvent(QGraphicsSceneMouseEvent* event)
 {
   if (event->button() == Qt::LeftButton) {
-    auto* ds = qobject_cast<DiagramScene*>(scene());
+    auto*      ds        = qobject_cast<DiagramScene*>(scene());
     const bool selecting = event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier);
     if (ds && !selecting && !(isSelected() && ds->hasWireGroupSelection())
         && ds->beginWireDrag(this, event->scenePos(), event->pos())) {
@@ -578,8 +575,8 @@ void GraphicalWireSegment::hoverMoveEvent(QGraphicsSceneHoverEvent* event)
   if (newHovered)
     setCursor(Qt::SizeAllCursor);
   else if (edgeIndex)
-    setCursor(points[*edgeIndex].y() == points[*edgeIndex + 1].y()
-                  ? Qt::SizeVerCursor : Qt::SizeHorCursor);
+    setCursor(points[*edgeIndex].y() == points[*edgeIndex + 1].y() ? Qt::SizeVerCursor
+                                                                   : Qt::SizeHorCursor);
   else
     unsetCursor();
 

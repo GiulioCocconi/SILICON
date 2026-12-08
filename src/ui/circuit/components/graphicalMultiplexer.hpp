@@ -20,7 +20,6 @@
 #include <extraComponents/multiplexer.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 using namespace SILICON::extra;

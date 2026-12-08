@@ -5,7 +5,6 @@
 #include <boost/log/sinks/sink.hpp>
 #include <boost/shared_ptr.hpp>
 
-
 namespace SILICON::ui {
 
 class GraphicalLogStream : public QObject {

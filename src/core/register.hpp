@@ -32,7 +32,7 @@ public:
   [[nodiscard]] std::vector<DocumentationConfiguration>
   documentationConfigurations() const override;
 
-  static constexpr std::string_view Type         = "Register";
+  static constexpr std::string_view Type          = "Register";
   static constexpr std::string_view PARALLEL_TYPE = "Parallel";
   static constexpr std::string_view SERIAL_TYPE   = "Serial";
 

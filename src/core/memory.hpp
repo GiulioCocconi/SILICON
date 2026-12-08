@@ -88,7 +88,7 @@ public:
   /** Explicitly install exact geometry and immutable initialization (e.g. imports). */
   void setMemoryImage(std::shared_ptr<const MemoryImage> image);
 
-  void setProperties(const PropertyMap& values) override;
+  void               setProperties(const PropertyMap& values) override;
   [[nodiscard]] bool isPropertyActive(std::string_view key) const override;
 
   [[nodiscard]] std::optional<PropertyValue>
@@ -162,7 +162,7 @@ private:
   std::vector<BusValue>                         words;
   std::vector<std::pair<std::size_t, BusValue>> previousWords;
 
-  void initializeWords();
+  void                   initializeWords();
   [[nodiscard]] BusValue readWord(std::size_t address) const;
   [[nodiscard]] BusValue read(const BusValue& address) const;
   void write(const BusValue& address, const BusValue& data, const BusValue& mask,

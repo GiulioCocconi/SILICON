@@ -29,7 +29,7 @@ using namespace SILICON::core;
 
 class WireSplitter : public Component {
 private:
-  void initializeProperties();
+  void                                               initializeProperties();
   std::vector<std::pair<unsigned int, unsigned int>> slices;
 
 public:
@@ -65,8 +65,8 @@ public:
 
 class WireMerger : public Component {
 private:
-  void initializeProperties();
-  std::vector<unsigned int> widths;
+  void                                    initializeProperties();
+  std::vector<unsigned int>               widths;
   [[nodiscard]] std::vector<unsigned int> inputWidths(unsigned int size) const;
 
 public:

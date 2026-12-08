@@ -92,7 +92,9 @@ namespace SILICON::wireUtils {
 using namespace SILICON::core;
 
 bool busValueOverflowsWidth(const BusValue& value, const std::size_t width)
-{ return !fitsUnsigned(value, width); }
+{
+  return !fitsUnsigned(value, width);
+}
 
 bool fitsUnsigned(const BusValue& value, const std::size_t width)
 {
@@ -390,7 +392,7 @@ BusValue multiply(const BusValue& a, const BusValue& b, const Signedness signedn
   if (a.empty() || b.empty())
     throw std::invalid_argument("BusValue multiplication arguments can't be empty");
 
-  const auto width = a.size() + b.size();
+  const auto width      = a.size() + b.size();
   const auto aExtension = (signedness == Signedness::SIGNED) ? a.back() : State::LOW;
   const auto aExtended  = wireUtils::normalizeBusValue(a, width, aExtension);
 
@@ -402,11 +404,9 @@ BusValue multiply(const BusValue& a, const BusValue& b, const Signedness signedn
       continue;
 
     // The partial sum bit is 1 iff both operands bit are 1 (follow and semantics)
-    const auto intermediateResult = aExtended
-    | std::views::transform([s](const State bit) {
-            return bit && s;
-          })
-    | std::ranges::to<BusValue>();
+    const auto intermediateResult =
+        aExtended | std::views::transform([s](const State bit) { return bit && s; })
+        | std::ranges::to<BusValue>();
 
     // Calculate the partial sum
     auto partial = shift(intermediateResult, -index);
@@ -445,8 +445,8 @@ std::pair<BusValue, BusValue> divide(const BusValue& a, const BusValue& b,
   const BigInt dividend = integerFromBusValue(a, signedness);
   const BigInt divisor  = integerFromBusValue(b, signedness);
 
-  BigInt       quotient;
-  BigInt       remainder;
+  BigInt quotient;
+  BigInt remainder;
   boost::multiprecision::divide_qr(dividend, divisor, quotient, remainder);
 
   return {busValueFromInteger(quotient, a.size()),
@@ -469,7 +469,9 @@ void Bus::setSize(const unsigned short size)
 }
 
 Bus::Bus(std::vector<Wire_ptr> busData)
-{ this->busData = std::move(busData); }
+{
+  this->busData = std::move(busData);
+}
 
 Bus::Bus(std::initializer_list<Wire_ptr> initList)
   : busData(initList.begin(), initList.end())

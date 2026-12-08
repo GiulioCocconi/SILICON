@@ -187,7 +187,7 @@ TEST(YosysMemoryTest, RequiresExplicitPortCountsAndMatchingBuses)
 
 TEST(YosysRamTest, PreservesWiderAddressBusesAndAllUnknownInitialization)
 {
-  auto ram    = makeRam(false);
+  auto ram = makeRam(false);
   ram->setProperty("addressWidth", 4);
   auto original = nlohmann::json::parse(
       SILICON::yosys::serialize(ramWithPorts(ram), "component_test"));
@@ -197,7 +197,7 @@ TEST(YosysRamTest, PreservesWiderAddressBusesAndAllUnknownInitialization)
   EXPECT_FALSE(restored->memoryImageSnapshot());
   EXPECT_EQ(restored->inputBuses().size(), 5);
   EXPECT_EQ(restored->inputBuses()[0].size(), 4);
-  auto exported = exportComponent(restored);
+  auto exported           = exportComponent(restored);
   auto originalParameters = memoryCell(original).at("parameters");
   auto exportedParameters = memoryCell(exported).at("parameters");
   // MEMID is generated from the component's position in each serialized circuit.
@@ -211,7 +211,7 @@ TEST(YosysRamTest, RejectsUnsupportedConfigurationsAndMixedUnknownInit)
   const auto original        = nlohmann::json::parse(SILICON::yosys::elaborateHierarchy(
       SILICON::yosys::serialize(ramWithPorts(makeRam()), "component_test")));
   const auto rejectParameter = [&](const std::string& name, const std::string& value) {
-    auto json                                           = original;
+    auto json                                              = original;
     memoryCell(json, "SILICON_MEMORY")["parameters"][name] = value;
     EXPECT_THROW((void)SILICON::yosys::deserialize(json.dump(), "component_test"),
                  std::runtime_error)
@@ -223,7 +223,7 @@ TEST(YosysRamTest, RejectsUnsupportedConfigurationsAndMixedUnknownInit)
   rejectParameter("INIT", std::string(24, 'z'));
   rejectParameter("INIT", "0");
   for (const auto port : {"WR_DATA", "WR_EN", "RD_ADDR", "WR_CLK", "RD_DATA"}) {
-    auto json                                            = original;
+    auto json                                               = original;
     memoryCell(json, "SILICON_MEMORY")["connections"][port] = nlohmann::json::array();
     EXPECT_THROW((void)SILICON::yosys::deserialize(json.dump(), "component_test"),
                  std::runtime_error)
@@ -239,7 +239,7 @@ TEST(YosysRamTest, LowersSinglePortMemoryAndPreservesItsContract)
                   "silicon_memory_lower\nopt_clean\nsilicon_validate",
                   SILICON_TEST_YOSYS_RESOURCE_DIR);
   for (bool initialized : {false, true}) {
-    auto ram    = makeRam(initialized);
+    auto ram = makeRam(initialized);
     ram->setProperty("addressWidth", 4);
     auto source = nlohmann::json::parse(
         SILICON::yosys::serialize(ramWithPorts(ram), "component_test"));
@@ -459,7 +459,7 @@ TEST(YosysRamTest, RejectsMalformedDualReadRamPorts)
   const auto original = nlohmann::json::parse(SILICON::yosys::elaborateHierarchy(
       SILICON::yosys::serialize(circuitWithBoundaryPorts(ram), "component_test")));
   for (const auto parameter : {"0", "11"}) {
-    auto json                                                 = original;
+    auto json                                                    = original;
     memoryCell(json, "SILICON_MEMORY")["parameters"]["RD_PORTS"] = parameter;
     EXPECT_THROW((void)SILICON::yosys::deserialize(json.dump(), "component_test"),
                  std::runtime_error);

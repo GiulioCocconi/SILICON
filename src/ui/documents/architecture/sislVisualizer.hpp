@@ -49,46 +49,43 @@ private:
   void drawAllEnums(const ThemeColors& theme, qreal& y);
 
   // Format View Drawing Helpers
-  void drawFormatHeader(const std::string& formatName, const ThemeColors& theme, qreal& y);
-  void drawInstructionsForFormat(const std::optional<std::string>& formatName, const ThemeColors& theme, qreal& y);
-  void drawAliases(const sisl::InstructionDescription& inst, const ThemeColors& theme, qreal& y);
+  void drawFormatHeader(const std::string& formatName, const ThemeColors& theme,
+                        qreal& y);
+  void drawInstructionsForFormat(const std::optional<std::string>& formatName,
+                                 const ThemeColors& theme, qreal& y);
+  void drawAliases(const sisl::InstructionDescription& inst, const ThemeColors& theme,
+                   qreal& y);
 
   // Bit Layout Drawing Engine
-  void drawLayout(const std::vector<sisl::FieldDescription>& fields,
-                  std::size_t width,
-                  const std::vector<sisl::FixedFieldDescription>& fixedFields,
-                  qreal y,
+  void drawLayout(const std::vector<sisl::FieldDescription>& fields, std::size_t width,
+                  const std::vector<sisl::FixedFieldDescription>& fixedFields, qreal y,
                   const ThemeColors& theme);
 
-  void drawFieldSlices(const std::vector<sisl::FieldDescription>& fields,
-                       std::size_t width,
+  void drawFieldSlices(const std::vector<sisl::FieldDescription>&      fields,
+                       std::size_t                                     width,
                        const std::vector<sisl::FixedFieldDescription>& fixedFields,
-                       qreal top,
-                       const ThemeColors& theme,
-                       std::vector<bool>& occupied,
+                       qreal top, const ThemeColors& theme, std::vector<bool>& occupied,
                        std::vector<bool>& indexes);
 
-  void drawUnoccupiedSlices(std::size_t width,
-                            qreal top,
-                            const ThemeColors& theme,
-                            std::vector<bool>& occupied,
-                            std::vector<bool>& indexes);
+  void drawUnoccupiedSlices(std::size_t width, qreal top, const ThemeColors& theme,
+                            std::vector<bool>& occupied, std::vector<bool>& indexes);
 
-  void drawAxisIndices(std::size_t width, qreal y, const ThemeColors& theme, const std::vector<bool>& indexes);
+  void drawAxisIndices(std::size_t width, qreal y, const ThemeColors& theme,
+                       const std::vector<bool>& indexes);
 
   // View management
   void resetScene(bool showHint);
   void finalizeScene();
 
   // State
-  sisl::IsaDescription description;
-  QGraphicsScene*      scene = nullptr;
-  QGraphicsView*       view = nullptr;
-  QPushButton*         backButton = nullptr;
-  QLabel*              hintLabel = nullptr;
+  sisl::IsaDescription       description;
+  QGraphicsScene*            scene      = nullptr;
+  QGraphicsView*             view       = nullptr;
+  QPushButton*               backButton = nullptr;
+  QLabel*                    hintLabel  = nullptr;
   bool                       overview   = true;
   std::optional<std::string> currentFormat;
-  CallbackScope        callbacks;
+  CallbackScope              callbacks;
 };
 
-} // namespace SILICON::ui
+}  // namespace SILICON::ui

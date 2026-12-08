@@ -256,7 +256,8 @@ public slots:
   /** @brief Appends live samples, retaining the newest 10,000. */
   void advanceTraceTime(qulonglong time);
 
-  void appendLiveSnapshots(const QList<QPair<qulonglong, std::vector<core::BusValue>>>& snapshots);
+  void appendLiveSnapshots(
+      const QList<QPair<qulonglong, std::vector<core::BusValue>>>& snapshots);
 
   /**
    * @brief Enables input-waveform editing mode.

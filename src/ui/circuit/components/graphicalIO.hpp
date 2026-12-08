@@ -28,10 +28,9 @@
 
 #include <string_view>
 
+#include <ui/circuit/components/graphicalLogicComponent.hpp>
 #include <ui/circuit/diagram/enums.hpp>
 #include <ui/circuit/diagram/graphicalComponent.hpp>
-#include <ui/circuit/components/graphicalLogicComponent.hpp>
-
 
 namespace SILICON::ui {
 using namespace SILICON::core;

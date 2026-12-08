@@ -1227,8 +1227,8 @@ TEST(CircuitTest, DeserializeRestoresReductionGateAndModeChanges)
       std::make_shared<Wire>());
   gate->setProperty("size", 4);
 
-  Circuit original(gate, false);
-  auto restored = Circuit::deserialize(original.serialize(), registry);
+  Circuit    original(gate, false);
+  auto       restored   = Circuit::deserialize(original.serialize(), registry);
   const auto components = componentsIn(restored);
   ASSERT_EQ(components.size(), 1);
   const auto component = components.front();
@@ -1554,7 +1554,7 @@ TEST(CircuitTest, LegacyBoundaryIdentityIsStableBeforeFirstSave)
   EXPECT_EQ(first.getInputPorts()[0].id, second.getInputPorts()[0].id);
   EXPECT_EQ(first.getInputPorts()[0].id, 1);
   EXPECT_EQ(first.getInputPorts()[1].id, 2);
-  auto saved                   = nlohmann::json::parse(first.serialize());
+  auto saved = nlohmann::json::parse(first.serialize());
   EXPECT_TRUE(saved["components"][0]["portId"].is_number_unsigned());
   saved["components"][0]["id"] = 1;
   saved["components"][1]["id"] = 0;

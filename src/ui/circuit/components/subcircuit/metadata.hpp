@@ -55,9 +55,9 @@ inline constexpr int GRAPHICAL_SUBCIRCUIT_DEFAULT_SIZE = 2;
  */
 struct GraphicalSubcircuitPortMetadata {
   /** @brief Display label derived from the core boundary name. */
-  std::string  name;
+  std::string name;
   /** @brief Port connection point in pixels, relative to the rectangle top-left. */
-  QPoint       position;
+  QPoint position;
   /** @brief Number of wires represented by the port. */
   unsigned int busSize = 1;
   /** @brief Stable core boundary identity, independent of the display label. */

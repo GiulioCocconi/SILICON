@@ -31,7 +31,7 @@ namespace {
 
   constexpr int ITEM_KIND_ROLE         = Qt::UserRole;
   constexpr int DOCUMENT_TYPE_ROLE     = Qt::UserRole + 1;
-  constexpr int PATH_ROLE             = Qt::UserRole + 2;
+  constexpr int PATH_ROLE              = Qt::UserRole + 2;
   constexpr int DOCUMENT_CATEGORY_ROLE = Qt::UserRole + 3;
 
   [[nodiscard]] QString circuitDisplayName(const project::Document& document)
@@ -78,7 +78,7 @@ namespace {
     item->setData(0, DOCUMENT_TYPE_ROLE, static_cast<int>(type));
   }
 
-  void setDocumentCategory(QTreeWidgetItem* item,
+  void setDocumentCategory(QTreeWidgetItem*                item,
                            const project::DocumentCategory category)
   {
     item->setData(0, DOCUMENT_CATEGORY_ROLE, static_cast<int>(category));
@@ -106,10 +106,9 @@ void ProjectTree::rebuild(const project::ProjectInfo&              projectInfo,
   setKind(projectItem, ProjectTreeItemKind::Project);
   projectItem->setExpanded(true);
 
-  for (const auto category : {project::DocumentCategory::Diagram,
-                              project::DocumentCategory::Code,
-                              project::DocumentCategory::Architecture,
-                              project::DocumentCategory::Binary})
+  for (const auto category :
+       {project::DocumentCategory::Diagram, project::DocumentCategory::Code,
+        project::DocumentCategory::Architecture, project::DocumentCategory::Binary})
     addSection(projectItem, category, documents);
 
   expandAll();
@@ -139,8 +138,7 @@ void ProjectTree::selectDocument(const std::string_view path)
     if (separator != std::string_view::npos) {
       const auto name = QString::fromUtf8(path.substr(4, separator - 4));
       for (QTreeWidgetItemIterator it(this); *it; ++it) {
-        if (itemKind(*it) != ProjectTreeItemKind::Architecture
-            || (*it)->text(0) != name)
+        if (itemKind(*it) != ProjectTreeItemKind::Architecture || (*it)->text(0) != name)
           continue;
         (*it)->setSelected(true);
         setCurrentItem(*it);
@@ -165,8 +163,9 @@ QTreeWidgetItem* ProjectTree::selectedProjectItem() const
 std::optional<ProjectTreeDocumentSelection> ProjectTree::selectedDocument() const
 {
   const auto* item = selectedProjectItem();
-  if (!item || (itemKind(item) != ProjectTreeItemKind::Document
-                && itemKind(item) != ProjectTreeItemKind::Architecture))
+  if (!item
+      || (itemKind(item) != ProjectTreeItemKind::Document
+          && itemKind(item) != ProjectTreeItemKind::Architecture))
     return std::nullopt;
 
   const auto type = itemDocumentType(item);

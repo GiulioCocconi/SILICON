@@ -942,8 +942,8 @@ TEST_F(SubcircuitTest, SimulatesRomInsideSingleSubcircuit)
   auto component = std::make_shared<SubcircuitComponent>(&resolver);
   component->setPropertyValue("slug", std::string("rom_sim_leaf"));
 
-  Bus  address(2);
-  Bus  data(8);
+  Bus address(2);
+  Bus data(8);
   component->setInput(0, address);
   component->setOutput(0, data);
 
@@ -969,8 +969,8 @@ TEST_F(SubcircuitTest, SimulatesRomInsideNestedSubcircuits)
   auto component = std::make_shared<SubcircuitComponent>(&resolver);
   component->setPropertyValue("slug", std::string("rom_sim_parent"));
 
-  Bus  address(2);
-  Bus  data(8);
+  Bus address(2);
+  Bus data(8);
   component->setInput(0, address);
   component->setOutput(0, data);
 
@@ -994,8 +994,8 @@ TEST_F(SubcircuitTest, ElaboratedRomRuntimeStaysStableAfterSourceRefresh)
   auto component = std::make_shared<SubcircuitComponent>(&resolver);
   component->setPropertyValue("slug", std::string("rom_sim_leaf"));
 
-  Bus  address(2);
-  Bus  data(8);
+  Bus address(2);
+  Bus data(8);
   component->setInput(0, address);
   component->setOutput(0, data);
 

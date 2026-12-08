@@ -398,8 +398,9 @@ TEST(YosysTest, ComparatorLowersToNativeComparisonCellsAndRoundTrips)
     EXPECT_EQ(cell.at("parameters").at("Y_WIDTH"),
               SILICON::yosys::SerializationContext::parameter(1));
 
-    const Circuit imported = SILICON::yosys::deserialize(legalizeExpressions(exported.dump()));
-    const auto    restored = findComponent<Comparator>(imported);
+    const Circuit imported =
+        SILICON::yosys::deserialize(legalizeExpressions(exported.dump()));
+    const auto restored = findComponent<Comparator>(imported);
     ASSERT_TRUE(restored);
     EXPECT_EQ(restored->getPropertyValue<int>("size"), 5);
     EXPECT_EQ(restored->getPropertyValue<std::string>("mode"), mode);
@@ -446,7 +447,8 @@ TEST(YosysTest, CustomTechnologyCellsRoundTripToNativeComponents)
 #endif
 
   const auto roundTrip = [](const Component_ptr& component) {
-    return SILICON::yosys::deserialize(legalizeExpressions(exportComponent(component).dump()));
+    return SILICON::yosys::deserialize(
+        legalizeExpressions(exportComponent(component).dump()));
   };
 
   auto latch =
@@ -1021,8 +1023,8 @@ TEST(YosysTest, ExportsArithmeticCellsAndPreservesComponentProperties)
         EXPECT_EQ(cell.at("parameters").at("SIGNED"), sign ? "1" : "0");
         EXPECT_FALSE(cell.at("parameters").contains("A_SIGNED"));
         EXPECT_FALSE(cell.at("parameters").contains("B_SIGNED"));
-        EXPECT_EQ(
-            cell.at("connections").at(multiplication ? "PRODUCT" : "div").size(), 5);
+        EXPECT_EQ(cell.at("connections").at(multiplication ? "PRODUCT" : "div").size(),
+                  5);
       }
       const auto imported = SILICON::yosys::deserialize(design.dump());
       EXPECT_EQ(componentTypes(imported).count(multiplication ? "Multiplier" : "Divider"),
@@ -1057,7 +1059,7 @@ TEST(YosysTest, RejectsMalformedArithmeticTechnologyCells)
 {
   for (const auto& component : std::vector<Component_ptr>{
            std::make_shared<AdderNBits>(std::array<Bus, 2>{Bus(4), Bus(4)}, Bus(4),
-                                         std::make_shared<Wire>()),
+                                        std::make_shared<Wire>()),
            std::make_shared<Multiplier>(std::array<Bus, 2>{Bus(4), Bus(4)}, Bus(4)),
            std::make_shared<Divider>(std::array<Bus, 2>{Bus(4), Bus(4)}, Bus(4),
                                      Bus(4))}) {
@@ -1069,11 +1071,12 @@ TEST(YosysTest, RejectsMalformedArithmeticTechnologyCells)
                  std::runtime_error);
     auto missingOutput = design;
     onlyModule(missingOutput)["cells"].begin().value()["connections"].erase(
-        component->typeName() == AdderNBits::Type ? "SUM"
-        : component->typeName() == Multiplier::Type ? "PRODUCT" : "mod");
+        component->typeName() == AdderNBits::Type   ? "SUM"
+        : component->typeName() == Multiplier::Type ? "PRODUCT"
+                                                    : "mod");
     EXPECT_THROW((void)SILICON::yosys::deserialize(missingOutput.dump()),
                  std::runtime_error);
-    auto invalidFlag                                                           = design;
+    auto invalidFlag                                                         = design;
     onlyModule(invalidFlag)["cells"].begin().value()["parameters"]["SIGNED"] = "10";
     EXPECT_THROW((void)SILICON::yosys::deserialize(invalidFlag.dump()),
                  std::runtime_error);

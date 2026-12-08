@@ -32,7 +32,8 @@ QIcon categoryIcon(const SILICON::project::DocumentType type)
     case SILICON::project::DocumentCategory::Architecture: iconName = "cpu"; break;
     case SILICON::project::DocumentCategory::Binary: iconName = "file"; break;
   }
-  return Icon(QString::fromUtf8(iconName.data(), static_cast<qsizetype>(iconName.size())));
+  return Icon(
+      QString::fromUtf8(iconName.data(), static_cast<qsizetype>(iconName.size())));
 }
 
 QAction* makeAction(QObject* parent, const QIcon& icon, const QString& text,

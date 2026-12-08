@@ -77,7 +77,7 @@ namespace {
         const auto  expectedType  = renamedType == DocumentType::Circuit
                                         ? SILICON::core::SubcircuitComponent::Type
                                         : SILICON::core::Memory::Type;
-        auto       property     = properties->find(propertyName);
+        auto        property      = properties->find(propertyName);
         const auto& componentType = type->get_ref<const std::string&>();
         if (componentType == expectedType && property != properties->end()
             && property->is_string()

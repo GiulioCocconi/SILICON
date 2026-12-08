@@ -182,7 +182,7 @@ namespace {
       if (!wireJson.contains("wireId"))
         continue;
       const auto oldId = wireJson["wireId"].get<uint64_t>();
-      auto& newId = wireIdRemap[oldId];
+      auto&      newId = wireIdRemap[oldId];
       if (!newId)
         newId = GraphicalItem::generateUiId();
       wireJson["wireId"] = newId;
@@ -622,7 +622,7 @@ bool DiagramSceneSerializer::insertSelection(const nlohmann::json&    payload,
 
   scene.clearSelection();
 
-  const bool hasWires = !pendingWires.empty();
+  const bool hasWires      = !pendingWires.empty();
   const bool hasComponents = !pendingComponents.empty();
   addVisualComponents(scene, std::move(pendingComponents), true);
   addVisualWires(scene, scene.getWireManager(), std::move(pendingWires), true);

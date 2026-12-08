@@ -45,11 +45,11 @@
 #include <libavoid/qtgeomtypes.h>
 
 #include <core/circuit.hpp>
-#include <ui/circuit/diagram/scene/diagramScene.hpp>
-#include <ui/circuit/diagram/graphicalComponent.hpp>
-#include <ui/circuit/diagram/wireRouting.hpp>
 #include <ui/circuit/components/graphicalIO.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
+#include <ui/circuit/diagram/graphicalComponent.hpp>
+#include <ui/circuit/diagram/scene/diagramScene.hpp>
+#include <ui/circuit/diagram/wireRouting.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -328,7 +328,7 @@ namespace {
     };
 
     constexpr std::array    PORT_SIDES = {PortSide::LEFT, PortSide::RIGHT, PortSide::UP,
-                                         PortSide::DOWN};
+                                          PortSide::DOWN};
     std::vector<FanInGroup> groups;
 
     for (GraphicalLogicComponent* target : orderedComponents(placements, false)) {
@@ -574,7 +574,7 @@ namespace {
   preferredBoundaryIoOrientations(std::span<const RoutableConnection> connections)
   {
     constexpr std::array SIDE_PREFERENCE = {PortSide::RIGHT, PortSide::LEFT,
-                                           PortSide::DOWN, PortSide::UP};
+                                            PortSide::DOWN, PortSide::UP};
     std::unordered_map<GraphicalIO*, std::array<std::size_t, SIDE_PREFERENCE.size()>>
         votes;
 
@@ -1325,7 +1325,7 @@ namespace {
                              std::size_t routingOrder, std::size_t remainingAttempts)
   {
     constexpr int  MAX_PASSES = 2;
-    PlacementScore bestScore = scorePlacement(connections, best);
+    PlacementScore bestScore  = scorePlacement(connections, best);
 
     for (int pass = 0; pass < MAX_PASSES; ++pass) {
       bool                                  improved = false;

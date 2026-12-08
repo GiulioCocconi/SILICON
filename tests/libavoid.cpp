@@ -2,8 +2,8 @@
 
 #include "libavoid/libavoid.h"
 #include "libavoid/qtgeomtypes.h"
-#include "ui/circuit/diagram/wireRouting.hpp"
 #include "ui/circuit/diagram/interactiveWireRouter.hpp"
+#include "ui/circuit/diagram/wireRouting.hpp"
 
 #include <QPointF>
 #include <QPolygonF>
@@ -95,8 +95,8 @@ Avoid::ConnEnd pinnedTerminal(Avoid::Router& router, const QPointF position,
   else if (direction == Avoid::ConnDirUp)
     bounds.moveTop(position.y());
 
-  auto                   polygon    = Avoid::rectangleFromQRectF(bounds);
-  auto*                  shape      = new Avoid::ShapeRef(&router, polygon);
+  auto                   polygon      = Avoid::rectangleFromQRectF(bounds);
+  auto*                  shape        = new Avoid::ShapeRef(&router, polygon);
   constexpr unsigned int PIN_CLASS_ID = 1;
   new Avoid::ShapeConnectionPin(shape, PIN_CLASS_ID, position.x() - bounds.left(),
                                 position.y() - bounds.top(), false, 0.0, direction);
@@ -116,12 +116,11 @@ Avoid::ConnEnd pinnedTerminal(Avoid::ShapeRef* shape, const QRectF& bounds,
 
 TEST(InteractiveWireRouterTest, MovingPinnedComponentReroutesItsWire)
 {
-  InteractiveWireRouter router(
-      {{1, QRectF(-20, -10, 20, 20), {{0, 0}}},
-       {2, QRectF(100, -10, 20, 20), {{100, 0}}}},
-      {{11, 1, {{0, 0}, {100, 0}}}}, 10);
+  InteractiveWireRouter                 router({{1, QRectF(-20, -10, 20, 20), {{0, 0}}},
+                                                {2, QRectF(100, -10, 20, 20), {{100, 0}}}},
+                                               {{11, 1, {{0, 0}, {100, 0}}}}, 10);
   const std::vector<ComponentRouteMove> moves{{1, QRectF(0, -10, 20, 20)}};
-  const auto routed = router.routeComponents(moves);
+  const auto                            routed = router.routeComponents(moves);
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 1U);
   EXPECT_EQ(routed->front().points.front(), QPointF(20, 0));
@@ -135,10 +134,9 @@ TEST(InteractiveWireRouterTest, MovingComponentKeepsTwoAttachedWiresAtTheirPorts
       {{1, QRectF(-20, -20, 40, 40), {{0, -20}, {0, 20}}},
        {2, QRectF(-20, -100, 40, 20), {{0, -80}}},
        {3, QRectF(-20, 80, 40, 20), {{0, 80}}}},
-      {{11, 1, {{0, -20}, {0, -80}}},
-       {12, 2, {{0, 20}, {0, 80}}}}, 10);
+      {{11, 1, {{0, -20}, {0, -80}}}, {12, 2, {{0, 20}, {0, 80}}}}, 10);
   const std::vector<ComponentRouteMove> moves{{1, QRectF(0, -20, 40, 40)}};
-  const auto routed = router.routeComponents(moves);
+  const auto                            routed = router.routeComponents(moves);
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 2U);
   EXPECT_EQ((*routed)[0].points.front(), QPointF(20, -20));
@@ -152,11 +150,10 @@ TEST(InteractiveWireRouterTest, MovingComponentKeepsTwoAttachedWiresAtTheirPorts
 TEST(InteractiveWireRouterTest, PinnedPortInsidePaintBoundsStillMoves)
 {
   InteractiveWireRouter router(
-      {{1, QRectF(-20, -10, 21, 20), {{0, 0}}},
-       {2, QRectF(99, -10, 21, 20), {{100, 0}}}},
+      {{1, QRectF(-20, -10, 21, 20), {{0, 0}}}, {2, QRectF(99, -10, 21, 20), {{100, 0}}}},
       {{11, 1, {{0, 0}, {100, 0}}}}, 10);
   const std::vector<ComponentRouteMove> moves{{1, QRectF(0, -10, 21, 20)}};
-  const auto routed = router.routeComponents(moves);
+  const auto                            routed = router.routeComponents(moves);
   ASSERT_TRUE(routed);
   EXPECT_EQ(routed->front().points.front(), QPointF(20, 0));
   EXPECT_EQ(routed->front().points.back(), QPointF(100, 0));
@@ -164,13 +161,12 @@ TEST(InteractiveWireRouterTest, PinnedPortInsidePaintBoundsStillMoves)
 
 TEST(InteractiveWireRouterTest, PortOutsideCollisionBoundsKeepsItsPosition)
 {
-  InteractiveWireRouter router(
-      {{1, QRectF(0, -10, 90, 20), {{100, 0}}},
-       {2, QRectF(200, -10, 90, 20), {{200, 0}}}},
-      {{11, 1, {{100, 0}, {200, 0}}}}, 10);
+  InteractiveWireRouter                 router({{1, QRectF(0, -10, 90, 20), {{100, 0}}},
+                                                {2, QRectF(200, -10, 90, 20), {{200, 0}}}},
+                                               {{11, 1, {{100, 0}, {200, 0}}}}, 10);
   const std::vector<ComponentRouteMove> moves{{1, QRectF(20, -10, 90, 20)}};
   testing::internal::CaptureStderr();
-  const auto routed = router.routeComponents(moves);
+  const auto        routed      = router.routeComponents(moves);
   const std::string diagnostics = testing::internal::GetCapturedStderr();
   EXPECT_EQ(diagnostics.find("ShapeConnectionPin constructor"), std::string::npos)
       << diagnostics;
@@ -181,22 +177,20 @@ TEST(InteractiveWireRouterTest, PortOutsideCollisionBoundsKeepsItsPosition)
 
 TEST(InteractiveWireRouterTest, MovingComponentCannotRerouteUnattachedWire)
 {
-  InteractiveWireRouter router(
-      {{1, QRectF(40, 40, 20, 20), {}}},
-      {{11, 1, {{0, 0}, {100, 0}}}}, 10);
+  InteractiveWireRouter                 router({{1, QRectF(40, 40, 20, 20), {}}},
+                                               {{11, 1, {{0, 0}, {100, 0}}}}, 10);
   const std::vector<ComponentRouteMove> moves{{1, QRectF(40, -10, 20, 20)}};
   EXPECT_FALSE(router.routeComponents(moves));
 }
 
 TEST(InteractiveWireRouterTest, MovingComponentLeavesOtherNetFixed)
 {
-  const std::vector<QPointF> other{{0, 60}, {100, 60}};
-  InteractiveWireRouter router(
-      {{1, QRectF(-20, -10, 20, 20), {{0, 0}}},
-       {2, QRectF(100, -10, 20, 20), {{100, 0}}}},
-      {{11, 1, {{0, 0}, {100, 0}}}, {12, 2, other}}, 10);
+  const std::vector<QPointF>            other{{0, 60}, {100, 60}};
+  InteractiveWireRouter                 router({{1, QRectF(-20, -10, 20, 20), {{0, 0}}},
+                                                {2, QRectF(100, -10, 20, 20), {{100, 0}}}},
+                                               {{11, 1, {{0, 0}, {100, 0}}}, {12, 2, other}}, 10);
   const std::vector<ComponentRouteMove> moves{{1, QRectF(0, -10, 20, 20)}};
-  const auto routed = router.routeComponents(moves);
+  const auto                            routed = router.routeComponents(moves);
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 2U);
   EXPECT_EQ((*routed)[0].points.front(), QPointF(20, 0));
@@ -206,7 +200,7 @@ TEST(InteractiveWireRouterTest, MovingComponentLeavesOtherNetFixed)
 TEST(InteractiveWireRouterTest, BendAndEdgeUseLibavoidConstraints)
 {
   InteractiveWireRouter router({}, {{11, 1, {{0, 0}, {30, 0}, {30, 40}, {80, 40}}}}, 10);
-  const auto bend = router.routeWireBend(11, 1, QPointF(40, 20));
+  const auto            bend = router.routeWireBend(11, 1, QPointF(40, 20));
   ASSERT_TRUE(bend);
   EXPECT_TRUE(pointOnOrthogonalRoute(QPointF(40, 20), bend->front().points));
   EXPECT_EQ(bend->front().points.front(), QPointF(0, 0));
@@ -221,8 +215,8 @@ TEST(InteractiveWireRouterTest, BendAndEdgeUseLibavoidConstraints)
 
 TEST(InteractiveWireRouterTest, BranchFollowsDraggedTrunkEdge)
 {
-  InteractiveWireRouter router({},
-      {{11, 1, {{0, 0}, {100, 0}}}, {12, 1, {{50, 0}, {50, 50}}}}, 10);
+  InteractiveWireRouter router(
+      {}, {{11, 1, {{0, 0}, {100, 0}}}, {12, 1, {{50, 0}, {50, 50}}}}, 10);
   const auto routed = router.routeWireEdge(11, 0, QPointF(0, 20));
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 2U);
@@ -233,8 +227,8 @@ TEST(InteractiveWireRouterTest, BranchFollowsDraggedTrunkEdge)
 
 TEST(InteractiveWireRouterTest, DraggingBranchEndpointLeavesTrunkInPlace)
 {
-  InteractiveWireRouter router({},
-      {{11, 1, {{0, 0}, {100, 0}}}, {12, 1, {{50, 0}, {50, 50}}}}, 10);
+  InteractiveWireRouter router(
+      {}, {{11, 1, {{0, 0}, {100, 0}}}, {12, 1, {{50, 0}, {50, 50}}}}, 10);
   const auto routed = router.routeWireEndpoint(12, 0, QPointF(70, 20));
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 2U);
@@ -247,9 +241,11 @@ TEST(InteractiveWireRouterTest, DraggingBranchEndpointLeavesTrunkInPlace)
 TEST(InteractiveWireRouterTest, DraggingBranchFromSplitTrunkLeavesBothArmsInPlace)
 {
   InteractiveWireRouter router({},
-      {{11, 1, {{0, 0}, {50, 0}}}, {12, 1, {{50, 0}, {100, 0}}},
-       {13, 1, {{50, 0}, {50, 50}}}}, 10);
-  const auto routed = router.routeWireEndpoint(13, 0, QPointF(70, 20));
+                               {{11, 1, {{0, 0}, {50, 0}}},
+                                {12, 1, {{50, 0}, {100, 0}}},
+                                {13, 1, {{50, 0}, {50, 50}}}},
+                               10);
+  const auto            routed = router.routeWireEndpoint(13, 0, QPointF(70, 20));
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 3U);
   EXPECT_EQ((*routed)[0].points, (std::vector<QPointF>{{0, 0}, {50, 0}}));
@@ -261,8 +257,8 @@ TEST(InteractiveWireRouterTest, DraggingBranchFromSplitTrunkLeavesBothArmsInPlac
 
 TEST(InteractiveWireRouterTest, DraggingDetachedEndpointBackOntoWire)
 {
-  InteractiveWireRouter router({},
-      {{11, 1, {{0, 0}, {100, 0}}}, {12, 2, {{70, 20}, {70, 50}}}}, 10);
+  InteractiveWireRouter router(
+      {}, {{11, 1, {{0, 0}, {100, 0}}}, {12, 2, {{70, 20}, {70, 50}}}}, 10);
   const auto routed = router.routeWireEndpoint(12, 0, QPointF(70, 0));
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 2U);
@@ -274,7 +270,7 @@ TEST(InteractiveWireRouterTest, DraggingDetachedEndpointBackOntoWire)
 TEST(InteractiveWireRouterTest, TerminalEdgeAddsDoglegWithoutMovingTerminals)
 {
   InteractiveWireRouter router({}, {{11, 1, {{0, 0}, {60, 0}}}}, 10);
-  const auto routed = router.routeWireEdge(11, 0, QPointF(0, 20));
+  const auto            routed = router.routeWireEdge(11, 0, QPointF(0, 20));
   ASSERT_TRUE(routed);
   EXPECT_EQ(routed->front().points.front(), QPointF(0, 0));
   EXPECT_EQ(routed->front().points.back(), QPointF(60, 0));
@@ -283,11 +279,10 @@ TEST(InteractiveWireRouterTest, TerminalEdgeAddsDoglegWithoutMovingTerminals)
 
 TEST(InteractiveWireRouterTest, TerminalEdgeDragRejectsWrongPortDirections)
 {
-  InteractiveWireRouter router(
-      {{1, QRectF(-20, -10, 20, 20), {{0, 0}}},
-       {2, QRectF(100, -10, 20, 20), {{100, 0}}}},
-      {{11, 1, {{0, 0}, {100, 0}}}}, 10);
-  const auto routed = router.routeWireEdge(11, 0, QPointF(0, 20));
+  InteractiveWireRouter router({{1, QRectF(-20, -10, 20, 20), {{0, 0}}},
+                                {2, QRectF(100, -10, 20, 20), {{100, 0}}}},
+                               {{11, 1, {{0, 0}, {100, 0}}}}, 10);
+  const auto            routed = router.routeWireEdge(11, 0, QPointF(0, 20));
   // Translating the complete terminal span would leave both ports vertically,
   // although their outward directions are horizontal.
   EXPECT_FALSE(routed);
@@ -296,9 +291,8 @@ TEST(InteractiveWireRouterTest, TerminalEdgeDragRejectsWrongPortDirections)
 TEST(InteractiveWireRouterTest, DragLeavesAnotherNetFixed)
 {
   const std::vector<QPointF> other{{0, 60}, {100, 60}};
-  InteractiveWireRouter router({},
-      {{11, 1, {{0, 0}, {100, 0}}}, {12, 2, other}}, 10);
-  const auto routed = router.routeWireEdge(11, 0, QPointF(0, 20));
+  InteractiveWireRouter router({}, {{11, 1, {{0, 0}, {100, 0}}}, {12, 2, other}}, 10);
+  const auto            routed = router.routeWireEdge(11, 0, QPointF(0, 20));
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 2U);
   EXPECT_EQ((*routed)[1].points, other);
@@ -307,7 +301,7 @@ TEST(InteractiveWireRouterTest, DragLeavesAnotherNetFixed)
 TEST(InteractiveWireRouterTest, PreviewsAlwaysStartFromOriginalGeometry)
 {
   const std::vector<QPointF> original{{0, 0}, {30, 0}, {30, 40}, {80, 40}};
-  InteractiveWireRouter router({}, {{11, 1, original}}, 10);
+  InteractiveWireRouter      router({}, {{11, 1, original}}, 10);
 
   const auto first = router.routeWireBend(11, 1, QPointF(40, 20));
   ASSERT_TRUE(first);
@@ -322,13 +316,13 @@ TEST(InteractiveWireRouterTest, PreviewsAlwaysStartFromOriginalGeometry)
 
 TEST(InteractiveWireRouterTest, MovedPortKeepsFanoutJunctionAttached)
 {
-  InteractiveWireRouter router(
-      {{1, QRectF(-20, -10, 20, 20), {{0, 0}}}},
-      {{11, 1, {{0, 0}, {50, 0}}},
-       {12, 1, {{50, 0}, {50, 40}}},
-       {13, 1, {{50, 0}, {100, 0}}}}, 10);
+  InteractiveWireRouter                 router({{1, QRectF(-20, -10, 20, 20), {{0, 0}}}},
+                                               {{11, 1, {{0, 0}, {50, 0}}},
+                                                {12, 1, {{50, 0}, {50, 40}}},
+                                                {13, 1, {{50, 0}, {100, 0}}}},
+                                               10);
   const std::vector<ComponentRouteMove> moves{{1, QRectF(0, -10, 20, 20)}};
-  const auto routed = router.routeComponents(moves);
+  const auto                            routed = router.routeComponents(moves);
   ASSERT_TRUE(routed);
   ASSERT_EQ(routed->size(), 3U);
   EXPECT_EQ((*routed)[0].points.front(), QPointF(20, 0));
@@ -340,7 +334,7 @@ TEST(InteractiveWireRouterTest, MovedPortKeepsFanoutJunctionAttached)
 TEST(WireRoutingTest, NormalizationPreservesIntentionalRetracedEdges)
 {
   const std::vector<QPointF> route{{0, 0}, {20, 0}, {0, 0}, {0, 30}};
-  const auto normalized = canonicalizeOrthogonalRoute(route);
+  const auto                 normalized = canonicalizeOrthogonalRoute(route);
   EXPECT_EQ(normalized, route);
   EXPECT_EQ(canonicalizeOrthogonalRoute(normalized), normalized);
 }
@@ -353,15 +347,15 @@ TEST(WireRoutingTest, SelfIntersectionAllowsConnectedBendsButRejectsCrossings)
       std::vector<QPointF>{{0, 0}, {40, 0}, {40, 0}, {40, 20}}));
   EXPECT_TRUE(orthogonalRouteSelfIntersects(
       std::vector<QPointF>{{0, 0}, {40, 0}, {40, 40}, {20, 40}, {20, -20}}));
-  EXPECT_TRUE(orthogonalRouteSelfIntersects(
-      std::vector<QPointF>{{0, 0}, {40, 0}, {0, 0}}));
+  EXPECT_TRUE(
+      orthogonalRouteSelfIntersects(std::vector<QPointF>{{0, 0}, {40, 0}, {0, 0}}));
   EXPECT_TRUE(orthogonalRouteSelfIntersects(
       std::vector<QPointF>{{0, 0}, {40, 0}, {40, 40}, {0, 40}, {0, 0}}));
 }
 
 TEST(WireRoutingTest, DetectsOnlyObstacleInteriorCrossings)
 {
-  const std::vector<QRectF> obstacles{QRectF(20, 20, 20, 20)};
+  const std::vector<QRectF>  obstacles{QRectF(20, 20, 20, 20)};
   const std::vector<QPointF> alongBoundary{{0, 20}, {60, 20}};
   const std::vector<QPointF> acrossInterior{{0, 30}, {60, 30}};
   EXPECT_FALSE(orthogonalRouteCrossesObstacleInterior(alongBoundary, obstacles));
@@ -561,11 +555,11 @@ TEST(WireRoutingTest, RoutesAroundBufferedObstacle)
 
 TEST(WireRoutingTest, ConnectsPortsInsideBufferedComponentBounds)
 {
-  const QPointF start(80, 20);
-  const QPointF end(180, 20);
-  const std::vector<QRectF> obstacles = {
-      QRectF(-25, -5, 110, 50), QRectF(175, -5, 110, 50)};
-  const auto route = routeOrthogonalWire(start, end, obstacles, 10);
+  const QPointF             start(80, 20);
+  const QPointF             end(180, 20);
+  const std::vector<QRectF> obstacles = {QRectF(-25, -5, 110, 50),
+                                         QRectF(175, -5, 110, 50)};
+  const auto                route     = routeOrthogonalWire(start, end, obstacles, 10);
 
   ASSERT_GE(route.size(), 2U);
   EXPECT_EQ(route.front(), start);
@@ -1234,16 +1228,17 @@ class CancellingRouter : public Avoid::Router {
 public:
   CancellingRouter() : Router(Avoid::OrthogonalRouting) {}
   unsigned checks = 0, cancelAt = 2;
-  unsigned phase = Avoid::TransactionPhaseRouteSearch;
-  bool completed = false;
-  bool shouldContinueTransactionWithProgress(unsigned, unsigned current,
-                                             unsigned, double) override {
+  unsigned phase     = Avoid::TransactionPhaseRouteSearch;
+  bool     completed = false;
+  bool     shouldContinueTransactionWithProgress(unsigned, unsigned current, unsigned,
+                                                 double) override
+  {
     if (current == Avoid::TransactionPhaseCompleted)
       completed = true;
     return current != phase || ++checks < cancelAt;
   }
 };
-}
+}  // namespace
 
 TEST(LibavoidCancellation, SearchCleansUpAndCanRetry)
 {
@@ -1265,14 +1260,14 @@ TEST(LibavoidCancellation, SearchCleansUpAndCanRetry)
 TEST(LibavoidCancellation, SeparationRestoresCompleteRoutes)
 {
   CancellingRouter router;
-  router.phase = Avoid::TransactionPhaseOrthogonalNudgingY;
+  router.phase    = Avoid::TransactionPhaseOrthogonalNudgingY;
   router.cancelAt = 100000;
   router.setRoutingOption(Avoid::performOrthogonalNudging, false);
   auto* conn = new Avoid::ConnRef(&router, Avoid::ConnEnd(Avoid::Point(0, 0)),
                                   Avoid::ConnEnd(Avoid::Point(100, 100)));
   router.processTransaction();
-  auto original = conn->displayRoute();
-  router.checks = 0;
+  auto original   = conn->displayRoute();
+  router.checks   = 0;
   router.cancelAt = 2;
   EXPECT_FALSE(router.separateOrthogonalRouteGroups({{conn}}, 10));
   EXPECT_TRUE(router.transactionAborted());

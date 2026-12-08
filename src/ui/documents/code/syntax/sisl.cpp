@@ -58,8 +58,8 @@ namespace {
           CodeSyntaxStyle::Comment, R"(/\*)", R"(\*/)", {}, TODO_RULES, true},
       CodeSyntaxRegionRule{
           CodeSyntaxStyle::Comment, R"(//)", R"($)", {}, TODO_RULES, false},
-      CodeSyntaxRegionRule{CodeSyntaxStyle::String, R"(")", R"(")", R"(\\.)", ESCAPE_RULES,
-                           false},
+      CodeSyntaxRegionRule{CodeSyntaxStyle::String, R"(")", R"(")", R"(\\.)",
+                           ESCAPE_RULES, false},
   };
 
   [[nodiscard]] std::string sislIndentationFor(const CodeIndentationContext& context)

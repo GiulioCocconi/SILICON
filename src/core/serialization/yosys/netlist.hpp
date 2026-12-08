@@ -40,7 +40,6 @@ class Component;
 
 namespace SILICON::yosys {
 
-
 using Json = nlohmann::ordered_json;
 
 /**

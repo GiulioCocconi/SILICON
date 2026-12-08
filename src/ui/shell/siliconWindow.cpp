@@ -107,9 +107,9 @@ SiliconWindow::SiliconWindow()
   layout->setContentsMargins(5, 5, 5, 5);
   centralWidget->setLayout(layout);
 
-  documentDock = new QDockWidget(this);
-  propertyDock = new QDockWidget(this);
-  logDock      = new QDockWidget(this);
+  documentDock             = new QDockWidget(this);
+  propertyDock             = new QDockWidget(this);
+  logDock                  = new QDockWidget(this);
   windowLifetime->docks[0] = documentDock;
   windowLifetime->docks[1] = propertyDock;
   windowLifetime->docks[2] = logDock;
@@ -150,33 +150,38 @@ SiliconWindow::SiliconWindow()
   circuitEditor->scene()->setUndoStack(undoStack.get());
   interactionController = std::make_unique<DiagramInteractionController>(
       projectSession, *circuitEditor, *componentCatalogOverlay, *undoStack, *this);
-  documentController = std::make_unique<ProjectDocumentController>(projectSession, *workspace, *projectTree,
-                                    *componentCatalogOverlay, *undoStack, this);
-  architectureController = std::make_unique<ArchitectureController>(projectSession, *workspace, *documentController, this);
+  documentController = std::make_unique<ProjectDocumentController>(
+      projectSession, *workspace, *projectTree, *componentCatalogOverlay, *undoStack,
+      this);
+  architectureController = std::make_unique<ArchitectureController>(
+      projectSession, *workspace, *documentController, this);
   circuitEditor->scene()->setDocumentNavigator(documentController.get());
-  callbacks.connect(documentController.get(), &ProjectDocumentController::activeDocumentChanged,
-          [this](const QString&, SILICON::project::DocumentCategory) {
-            refreshActiveDocumentUi();
-          });
-  callbacks.connect(documentController.get(), &ProjectDocumentController::projectDocumentsChanged,
+  callbacks.connect(documentController.get(),
+                    &ProjectDocumentController::activeDocumentChanged,
+                    [this](const QString&, SILICON::project::DocumentCategory) {
+                      refreshActiveDocumentUi();
+                    });
+  callbacks.connect(documentController.get(),
+                    &ProjectDocumentController::projectDocumentsChanged,
                     [this] { refreshProjectUi(); });
 
   aboutDialog = new AboutDialog("SILICON", this);
 
-  fileController = std::make_unique<ProjectFileController>(projectSession, *workspace,
-                                             *documentController, *undoStack, this);
+  fileController = std::make_unique<ProjectFileController>(
+      projectSession, *workspace, *documentController, *undoStack, this);
   callbacks.connect(fileController.get(), &ProjectFileController::projectChanged,
                     [this] { refreshProjectUi(); });
-  propertyPanel = std::make_unique<PropertyPanel>(propertyDock, circuitEditor->scene(), projectTree, undoStack.get(),
-                        projectSession.currentProjectInfo, projectSession.currentFileName,
-                        [this] { documentController->rebuildTree(); });
+  propertyPanel = std::make_unique<PropertyPanel>(
+      propertyDock, circuitEditor->scene(), projectTree, undoStack.get(),
+      projectSession.currentProjectInfo, projectSession.currentFileName,
+      [this] { documentController->rebuildTree(); });
 
   actionSet = std::make_unique<WindowActions>(*this, projectSession, *workspace);
   actionSet->createActions();
   callbacks.connect(circuitEditor->scene(), &DiagramScene::selectionChanged,
                     [this] { selectionChanged(); });
-  waveformController = std::make_unique<WaveformController>(projectSession, *circuitEditor->scene(),
-                                              *documentController, this);
+  waveformController = std::make_unique<WaveformController>(
+      projectSession, *circuitEditor->scene(), *documentController, this);
   wireActions();
   actionSet->applyStoredSettings();
   actionSet->createMenus();
@@ -194,7 +199,7 @@ SiliconWindow::SiliconWindow()
                     [this] { workspace->zoomActiveDocument(false); });
   callbacks.connect(zoomInAct, &QAction::triggered,
                     [this] { workspace->zoomActiveDocument(true); });
-  const auto speedControl          = new SimulationSpeedControl(this);
+  const auto speedControl = new SimulationSpeedControl(this);
   callbacks.connect(circuitEditor->scene(), &DiagramScene::modeChanged,
                     [speedControl](DiagramScene::InteractionMode mode) {
                       speedControl->setSimulationActive(
@@ -241,7 +246,7 @@ void SiliconWindow::wireActions()
   connect(actionSet->project.open, &QAction::triggered, fileController.get(),
           &ProjectFileController::open);
   callbacks.connect(actionSet->project.save, &QAction::triggered,
-          [this] { fileController->save(); });
+                    [this] { fileController->save(); });
   callbacks.connect(actionSet->project.exportImage, &QAction::triggered,
                     [this] { exportImage(); });
   callbacks.connect(actionSet->project.exit, &QAction::triggered, [this] { close(); });
@@ -253,12 +258,12 @@ void SiliconWindow::wireActions()
           &ProjectDocumentController::createCircuit);
   connect(actionSet->documents.newCodeFile, &QAction::triggered, documentController.get(),
           &ProjectDocumentController::createCodeFile);
-  connect(actionSet->documents.newArchitecture, &QAction::triggered, documentController.get(),
-          &ProjectDocumentController::createArchitecture);
-  connect(actionSet->documents.newBinaryFile, &QAction::triggered, documentController.get(),
-          &ProjectDocumentController::createBinaryFile);
-  connect(actionSet->documents.codeConversion, &QAction::triggered, documentController.get(),
-          &ProjectDocumentController::convertActiveDocument);
+  connect(actionSet->documents.newArchitecture, &QAction::triggered,
+          documentController.get(), &ProjectDocumentController::createArchitecture);
+  connect(actionSet->documents.newBinaryFile, &QAction::triggered,
+          documentController.get(), &ProjectDocumentController::createBinaryFile);
+  connect(actionSet->documents.codeConversion, &QAction::triggered,
+          documentController.get(), &ProjectDocumentController::convertActiveDocument);
 
   // Editor subsystems own the commands they implement, so they wire their own actions.
   interactionController->bindActions(actionSet->circuit);
@@ -388,7 +393,8 @@ void SiliconWindow::initializeProjectTree()
 
   callbacks.connect(projectTree, &QTreeWidget::itemSelectionChanged,
                     [this] { projectTreeSelectionChanged(); });
-  callbacks.connect(projectTree, &QTreeWidget::customContextMenuRequested,
+  callbacks.connect(
+      projectTree, &QTreeWidget::customContextMenuRequested,
       [this](const QPoint& position) { showProjectTreeContextMenu(position); });
 }
 

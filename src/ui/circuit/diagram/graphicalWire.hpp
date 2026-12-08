@@ -34,7 +34,6 @@
 
 #include <nlohmann/json.hpp>
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 
@@ -82,7 +81,9 @@ public:
 
   /** @brief Returns the connection error, or no value when the net has no error. */
   [[nodiscard]] std::optional<QString> getConnectionError() const
-  { return connectionError; }
+  {
+    return connectionError;
+  }
 
   /**
    * @brief Adds a segment to this wire.
@@ -188,7 +189,7 @@ public:
   WireManager* getManager() const { return manager; }
 
 private:
-  uint64_t routeId;
+  uint64_t               routeId;
   std::optional<QString> connectionError;
   /** @brief The logical bus */
   Bus bus;
@@ -309,13 +310,13 @@ public:
    * @param localPos The position to check
    * @return Index of nearest point, or no value outside the grab radius
    */
-  [[nodiscard]] std::optional<size_t>       pointIndexAt(QPointF localPos) const;
+  [[nodiscard]] std::optional<size_t> pointIndexAt(QPointF localPos) const;
   /**
    * @brief Finds the first edge within the grab radius of a local position.
    * @param localPos Position in segment coordinates.
    * @return Index of the edge's first point, or no value when no edge is hit.
    */
-  [[nodiscard]] std::optional<size_t>       edgeIndexAt(QPointF localPos) const;
+  [[nodiscard]] std::optional<size_t> edgeIndexAt(QPointF localPos) const;
 
   /** @brief Checks if first endpoint is a junction */
   [[nodiscard]] bool isFirstPointJunction() const { return firstJunction; }

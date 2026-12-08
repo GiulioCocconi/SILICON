@@ -55,160 +55,162 @@ namespace {
     return PortPositioning::Manual;
   }
 
-[[nodiscard]] GraphicalSubcircuitPortMetadata parsePort(const nlohmann::json& json)
-{
-  // Port coordinates in JSON are relative to the rectangle top-left, in grid units.
-  return {.name     = json.value("name", std::string()),
-          .position = gridToPixels(QPoint(json.value("x", 0), json.value("y", 0))),
-          .busSize  = static_cast<unsigned int>(std::max(1, json.value("busSize", 1))),
-          .id       = json.contains("id") ? deserializePortId(json.at("id")) : 0};
-}
+  [[nodiscard]] GraphicalSubcircuitPortMetadata parsePort(const nlohmann::json& json)
+  {
+    // Port coordinates in JSON are relative to the rectangle top-left, in grid units.
+    return {.name     = json.value("name", std::string()),
+            .position = gridToPixels(QPoint(json.value("x", 0), json.value("y", 0))),
+            .busSize  = static_cast<unsigned int>(std::max(1, json.value("busSize", 1))),
+            .id       = json.contains("id") ? deserializePortId(json.at("id")) : 0};
+  }
 
-[[nodiscard]] nlohmann::json portToJson(const GraphicalSubcircuitPortMetadata& port)
-{
-  // Keep project files grid-based even though QGraphicsItems consume pixels.
-  const auto gridPosition = pixelsToGrid(port.position);
-  nlohmann::json result       = {{"name", port.name},
-                                 {"x", gridPosition.x()},
-                                 {"y", gridPosition.y()},
-                                 {"busSize", port.busSize}};
-  if (port.id != 0)
-    result["id"] = port.id;
-  return result;
-}
+  [[nodiscard]] nlohmann::json portToJson(const GraphicalSubcircuitPortMetadata& port)
+  {
+    // Keep project files grid-based even though QGraphicsItems consume pixels.
+    const auto     gridPosition = pixelsToGrid(port.position);
+    nlohmann::json result       = {{"name", port.name},
+                                   {"x", gridPosition.x()},
+                                   {"y", gridPosition.y()},
+                                   {"busSize", port.busSize}};
+    if (port.id != 0)
+      result["id"] = port.id;
+    return result;
+  }
 
-struct PortDefinition {
-  std::string  name;
-  unsigned int busSize;
-  uint64_t     id;
-};
+  struct PortDefinition {
+    std::string  name;
+    unsigned int busSize;
+    uint64_t     id;
+  };
 
-// Visual positions affect display-name suffixes only. Semantic order and widths
-// always come from the core interface, including ports that share the same wires.
-[[nodiscard]] std::vector<PortDefinition>
-portDefinitions(const std::vector<CircuitPort>& ports, const nlohmann::json& document,
-                bool inputPort)
-{
-  std::unordered_map<VertexDescriptor, QPoint> positions;
-  if (const auto visual = document.find("visual");
-      visual != document.end() && visual->is_object()) {
-    if (const auto components = visual->find("components");
-        components != visual->end() && components->is_array()) {
-      for (const auto& component : *components) {
-        const auto vertex   = component.find("vertexId");
-        const auto position = component.find("position");
-        if (vertex != component.end() && vertex->is_number_integer()
-            && position != component.end() && position->is_object()) {
-          positions.emplace(vertex->get<VertexDescriptor>(),
-                            QPoint(static_cast<int>(position->value("x", 0.0)),
-                                   static_cast<int>(position->value("y", 0.0))));
+  // Visual positions affect display-name suffixes only. Semantic order and widths
+  // always come from the core interface, including ports that share the same wires.
+  [[nodiscard]] std::vector<PortDefinition>
+  portDefinitions(const std::vector<CircuitPort>& ports, const nlohmann::json& document,
+                  bool inputPort)
+  {
+    std::unordered_map<VertexDescriptor, QPoint> positions;
+    if (const auto visual = document.find("visual");
+        visual != document.end() && visual->is_object()) {
+      if (const auto components = visual->find("components");
+          components != visual->end() && components->is_array()) {
+        for (const auto& component : *components) {
+          const auto vertex   = component.find("vertexId");
+          const auto position = component.find("position");
+          if (vertex != component.end() && vertex->is_number_integer()
+              && position != component.end() && position->is_object()) {
+            positions.emplace(vertex->get<VertexDescriptor>(),
+                              QPoint(static_cast<int>(position->value("x", 0.0)),
+                                     static_cast<int>(position->value("y", 0.0))));
+          }
         }
       }
     }
-  }
 
-  std::vector<std::size_t> visualOrder(ports.size());
-  std::iota(visualOrder.begin(), visualOrder.end(), 0);
-  auto position = [&](std::size_t index) {
-    const auto vertex = ports[index].boundaryVertex;
-    const auto it     = vertex ? positions.find(*vertex) : positions.end();
-    return it == positions.end() ? QPoint{} : it->second;
-  };
-  std::ranges::stable_sort(visualOrder, [&](std::size_t lhs, std::size_t rhs) {
-    const auto a = position(lhs);
-    const auto b = position(rhs);
-    return a.y() != b.y() ? a.y() < b.y() : a.x() < b.x();
-  });
-
-  std::vector<PortDefinition>          definitions(ports.size());
-  std::unordered_map<std::string, int> seenNames;
-  for (const auto index : visualOrder) {
-    const auto& port = ports[index];
-    auto        name =
-        port.name.empty() ? std::string(inputPort ? "input" : "output") : port.name;
-    const int seen = seenNames[name]++;
-    if (seen != 0)
-      name = std::format("{}{}", name, seen + 1);
-    definitions[index] = {
-        .name    = std::move(name),
-        .busSize = static_cast<unsigned int>(std::max<std::size_t>(1, port.bus.size())),
-        .id      = port.id};
-  }
-  return definitions;
-}
-
-[[nodiscard]] std::optional<std::size_t>
-findMatchingPort(const PortDefinition& definition, std::size_t index,
-                 const std::vector<GraphicalSubcircuitPortMetadata>& fallbackPorts,
-                 const std::vector<bool>&                            usedFallback)
-{
-  const auto candidates = std::views::iota(std::size_t{0}, fallbackPorts.size());
-  auto       find       = [&](const auto& predicate) -> std::optional<std::size_t> {
-    const auto match = std::ranges::find_if(candidates, [&](std::size_t candidate) {
-      return !usedFallback[candidate] && predicate(fallbackPorts[candidate]);
+    std::vector<std::size_t> visualOrder(ports.size());
+    std::iota(visualOrder.begin(), visualOrder.end(), 0);
+    auto position = [&](std::size_t index) {
+      const auto vertex = ports[index].boundaryVertex;
+      const auto it     = vertex ? positions.find(*vertex) : positions.end();
+      return it == positions.end() ? QPoint{} : it->second;
+    };
+    std::ranges::stable_sort(visualOrder, [&](std::size_t lhs, std::size_t rhs) {
+      const auto a = position(lhs);
+      const auto b = position(rhs);
+      return a.y() != b.y() ? a.y() < b.y() : a.x() < b.x();
     });
-    if (match == candidates.end())
-      return std::nullopt;
-    return *match;
-  };
 
-  if (definition.id != 0) {
-    if (const auto match =
-            find([&](const auto& port) { return port.id == definition.id; }))
+    std::vector<PortDefinition>          definitions(ports.size());
+    std::unordered_map<std::string, int> seenNames;
+    for (const auto index : visualOrder) {
+      const auto& port = ports[index];
+      auto        name =
+          port.name.empty() ? std::string(inputPort ? "input" : "output") : port.name;
+      const int seen = seenNames[name]++;
+      if (seen != 0)
+        name = std::format("{}{}", name, seen + 1);
+      definitions[index] = {
+          .name    = std::move(name),
+          .busSize = static_cast<unsigned int>(std::max<std::size_t>(1, port.bus.size())),
+          .id      = port.id};
+    }
+    return definitions;
+  }
+
+  [[nodiscard]] std::optional<std::size_t>
+  findMatchingPort(const PortDefinition& definition, std::size_t index,
+                   const std::vector<GraphicalSubcircuitPortMetadata>& fallbackPorts,
+                   const std::vector<bool>&                            usedFallback)
+  {
+    const auto candidates = std::views::iota(std::size_t{0}, fallbackPorts.size());
+    auto       find       = [&](const auto& predicate) -> std::optional<std::size_t> {
+      const auto match = std::ranges::find_if(candidates, [&](std::size_t candidate) {
+        return !usedFallback[candidate] && predicate(fallbackPorts[candidate]);
+      });
+      if (match == candidates.end())
+        return std::nullopt;
+      return *match;
+    };
+
+    if (definition.id != 0) {
+      if (const auto match =
+              find([&](const auto& port) { return port.id == definition.id; }))
+        return match;
+    }
+
+    if (const auto match = find([&](const auto& port) {
+          return port.id == 0 && port.name == definition.name;
+        }))
       return match;
+
+    if (index < fallbackPorts.size() && !usedFallback[index]
+        && fallbackPorts[index].id == 0)
+      return index;
+    return std::nullopt;
   }
 
-  if (const auto match = find(
-          [&](const auto& port) { return port.id == 0 && port.name == definition.name; }))
-    return match;
+  [[nodiscard]] std::vector<GraphicalSubcircuitPortMetadata>
+  synchronizePorts(const std::vector<PortDefinition>& definitions,
+                   const GraphicalSubcircuitMetadata& fallbackMetadata,
+                   const GraphicalSubcircuitMetadata& metadata, bool inputPort)
+  {
+    const auto& fallbackPorts =
+        inputPort ? fallbackMetadata.inputs : fallbackMetadata.outputs;
+    std::vector<GraphicalSubcircuitPortMetadata> synchronized;
+    synchronized.reserve(definitions.size());
+    std::vector<bool> usedFallback(fallbackPorts.size(), false);
+    const bool        layoutChanged = metadata.widthHeight != fallbackMetadata.widthHeight
+                               || definitions.size() != fallbackPorts.size();
+    for (std::size_t i = 0; i < definitions.size(); ++i) {
+      const auto& definition = definitions[i];
+      const auto  match = findMatchingPort(definition, i, fallbackPorts, usedFallback);
 
-  if (index < fallbackPorts.size() && !usedFallback[index]
-      && fallbackPorts[index].id == 0)
-    return index;
-  return std::nullopt;
-}
+      // A reorder alone keeps each identity's pin location. Automatic positions
+      // reflow when the shape or port count changes; manual positions never reflow.
+      const bool placeAutomatically =
+          !match || (metadata.positioning == PortPositioning::Automatic && layoutChanged);
+      const QPoint position = placeAutomatically
+                                  ? automaticPortPosition(metadata.widthHeight, inputPort,
+                                                          i, definitions.size())
+                                  : fallbackPorts[*match].position;
+      if (match)
+        usedFallback[*match] = true;
 
-[[nodiscard]] std::vector<GraphicalSubcircuitPortMetadata>
-synchronizePorts(const std::vector<PortDefinition>& definitions,
-                 const GraphicalSubcircuitMetadata& fallbackMetadata,
-                 const GraphicalSubcircuitMetadata& metadata, bool inputPort)
-{
-  const auto& fallbackPorts =
-      inputPort ? fallbackMetadata.inputs : fallbackMetadata.outputs;
-  std::vector<GraphicalSubcircuitPortMetadata> synchronized;
-  synchronized.reserve(definitions.size());
-  std::vector<bool> usedFallback(fallbackPorts.size(), false);
-  const bool        layoutChanged = metadata.widthHeight != fallbackMetadata.widthHeight
-                             || definitions.size() != fallbackPorts.size();
-  for (std::size_t i = 0; i < definitions.size(); ++i) {
-    const auto& definition = definitions[i];
-    const auto  match      = findMatchingPort(definition, i, fallbackPorts, usedFallback);
+      synchronized.push_back({.name     = definition.name,
+                              .position = position,
+                              .busSize  = definition.busSize,
+                              .id       = definition.id});
+    }
 
-    // A reorder alone keeps each identity's pin location. Automatic positions
-    // reflow when the shape or port count changes; manual positions never reflow.
-    const bool placeAutomatically =
-        !match || (metadata.positioning == PortPositioning::Automatic && layoutChanged);
-    const QPoint position = placeAutomatically
-                                ? automaticPortPosition(metadata.widthHeight, inputPort,
-                                                        i, definitions.size())
-                                : fallbackPorts[*match].position;
-    if (match)
-      usedFallback[*match] = true;
-
-    synchronized.push_back({.name     = definition.name,
-                            .position = position,
-                            .busSize  = definition.busSize,
-                            .id       = definition.id});
+    return synchronized;
   }
 
-  return synchronized;
-}
-
-[[nodiscard]] std::string fallbackPortName(const bool inputPort, const std::size_t index)
-{
-  const std::string base = inputPort ? "input" : "output";
-  return index == 0 ? base : std::format("{}{}", base, index + 1);
-}
+  [[nodiscard]] std::string fallbackPortName(const bool        inputPort,
+                                             const std::size_t index)
+  {
+    const std::string base = inputPort ? "input" : "output";
+    return index == 0 ? base : std::format("{}{}", base, index + 1);
+  }
 
 }  // namespace
 

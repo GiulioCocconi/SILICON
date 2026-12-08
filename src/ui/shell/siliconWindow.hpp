@@ -144,18 +144,18 @@ private:
   QDockWidget* logDock = nullptr;
 
   /** @brief Borrowed handles into the workspace and Qt widget hierarchy. */
-  ProjectTree*                  projectTree            = nullptr;
-  LogSideView* logSideView = nullptr;
-  CircuitEditor*   circuitEditor = nullptr;
+  ProjectTree*             projectTree             = nullptr;
+  LogSideView*             logSideView             = nullptr;
+  CircuitEditor*           circuitEditor           = nullptr;
   ComponentCatalogOverlay* componentCatalogOverlay = nullptr;
-  AboutDialog* aboutDialog = nullptr;
+  AboutDialog*             aboutDialog             = nullptr;
 
   /** @brief Allows the close event triggered after an accepted dirty-file prompt. */
   bool closeAfterSaveConfirmation = false;
 
   // Declaration order is lifetime order: the session and history outlive the
   // editors, and the document navigator remains available during scene teardown.
-  ProjectSession projectSession;
+  ProjectSession                                projectSession;
   std::unique_ptr<QUndoStack>                   undoStack;
   std::unique_ptr<ProjectDocumentController>    documentController;
   std::unique_ptr<EditorWorkspace>              workspace;

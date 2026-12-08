@@ -98,8 +98,8 @@ public:
 
   /** @brief Outcome of a cancellable simulator operation. */
   enum class RunResult {
-    Completed,       /**< The requested operation completed normally */
-    Cancelled,       /**< The caller requested cancellation */
+    Completed,        /**< The requested operation completed normally */
+    Cancelled,        /**< The caller requested cancellation */
     StepLimitReached, /**< The configured simulation step limit was reached */
     Yielded           /**< A runSlice batch budget was consumed; work remains */
   };
@@ -342,8 +342,7 @@ private:
     Component_weakPtr source;
   };
 
-  using StagedTransitions = std::unordered_map<PendingTransitionKey,
-                                               StagedWireTransition,
+  using StagedTransitions = std::unordered_map<PendingTransitionKey, StagedWireTransition,
                                                PendingTransitionKeyHash>;
 
   struct StagedCyclicWire {
@@ -356,10 +355,10 @@ private:
 
   struct CyclicStaging {
     // Compiled output-wire slots are reused; only dirty slots are visited at commit.
-    std::vector<Wire_ptr>                 wires;
+    std::vector<Wire_ptr>                     wires;
     std::unordered_map<uint64_t, std::size_t> indices;
-    std::vector<StagedCyclicWire>         writes;
-    std::vector<std::size_t>             dirtyWires;
+    std::vector<StagedCyclicWire>             writes;
+    std::vector<std::size_t>                  dirtyWires;
   };
 
   struct ExecutionStep {
@@ -392,9 +391,9 @@ private:
   /** @brief Priority queue of timed events sorted by time */
   std::priority_queue<TimedEvent, std::vector<TimedEvent>, std::greater<>> eventQueue;
 
-  std::unordered_map<WakeupId, Component_weakPtr>           wakeupRegistrations;
-  std::unordered_set<const Component*>                      compiledComponents;
-  WakeupId                                                  nextWakeupId = 1;
+  std::unordered_map<WakeupId, Component_weakPtr> wakeupRegistrations;
+  std::unordered_set<const Component*>            compiledComponents;
+  WakeupId                                        nextWakeupId = 1;
 
   /** @brief Batch-local writes collected while scheduled components are evaluated. */
   StagedTransitions* activeTimedTransitions = nullptr;
@@ -423,7 +422,7 @@ private:
   std::vector<CircuitWriter::NamedBus> traceBuses;
 
   /** @brief Optional callback for live waveform viewers */
-  TraceSink traceSink;
+  TraceSink                            traceSink;
   std::optional<std::vector<BusValue>> previousTraceValues;
 
   /** @brief Whether configured tracing currently records simulation snapshots. */
@@ -465,7 +464,7 @@ private:
                              const Component_weakPtr& source);
 
   [[nodiscard]] bool commitStagedCyclicTransitions(CyclicStaging& staging);
-  void discardStagedCyclicTransitions(CyclicStaging& staging);
+  void               discardStagedCyclicTransitions(CyclicStaging& staging);
 
   [[nodiscard]] std::vector<Bus> commitStagedSequentialTransitions(
       std::unordered_map<uint64_t, State>& previousWireStates);
@@ -488,8 +487,8 @@ private:
                                            const CancellationCheck& isCancelled = {});
 
   [[nodiscard]] bool evaluateExecutionPlan(std::span<const ExecutionStep> steps,
-                                           const Context&                  context,
-                                           const CancellationCheck&        isCancelled = {});
+                                           const Context&                 context,
+                                           const CancellationCheck& isCancelled = {});
 
   [[nodiscard]] bool evaluateExecutionSteps(const ExecutionStepSet&  steps,
                                             const Context&           context,
@@ -512,8 +511,8 @@ private:
    */
   [[nodiscard]] RunResult
   evaluateExecutionPlanAndTrace(std::span<const ExecutionStep> steps,
-                                const Context&                  context,
-                                const CancellationCheck&        isCancelled = {});
+                                const Context&                 context,
+                                const CancellationCheck&       isCancelled = {});
 };
 
 }  // namespace SILICON::simulation

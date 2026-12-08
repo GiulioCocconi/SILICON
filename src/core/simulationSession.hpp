@@ -124,7 +124,7 @@ public:
   /**
    * @brief Returns the current runtime simulator time.
    */
-  [[nodiscard]] uint64_t getCurrentTime() const;
+  [[nodiscard]] uint64_t                getCurrentTime() const;
   [[nodiscard]] std::optional<uint64_t> nextEventTime();
 
 private:

@@ -60,16 +60,17 @@ CodeDocumentEditor::CodeDocumentEditor(ProjectSession& session, QWidget* parent,
 {
   const auto& historyChanged   = notifications.historyChanged;
   const auto& editStateChanged = notifications.editStateChanged;
-  callbacks.connect(codeEditor->document(), &QTextDocument::modificationChanged, [this](bool modified) {
-                     if (modified && codeEditor->fileType())
-                       dirty = true;
-                   });
+  callbacks.connect(codeEditor->document(), &QTextDocument::modificationChanged,
+                    [this](bool modified) {
+                      if (modified && codeEditor->fileType())
+                        dirty = true;
+                    });
   callbacks.connect(codeEditor.get(), &QPlainTextEdit::undoAvailable,
-                   [historyChanged](bool) { historyChanged(); });
+                    [historyChanged](bool) { historyChanged(); });
   callbacks.connect(codeEditor.get(), &QPlainTextEdit::redoAvailable,
-                   [historyChanged](bool) { historyChanged(); });
+                    [historyChanged](bool) { historyChanged(); });
   callbacks.connect(codeEditor.get(), &QPlainTextEdit::selectionChanged,
-                   [editStateChanged] { editStateChanged(); });
+                    [editStateChanged] { editStateChanged(); });
 }
 CodeDocumentEditor::~CodeDocumentEditor() = default;
 
@@ -172,19 +173,19 @@ BinaryDocumentEditor::BinaryDocumentEditor(ProjectSession& session, QWidget* par
   : session(session), binaryEditor(std::make_unique<BinaryEditor>(parent))
 {
   const auto& historyChanged = notifications.historyChanged;
-  callbacks.connect(binaryEditor->history(), &QUndoStack::cleanChanged,
-                   [this](bool clean) {
-                     const auto type = SILICON::project::documentTypeForPath(
-                         this->session.activeDocumentPath);
-                     if (!clean && type
-                         && SILICON::project::categoryOf(*type)
-                                == SILICON::project::DocumentCategory::Binary)
-                       dirty = true;
-                   });
+  callbacks.connect(
+      binaryEditor->history(), &QUndoStack::cleanChanged, [this](bool clean) {
+        const auto type =
+            SILICON::project::documentTypeForPath(this->session.activeDocumentPath);
+        if (!clean && type
+            && SILICON::project::categoryOf(*type)
+                   == SILICON::project::DocumentCategory::Binary)
+          dirty = true;
+      });
   callbacks.connect(binaryEditor->history(), &QUndoStack::canUndoChanged,
-                   [historyChanged](bool) { historyChanged(); });
+                    [historyChanged](bool) { historyChanged(); });
   callbacks.connect(binaryEditor->history(), &QUndoStack::canRedoChanged,
-                   [historyChanged](bool) { historyChanged(); });
+                    [historyChanged](bool) { historyChanged(); });
 }
 BinaryDocumentEditor::~BinaryDocumentEditor() = default;
 
@@ -195,10 +196,10 @@ QWidget* BinaryDocumentEditor::widget() const noexcept
 std::shared_ptr<PreparedEditorDocument>
 BinaryDocumentEditor::prepare(const SILICON::project::Document& document)
 {
-  auto result      = std::make_shared<PreparedBinary>();
-  const auto& bytes       = document.getContents<std::vector<std::uint8_t>>();
-  result->contents        = QByteArray(reinterpret_cast<const char*>(bytes.data()),
-                                       static_cast<qsizetype>(bytes.size()));
+  auto        result = std::make_shared<PreparedBinary>();
+  const auto& bytes  = document.getContents<std::vector<std::uint8_t>>();
+  result->contents   = QByteArray(reinterpret_cast<const char*>(bytes.data()),
+                                  static_cast<qsizetype>(bytes.size()));
   return result;
 }
 void BinaryDocumentEditor::apply(const PreparedEditorDocument& prepared)
@@ -213,7 +214,7 @@ void BinaryDocumentEditor::flush(const std::string& path)
 {
   if (!binaryEditor->isModified())
     return;
-  const auto& data = binaryEditor->data();
+  const auto& data  = binaryEditor->data();
   const auto* first = reinterpret_cast<const std::uint8_t*>(data.constData());
   session.projectContext.upsertDocument(
       {path, std::vector<std::uint8_t>(first, first + data.size())});
@@ -260,26 +261,29 @@ bool BinaryDocumentEditor::canRedo() const
 ArchitectureDocumentEditor::ArchitectureDocumentEditor(ProjectSession&     session,
                                                        QWidget*            parent,
                                                        EditorNotifications notifications)
-  : session(session), architectureWorkspace(std::make_unique<ArchitectureWorkspace>(parent))
+  : session(session),
+    architectureWorkspace(std::make_unique<ArchitectureWorkspace>(parent))
 {
   const auto& historyChanged   = notifications.historyChanged;
   const auto& editStateChanged = notifications.editStateChanged;
-  callbacks.connect(architectureWorkspace.get(), &ArchitectureWorkspace::documentModified, [this] { dirty = true; });
+  callbacks.connect(architectureWorkspace.get(), &ArchitectureWorkspace::documentModified,
+                    [this] { dirty = true; });
   for (const auto& [type, editor] : architectureWorkspace->editors()) {
     callbacks.connect(editor, &QPlainTextEdit::undoAvailable,
-                     [historyChanged](bool) { historyChanged(); });
+                      [historyChanged](bool) { historyChanged(); });
     callbacks.connect(editor, &QPlainTextEdit::redoAvailable,
-                     [historyChanged](bool) { historyChanged(); });
+                      [historyChanged](bool) { historyChanged(); });
     callbacks.connect(editor, &QPlainTextEdit::selectionChanged,
-                     [editStateChanged] { editStateChanged(); });
+                      [editStateChanged] { editStateChanged(); });
   }
   // Selecting a tab swaps the editor owning the architecture document, and the visualizer
   // tab replaces editing altogether, so a tab change alters both what can be undone and
   // which editing commands apply.
-  callbacks.connect(architectureWorkspace.get(), &QTabWidget::currentChanged, [historyChanged, editStateChanged](int) {
-                     historyChanged();
-                     editStateChanged();
-                   });
+  callbacks.connect(architectureWorkspace.get(), &QTabWidget::currentChanged,
+                    [historyChanged, editStateChanged](int) {
+                      historyChanged();
+                      editStateChanged();
+                    });
 }
 ArchitectureDocumentEditor::~ArchitectureDocumentEditor() = default;
 

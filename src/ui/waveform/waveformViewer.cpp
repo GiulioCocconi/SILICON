@@ -448,7 +448,8 @@ quint64 Canvas::timeOrigin() const
 int Canvas::xForTime(const quint64 time) const
 {
   const auto offset = time > timeOrigin() ? time - timeOrigin() : 0;
-  return WAVEFORM_LEFT_INSET + static_cast<int>(std::lround(
+  return WAVEFORM_LEFT_INSET
+         + static_cast<int>(std::lround(
              std::min(offset * pixelsPerTick,
                       static_cast<double>(std::numeric_limits<int>::max() - 256))));
 }
@@ -510,9 +511,7 @@ void Canvas::paintEvent(QPaintEvent* event)
   painter.setPen(gridPen);
   painter.drawLine(0, RULER_HEIGHT_PX - 1, width(), RULER_HEIGHT_PX - 1);
 
-  const auto visibleTimeForX = [this](int x) -> quint64 {
-    return timeForX(x);
-  };
+  const auto visibleTimeForX = [this](int x) -> quint64 { return timeForX(x); };
   if (!traceSamples)
     return;
 
@@ -935,15 +934,18 @@ Viewer::Viewer(QWidget* parent) : QWidget(parent)
                     [this](int index) { setSelectedSignalIndex(index); });
   callbacks.connect(canvas, &Canvas::signalSelected,
                     [this](int index) { setSelectedSignalIndex(index); });
-  callbacks.connect(signalList, &SignalListWidget::signalContextMenuRequested,
+  callbacks.connect(
+      signalList, &SignalListWidget::signalContextMenuRequested,
       [this](int index, QPoint position) { showSignalFormatMenu(index, position); });
-  callbacks.connect(canvas, &Canvas::signalContextMenuRequested,
+  callbacks.connect(
+      canvas, &Canvas::signalContextMenuRequested,
       [this](int index, QPoint position) { showSignalFormatMenu(index, position); });
-  callbacks.connect(canvas, &Canvas::editIntervalChanged,
-          [this](const int signalIndex, const quint64 startTime, const quint64 endTime) {
-            setSelectedSignalIndex(signalIndex);
-            setEditIntervalFields(startTime, endTime);
-          });
+  callbacks.connect(
+      canvas, &Canvas::editIntervalChanged,
+      [this](const int signalIndex, const quint64 startTime, const quint64 endTime) {
+        setSelectedSignalIndex(signalIndex);
+        setEditIntervalFields(startTime, endTime);
+      });
   callbacks.connect(canvas, &Canvas::editIntervalSelected,
                     [this](int index, quint64 start, quint64 end) {
                       promptEditIntervalValue(index, start, end);
@@ -1157,7 +1159,7 @@ void Viewer::promptEditIntervalValue(int signalIndex, quint64 startTime, quint64
 
   setEditIntervalFields(startTime, endTime);
 
-  const std::size_t      width = SILICON::waveform::signalWidth(trace, signalIndex);
+  const std::size_t width = SILICON::waveform::signalWidth(trace, signalIndex);
   if (width <= 1) {
     SILICON::ui::inputDialog::getItem(
         this, tr("Input Value"),

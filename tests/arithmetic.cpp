@@ -76,8 +76,8 @@ TEST(ArithmeticTest, ExtenderSupportsUnsignedSignedAndNarrowingModes)
 
 TEST(ArithmeticTest, ShifterUsesBusValueShiftSemantics)
 {
-  Bus value(4), amount(8), output(4);
-  auto shifter = std::make_shared<Shifter>(value, amount, output);
+  Bus       value(4), amount(8), output(4);
+  auto      shifter = std::make_shared<Shifter>(value, amount, output);
   Simulator sim(std::make_shared<Circuit>(Component_set{shifter}));
   sim.setBus(value, valueFor(value, 9));
   sim.setBus(amount, valueFor(amount, 1));
@@ -111,7 +111,8 @@ TEST(ArithmeticTest, ShifterValidatesAndResizesBuses)
   EXPECT_EQ(shifter->outputBuses()[0].size(), 6);
   EXPECT_THROW(shifter->setProperty("size", 0), std::invalid_argument);
   EXPECT_THROW(shifter->setProperty("amountSize", 0), std::invalid_argument);
-  EXPECT_THROW(shifter->setProperty("mode", std::string("invalid")), std::invalid_argument);
+  EXPECT_THROW(shifter->setProperty("mode", std::string("invalid")),
+               std::invalid_argument);
   EXPECT_THROW((void)Shifter(Bus(4), Bus(2), Bus(3)), std::invalid_argument);
 }
 

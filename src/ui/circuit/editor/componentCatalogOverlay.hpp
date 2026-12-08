@@ -39,45 +39,45 @@ class QLineEdit;
 class QTableWidget;
 
 namespace SILICON::ui {
-  using namespace SILICON::core;
+using namespace SILICON::core;
 
-  class DiagramScene;
+class DiagramScene;
 
-  class ComponentCatalogOverlay : public QWidget {
-  public:
-    struct CatalogRow {
-      std::string                          guiType;
-      ComponentRegistry::ComponentMetadata metadata;
-      PropertyMap                          initialProperties;
-    };
-
-    explicit ComponentCatalogOverlay(DiagramScene*                          scene,
-                                     const SILICON::project::DocumentStore& documents,
-                                     const CircuitResolver*                 resolver,
-                                     QWidget* parent = nullptr);
-
-    void open();
-    void dismiss();
-
-  protected:
-    void keyPressEvent(QKeyEvent* event) override;
-
-  private:
-    void rebuildRows();
-    void addCategoryRow(ComponentRegistry::ComponentCategory category);
-    void addComponentRow(const CatalogRow& rowData);
-    void activateRow(int row);
-    void selectFirstComponentRow();
-    void resizeCatalogColumns();
-    [[nodiscard]] static QStringList searchableFields(const CatalogRow& rowData);
-
-    DiagramScene*                          diagramScene = nullptr;
-    const SILICON::project::DocumentStore& documents;
-    const CircuitResolver*                 resolver;
-    QLineEdit*                             searchInput = nullptr;
-    QTableWidget*                          table       = nullptr;
-    std::vector<CatalogRow>                catalogRows;
-    CallbackScope                          callbacks;
+class ComponentCatalogOverlay : public QWidget {
+public:
+  struct CatalogRow {
+    std::string                          guiType;
+    ComponentRegistry::ComponentMetadata metadata;
+    PropertyMap                          initialProperties;
   };
+
+  explicit ComponentCatalogOverlay(DiagramScene*                          scene,
+                                   const SILICON::project::DocumentStore& documents,
+                                   const CircuitResolver*                 resolver,
+                                   QWidget* parent = nullptr);
+
+  void open();
+  void dismiss();
+
+protected:
+  void keyPressEvent(QKeyEvent* event) override;
+
+private:
+  void rebuildRows();
+  void addCategoryRow(ComponentRegistry::ComponentCategory category);
+  void addComponentRow(const CatalogRow& rowData);
+  void activateRow(int row);
+  void selectFirstComponentRow();
+  void resizeCatalogColumns();
+  [[nodiscard]] static QStringList searchableFields(const CatalogRow& rowData);
+
+  DiagramScene*                          diagramScene = nullptr;
+  const SILICON::project::DocumentStore& documents;
+  const CircuitResolver*                 resolver;
+  QLineEdit*                             searchInput = nullptr;
+  QTableWidget*                          table       = nullptr;
+  std::vector<CatalogRow>                catalogRows;
+  CallbackScope                          callbacks;
+};
 
 }  // namespace SILICON::ui

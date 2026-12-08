@@ -76,21 +76,19 @@ class GUIComponentFactory;
 class SceneLoadPlan;
 
 struct NetConnection {
-  unsigned int width = 1;
-  std::vector<Port*> affectedPorts;
+  unsigned int           width = 1;
+  std::vector<Port*>     affectedPorts;
   std::optional<QString> error;
 
   /** @brief Returns whether this net has no connection error. */
-  [[nodiscard]] bool isValid() const
-  {
-    return !error.has_value();
-  }
+  [[nodiscard]] bool isValid() const { return !error.has_value(); }
 };
 
 struct ConnectionReport {
   std::vector<NetConnection> nets;
   /** @brief Returns whether every net in the report has no connection error. */
-  [[nodiscard]] bool valid() const {
+  [[nodiscard]] bool valid() const
+  {
     return std::ranges::all_of(nets, [](const auto& net) { return net.isValid(); });
   }
 };
@@ -250,9 +248,9 @@ public:
   /** @brief Grid cell size in scene units */
   static constexpr int GRID_SIZE = SILICON::ui::GRID_SIZE;
 
-  [[nodiscard]] QUndoStack*              getUndoStack() const { return undoStack; }
-  [[nodiscard]] WireManager&             getWireManager() { return wireManager; }
-  [[nodiscard]] const WireManager&       getWireManager() const { return wireManager; }
+  [[nodiscard]] QUndoStack*        getUndoStack() const { return undoStack; }
+  [[nodiscard]] WireManager&       getWireManager() { return wireManager; }
+  [[nodiscard]] const WireManager& getWireManager() const { return wireManager; }
   /**
    * @brief Starts dragging the wire handle hit at a local position.
    * @param segment Segment whose handle is being dragged.
@@ -269,7 +267,8 @@ public:
   void cancelWireDrag();
   /** @brief Returns whether the segment owns the active wire drag. */
   [[nodiscard]] bool isDraggingWire(const GraphicalWireSegment* segment) const;
-  /** @brief Commits the component gesture and returns its before and after wire routes. */
+  /** @brief Commits the component gesture and returns its before and after wire routes.
+   */
   [[nodiscard]] std::vector<WireRouteChange> finishComponentDrag();
   /**
    * @brief Applies recorded wire routes and rebuilds connectivity.
@@ -379,14 +378,17 @@ public:
   void                         unregisterGraphicalItem(GraphicalItem* item);
   [[nodiscard]] bool itemCollisionChecksEnabled() const { return isItemCollisionEnabled; }
   void setItemCollisionChecksEnabled(bool enabled) { isItemCollisionEnabled = enabled; }
-  /** @brief Returns whether the component participates in an active component or mixed drag. */
+  /** @brief Returns whether the component participates in an active component or mixed
+   * drag. */
   [[nodiscard]] bool isDraggingComponent(const GraphicalComponent* component) const;
   /** @brief Returns whether a wire was attached to the component when its drag began. */
-  [[nodiscard]] bool isWireAttachedToDraggedComponent(
-      const GraphicalComponent* component, const GraphicalWire* wire) const;
-  /** @brief Returns whether the selection includes a wire and a component, or multiple wires. */
+  [[nodiscard]] bool isWireAttachedToDraggedComponent(const GraphicalComponent* component,
+                                                      const GraphicalWire* wire) const;
+  /** @brief Returns whether the selection includes a wire and a component, or multiple
+   * wires. */
   [[nodiscard]] bool hasWireGroupSelection() const;
-  /** @brief Commits a mixed selection drag and returns topology and net changes for undo. */
+  /** @brief Commits a mixed selection drag and returns topology and net changes for undo.
+   */
   [[nodiscard]] WireEndpointEdit finishMixedDrag();
 
   /**
@@ -520,7 +522,8 @@ public slots:
   const ConnectionReport& currentConnectionReport();
   /** @brief Marks connections dirty and schedules one refresh on the event loop. */
   void requestConnectionsRefresh();
-  /** @brief Rebuilds the connection report, logical bindings, and visual error markers. */
+  /** @brief Rebuilds the connection report, logical bindings, and visual error markers.
+   */
   void refreshConnections();
 
 signals:
@@ -577,13 +580,14 @@ private:
    * @brief Lifecycle helper methods for interaction modes.
    */
   [[nodiscard]] bool isWireCompletionPoint(QPointF scenePoint) const;
-  /** @brief Updates the route preview for the wire being drawn toward a scene position. */
-  void               updateWirePreview(QPointF scenePoint);
-  void               finalizeWireCreation();
-  void               enterComponentPlacingMode();
-  void               exitComponentPlacingMode();
-  bool               enterSimulationMode();
-  void               exitSimulationMode();
+  /** @brief Updates the route preview for the wire being drawn toward a scene position.
+   */
+  void updateWirePreview(QPointF scenePoint);
+  void finalizeWireCreation();
+  void enterComponentPlacingMode();
+  void exitComponentPlacingMode();
+  bool enterSimulationMode();
+  void exitSimulationMode();
 
   /**
    * @brief Handles mouse movement for wire/component dragging.
@@ -638,57 +642,64 @@ private:
   bool suppressNextComponentSearch = false;
 
   /** @brief Wire segment being drawn */
-  GraphicalWireSegment* wireSegmentToBeDrawn = nullptr;
-  bool wirePreviewRouteValid = true;
+  GraphicalWireSegment* wireSegmentToBeDrawn  = nullptr;
+  bool                  wirePreviewRouteValid = true;
 
   /** @brief Component search box */
   ComponentSearchBox* csb = nullptr;
 
   /** @brief Wire manager for wire topology */
-  WireManager wireManager;
+  WireManager      wireManager;
   ConnectionReport connectionReport;
-  bool connectionReportDirty = true;
-  bool refreshingConnections = false;
-  bool connectionRefreshScheduled = false;
+  bool             connectionReportDirty      = true;
+  bool             refreshingConnections      = false;
+  bool             connectionRefreshScheduled = false;
   /** @brief Inspects the combined wire group for width and driver compatibility. */
-  [[nodiscard]] NetConnection inspectConnection(const std::vector<GraphicalWire*>& wires) const;
+  [[nodiscard]] NetConnection
+  inspectConnection(const std::vector<GraphicalWire*>& wires) const;
 
-  /** @brief Creates a router snapshot from current components, routes, and electrical vertices. */
+  /** @brief Creates a router snapshot from current components, routes, and electrical
+   * vertices. */
   [[nodiscard]] std::unique_ptr<InteractiveWireRouter> makeInteractiveRouter() const;
   /** @brief Resolves a scene position to a nearby port, wire, or grid point. */
   [[nodiscard]] QPointF resolveWireTarget(QPointF scenePoint) const;
-  /** @brief Captures selected component positions, attached wires, and routing geometry. */
+  /** @brief Captures selected component positions, attached wires, and routing geometry.
+   */
   void beginComponentDrag();
-  /** @brief Previews component moves and restores the last valid positions if routing fails. */
+  /** @brief Previews component moves and restores the last valid positions if routing
+   * fails. */
   void updateComponentDrag();
   /** @brief Restores original component positions and wire geometry. */
   void cancelComponentDrag();
-  /** @brief Captures item positions, attached wires, and topology for a mixed selection drag. */
+  /** @brief Captures item positions, attached wires, and topology for a mixed selection
+   * drag. */
   void beginMixedDrag();
   /** @brief Validates mixed selection movement and retains the last valid positions. */
   void updateMixedDrag();
   /** @brief Restores original item positions and clears the mixed drag state. */
   void cancelMixedDrag();
   struct RouteEditState;
-  /** @brief Applies preview routes while recording original geometry in the edit state. */
+  /** @brief Applies preview routes while recording original geometry in the edit state.
+   */
   void applyRoutingPreview(const std::vector<RoutedSegment>& routes,
-                           RouteEditState& state);
+                           RouteEditState&                   state);
 
   struct RouteEditState {
     struct Contact {
-      uint64_t segmentId;
-      bool first;
-      uint64_t neighborId = 0;
-      GraphicalComponent* component = nullptr;
-      Port* port = nullptr;
+      uint64_t            segmentId;
+      bool                first;
+      uint64_t            neighborId = 0;
+      GraphicalComponent* component  = nullptr;
+      Port*               port       = nullptr;
     };
     std::vector<std::pair<uint64_t, std::vector<QPointF>>> originals;
-    WireManager* manager = nullptr;
-    std::vector<std::unique_ptr<WireManager::Edit>> edits;
-    std::vector<Contact> contacts;
-    std::map<uint64_t, WireManager::SegmentTopology> topologyBefore;
-    std::map<uint64_t, WireEndpointEdit::NetState> netBefore;
-    /** @brief Captures existing endpoint contacts, topology, and net identities for the gesture. */
+    WireManager*                                           manager = nullptr;
+    std::vector<std::unique_ptr<WireManager::Edit>>        edits;
+    std::vector<Contact>                                   contacts;
+    std::map<uint64_t, WireManager::SegmentTopology>       topologyBefore;
+    std::map<uint64_t, WireEndpointEdit::NetState>         netBefore;
+    /** @brief Captures existing endpoint contacts, topology, and net identities for the
+     * gesture. */
     void captureContacts(const DiagramScene& scene);
     /** @brief Records a segment's original route and creates its preview edit once. */
     void remember(WireManager& manager, GraphicalWireSegment* segment);
@@ -696,38 +707,40 @@ private:
     void cancel();
     /** @brief Commits pending segment edits as a batch and rebuilds changed topology. */
     void commit(WireManager& manager);
-    /** @brief Returns before and after snapshots for routes changed during the gesture. */
+    /** @brief Returns before and after snapshots for routes changed during the gesture.
+     */
     [[nodiscard]] std::vector<WireRouteChange> changes(const DiagramScene& scene) const;
   };
 
   struct ComponentDragState {
-    std::unique_ptr<InteractiveWireRouter> router;
+    std::unique_ptr<InteractiveWireRouter>               router;
     std::vector<std::pair<GraphicalComponent*, QPointF>> initialPositions;
     std::vector<std::pair<GraphicalComponent*, QPointF>> validPositions;
     std::unordered_map<const GraphicalComponent*,
-                       std::unordered_set<const GraphicalWire*>> attachedWires;
+                       std::unordered_set<const GraphicalWire*>>
+                   attachedWires;
     RouteEditState routes;
   } componentDrag;
 
   struct MixedDragItem {
     GraphicalItem* item = nullptr;
-    QPointF originalPosition;
-    QPointF validPosition;
+    QPointF        originalPosition;
+    QPointF        validPosition;
   };
   std::vector<MixedDragItem> mixedDrag;
-  std::unordered_map<const GraphicalComponent*,
-                     std::unordered_set<const GraphicalWire*>> mixedDragAttachedWires;
+  std::unordered_map<const GraphicalComponent*, std::unordered_set<const GraphicalWire*>>
+                                                   mixedDragAttachedWires;
   std::map<uint64_t, WireManager::SegmentTopology> mixedDragTopologyBefore;
-  std::map<uint64_t, WireEndpointEdit::NetState> mixedDragNetBefore;
+  std::map<uint64_t, WireEndpointEdit::NetState>   mixedDragNetBefore;
 
   struct WireDragState {
-    GraphicalWireSegment* segment = nullptr;
-    WireDragKind type = WireDragKind::Bend;
-    size_t index = 0;
-    QPointF start;
-    std::vector<QPointF> originalPoints;
+    GraphicalWireSegment*                  segment = nullptr;
+    WireDragKind                           type    = WireDragKind::Bend;
+    size_t                                 index   = 0;
+    QPointF                                start;
+    std::vector<QPointF>                   originalPoints;
     std::unique_ptr<InteractiveWireRouter> router;
-    RouteEditState routes;
+    RouteEditState                         routes;
   } wireDrag;
 
   /** @brief Last placed component type for repeat placement */

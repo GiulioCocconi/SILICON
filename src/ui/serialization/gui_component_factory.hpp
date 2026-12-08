@@ -32,7 +32,6 @@
 #include <string_view>
 #include <vector>
 
-
 namespace SILICON::ui {
 class GraphicalComponent;
 
@@ -63,7 +62,7 @@ public:
   using Factory = std::function<std::unique_ptr<GraphicalComponent>(QGraphicsItem*)>;
 
   struct EntryMetadata {
-    std::string coreType;
+    std::string                                     coreType;
     std::optional<SILICON::core::ComponentMetadata> graphicalMetadata = std::nullopt;
   };
 

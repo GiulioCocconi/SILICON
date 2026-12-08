@@ -108,11 +108,12 @@ namespace {
   QPointF snappedEdgePoint(const QPointF point, const QPointF a, const QPointF b)
   {
     if (a.x() == b.x()) {
-      return {a.x(), std::clamp(gridCoordinate(point.y()),
-                               std::min(a.y(), b.y()), std::max(a.y(), b.y()))};
+      return {a.x(), std::clamp(gridCoordinate(point.y()), std::min(a.y(), b.y()),
+                                std::max(a.y(), b.y()))};
     }
-    return {std::clamp(gridCoordinate(point.x()),
-                       std::min(a.x(), b.x()), std::max(a.x(), b.x())), a.y()};
+    return {std::clamp(gridCoordinate(point.x()), std::min(a.x(), b.x()),
+                       std::max(a.x(), b.x())),
+            a.y()};
   }
 
 }  // namespace
@@ -152,8 +153,9 @@ DiagramScene::DiagramScene(QObject* parent) : QGraphicsScene(parent)
 
   wireManager.setChangedCallback([this](const WireManager::Change change) {
     const auto flags = static_cast<uint8_t>(change);
-    if (!(flags & (static_cast<uint8_t>(WireManager::Change::Connectivity)
-                   | static_cast<uint8_t>(WireManager::Change::Electrical)))) {
+    if (!(flags
+          & (static_cast<uint8_t>(WireManager::Change::Connectivity)
+             | static_cast<uint8_t>(WireManager::Change::Electrical)))) {
       update();
       return;
     }
@@ -222,7 +224,7 @@ namespace {
     return components;
   }
 
-  void assignDefaultComponentName(const QGraphicsScene& scene,
+  void assignDefaultComponentName(const QGraphicsScene&    scene,
                                   GraphicalLogicComponent& component)
   {
     const auto defaultName =
@@ -327,8 +329,8 @@ QPointF DiagramScene::resolveWireTarget(const QPointF scenePoint) const
   // when the anchors lie outside the component's collision or painted shape.
   const auto nearby = items(query, Qt::IntersectsItemBoundingRect);
 
-  const auto& registeredSegments = wireManager.getSegments();
-  const GraphicalWireSegment* bestSegment = nullptr;
+  const auto&                 registeredSegments = wireManager.getSegments();
+  const GraphicalWireSegment* bestSegment        = nullptr;
 
   auto updateBest = [&](const QPointF candidate, const qreal distance,
                         const GraphicalWireSegment* segment = nullptr) {
@@ -441,11 +443,11 @@ std::unique_ptr<InteractiveWireRouter> DiagramScene::makeInteractiveRouter() con
 }
 
 void DiagramScene::applyRoutingPreview(const std::vector<RoutedSegment>& routes,
-                                       RouteEditState& state)
+                                       RouteEditState&                   state)
 {
   for (const auto& route : routes) {
-    auto* segment = category_cast<GraphicalWireSegment>(
-        findGraphicalItemByUiId(route.id), ItemCategory::WireSegment);
+    auto* segment = category_cast<GraphicalWireSegment>(findGraphicalItemByUiId(route.id),
+                                                        ItemCategory::WireSegment);
     if (!segment)
       continue;
     std::vector<QPointF> local;
@@ -459,14 +461,14 @@ void DiagramScene::applyRoutingPreview(const std::vector<RoutedSegment>& routes,
   }
 }
 
-void DiagramScene::RouteEditState::remember(WireManager& manager,
+void DiagramScene::RouteEditState::remember(WireManager&          manager,
                                             GraphicalWireSegment* segment)
 {
   this->manager = &manager;
   const auto id = segment->getUiId();
-  if (std::ranges::find_if(originals, [id](const auto& entry) {
-        return entry.first == id;
-      }) != originals.end())
+  if (std::ranges::find_if(originals,
+                           [id](const auto& entry) { return entry.first == id; })
+      != originals.end())
     return;
   edits.push_back(std::make_unique<WireManager::Edit>(manager, segment));
   originals.emplace_back(id, segment->getPoints());
@@ -491,22 +493,24 @@ void DiagramScene::RouteEditState::captureContacts(const DiagramScene& scene)
     if (points.size() < 2)
       continue;
     for (const bool first : {true, false}) {
-      const QPointF endpoint = first ? points.front() : points.back();
-      const auto ownTopology = scene.getWireManager().topologyFor(segment->getUiId());
+      const QPointF  endpoint    = first ? points.front() : points.back();
+      const auto     ownTopology = scene.getWireManager().topologyFor(segment->getUiId());
       const uint64_t vertex = first ? ownTopology.firstVertex : ownTopology.lastVertex;
       for (const auto* other : segments) {
         if (other == segment)
           continue;
         const auto otherTopology = scene.getWireManager().topologyFor(other->getUiId());
-        if (vertex && (otherTopology.firstVertex == vertex
-                       || otherTopology.lastVertex == vertex
-                       || std::ranges::any_of(otherTopology.junctions,
-                           [vertex](const auto& junction) { return junction.first == vertex; })))
+        if (vertex
+            && (otherTopology.firstVertex == vertex || otherTopology.lastVertex == vertex
+                || std::ranges::any_of(
+                    otherTopology.junctions,
+                    [vertex](const auto& junction) { return junction.first == vertex; })))
           contacts.push_back({segment->getUiId(), first, other->getUiId()});
       }
 
       for (auto* item : scene.items()) {
-        auto* component = category_cast<GraphicalComponent>(item, ItemCategory::Component);
+        auto* component =
+            category_cast<GraphicalComponent>(item, ItemCategory::Component);
         if (!component)
           continue;
         for (Port* port : component->getPorts())
@@ -542,7 +546,7 @@ void DiagramScene::RouteEditState::commit(WireManager& manager)
 {
   // All contacts are recalculated from the committed routes.
   WireManager::Batch batch(manager);
-  const auto segments = manager.getSegments();
+  const auto         segments = manager.getSegments();
   for (const auto& id : originals | std::views::keys) {
     const auto found = std::ranges::find(segments, id, &GraphicalWireSegment::getUiId);
     if (found != segments.end()
@@ -557,7 +561,8 @@ void DiagramScene::RouteEditState::commit(WireManager& manager)
   batch.commit();
 }
 
-std::vector<WireRouteChange> DiagramScene::RouteEditState::changes(const DiagramScene& scene) const
+std::vector<WireRouteChange>
+DiagramScene::RouteEditState::changes(const DiagramScene& scene) const
 {
   std::vector<WireRouteChange> changes;
   for (const auto& [id, before] : originals) {
@@ -611,8 +616,8 @@ bool DiagramScene::isDraggingComponent(const GraphicalComponent* component) cons
          || mixedDragAttachedWires.contains(component);
 }
 
-bool DiagramScene::isWireAttachedToDraggedComponent(
-    const GraphicalComponent* component, const GraphicalWire* wire) const
+bool DiagramScene::isWireAttachedToDraggedComponent(const GraphicalComponent* component,
+                                                    const GraphicalWire*      wire) const
 {
   const auto found = componentDrag.attachedWires.find(component);
 
@@ -634,9 +639,10 @@ void DiagramScene::updateComponentDrag()
   std::vector<ComponentRouteMove> moves;
   for (const auto& [component, initial] : componentDrag.initialPositions) {
     if (component->pos() != initial)
-      moves.push_back({component->getUiId(),
-                       component->mapToScene(component->collisionRectForWires())
-                           .boundingRect().normalized()});
+      moves.push_back(
+          {component->getUiId(), component->mapToScene(component->collisionRectForWires())
+                                     .boundingRect()
+                                     .normalized()});
   }
   const auto routes = componentDrag.router->routeComponents(moves);
   if (!routes) {
@@ -687,11 +693,13 @@ void DiagramScene::cancelComponentDrag()
 
 bool DiagramScene::hasWireGroupSelection() const
 {
-  bool hasComponent = false;
-  size_t wireCount = 0;
+  bool   hasComponent = false;
+  size_t wireCount    = 0;
   for (auto* item : selectedItems()) {
-    hasComponent |= category_cast<GraphicalComponent>(item, ItemCategory::Component) != nullptr;
-    wireCount += category_cast<GraphicalWireSegment>(item, ItemCategory::WireSegment) != nullptr;
+    hasComponent |=
+        category_cast<GraphicalComponent>(item, ItemCategory::Component) != nullptr;
+    wireCount +=
+        category_cast<GraphicalWireSegment>(item, ItemCategory::WireSegment) != nullptr;
   }
   return wireCount > 0 && (hasComponent || wireCount > 1);
 }
@@ -704,8 +712,8 @@ void DiagramScene::beginMixedDrag()
       mixedDrag.push_back({graphical, graphical->pos(), graphical->pos()});
   const auto segments = wireManager.getSegments();
   for (const auto& entry : mixedDrag) {
-    auto* component = category_cast<GraphicalComponent>(entry.item,
-                                                        ItemCategory::Component);
+    auto* component =
+        category_cast<GraphicalComponent>(entry.item, ItemCategory::Component);
     if (!component || !component->participatesInCollisions())
       continue;
     std::vector<QPointF> ports;
@@ -725,8 +733,8 @@ void DiagramScene::beginMixedDrag()
     const auto id = segment->getUiId();
     mixedDragTopologyBefore.emplace(id, wireManager.topologyFor(id));
     if (const auto* wire = segment->getGraphicalWire())
-      mixedDragNetBefore.emplace(id, WireEndpointEdit::NetState{
-                                         wire->getRouteId(), wire->getBus()});
+      mixedDragNetBefore.emplace(
+          id, WireEndpointEdit::NetState{wire->getRouteId(), wire->getBus()});
   }
 }
 
@@ -734,8 +742,7 @@ void DiagramScene::updateMixedDrag()
 {
   if (mixedDrag.empty())
     return;
-  const QPointF delta = mixedDrag.front().item->pos()
-                        - mixedDrag.front().validPosition;
+  const QPointF delta = mixedDrag.front().item->pos() - mixedDrag.front().validPosition;
   const bool movedTogether = std::ranges::all_of(mixedDrag, [delta](const auto& entry) {
     return entry.item->pos() - entry.validPosition == delta;
   });
@@ -777,16 +784,15 @@ WireEndpointEdit DiagramScene::finishMixedDrag()
         const auto after = wireManager.topologyFor(id);
         if (before.firstVertex != after.firstVertex
             || before.lastVertex != after.lastVertex
-            || before.junctions != after.junctions
-            || before.edgeIds != after.edgeIds)
+            || before.junctions != after.junctions || before.edgeIds != after.edgeIds)
           edit.topologyChanges.push_back({id, before, after});
       }
       for (const auto& [id, before] : mixedDragNetBefore) {
-        auto* segment = category_cast<GraphicalWireSegment>(
-            findGraphicalItemByUiId(id), ItemCategory::WireSegment);
+        auto* segment = category_cast<GraphicalWireSegment>(findGraphicalItemByUiId(id),
+                                                            ItemCategory::WireSegment);
         if (!segment || !segment->getGraphicalWire())
           continue;
-        const auto* wire = segment->getGraphicalWire();
+        const auto*                wire = segment->getGraphicalWire();
         WireEndpointEdit::NetState after{wire->getRouteId(), wire->getBus()};
         if (before.routeId != after.routeId || !(before.bus == after.bus))
           edit.netChanges.push_back({id, before, after});
@@ -817,28 +823,29 @@ void DiagramScene::cancelMixedDrag()
   mixedDragNetBefore.clear();
 }
 
-bool DiagramScene::beginWireDrag(GraphicalWireSegment* segment,
-                                 const QPointF scenePos, const QPointF localPos)
+bool DiagramScene::beginWireDrag(GraphicalWireSegment* segment, const QPointF scenePos,
+                                 const QPointF localPos)
 {
-  if (!segment || currentInteractionMode != InteractionMode::NORMAL_MODE ||
-      !segment->getGraphicalWire() || !segment->getGraphicalWire()->getManager())
+  if (!segment || currentInteractionMode != InteractionMode::NORMAL_MODE
+      || !segment->getGraphicalWire() || !segment->getGraphicalWire()->getManager())
     return false;
   cancelWireDrag();
-  const auto& points = segment->getPoints();
-  const auto bend = segment->pointIndexAt(localPos);
-  const bool dragEndpoint = bend && (*bend == 0 || *bend + 1 == points.size());
-  const bool dragBend     = bend && *bend > 0 && *bend + 1 < points.size();
-  const auto edge = bend ? std::optional<size_t>{} : segment->edgeIndexAt(localPos);
+  const auto& points       = segment->getPoints();
+  const auto  bend         = segment->pointIndexAt(localPos);
+  const bool  dragEndpoint = bend && (*bend == 0 || *bend + 1 == points.size());
+  const bool  dragBend     = bend && *bend > 0 && *bend + 1 < points.size();
+  const auto  edge = bend ? std::optional<size_t>{} : segment->edgeIndexAt(localPos);
   if (!dragEndpoint && !dragBend && !edge)
     return false;
 
-  wireDrag.segment = segment;
-  wireDrag.type = dragEndpoint ? WireDragKind::Endpoint
-                            : dragBend ? WireDragKind::Bend : WireDragKind::Edge;
-  wireDrag.index = bend ? *bend : *edge;
-  wireDrag.start = snapToGrid(scenePos);
+  wireDrag.segment        = segment;
+  wireDrag.type           = dragEndpoint ? WireDragKind::Endpoint
+                            : dragBend   ? WireDragKind::Bend
+                                         : WireDragKind::Edge;
+  wireDrag.index          = bend ? *bend : *edge;
+  wireDrag.start          = snapToGrid(scenePos);
   wireDrag.originalPoints = points;
-  wireDrag.router = makeInteractiveRouter();
+  wireDrag.router         = makeInteractiveRouter();
   wireDrag.routes.captureContacts(*this);
   return true;
 }
@@ -852,7 +859,7 @@ void DiagramScene::updateWireDrag(GraphicalWireSegment* segment, const QPointF s
 {
   if (!isDraggingWire(segment))
     return;
-  QPointF delta = snapToGrid(scenePos) - wireDrag.start;
+  QPointF     delta    = snapToGrid(scenePos) - wireDrag.start;
   const auto& original = wireDrag.originalPoints;
   if (wireDrag.type == WireDragKind::Edge) {
     if (original[wireDrag.index].y() == original[wireDrag.index + 1].y())
@@ -867,11 +874,12 @@ void DiagramScene::updateWireDrag(GraphicalWireSegment* segment, const QPointF s
   RoutePreview routes;
   if (wireDrag.type == WireDragKind::Bend)
     routes = wireDrag.router->routeWireBend(segment->getUiId(), wireDrag.index,
-                                            segment->mapToScene(original[wireDrag.index]) + delta);
+                                            segment->mapToScene(original[wireDrag.index])
+                                                + delta);
   else if (wireDrag.type == WireDragKind::Endpoint)
-    routes = wireDrag.router->routeWireEndpoint(segment->getUiId(), wireDrag.index,
-                                                segment->mapToScene(original[wireDrag.index])
-                                                    + delta);
+    routes = wireDrag.router->routeWireEndpoint(
+        segment->getUiId(), wireDrag.index,
+        segment->mapToScene(original[wireDrag.index]) + delta);
   else
     routes = wireDrag.router->routeWireEdge(segment->getUiId(), wireDrag.index, delta);
   if (routes)
@@ -882,28 +890,29 @@ void DiagramScene::finishWireDrag(GraphicalWireSegment* segment)
 {
   if (!isDraggingWire(segment))
     return;
-  auto changes = wireDrag.routes.changes(*this);
-  const bool movedEndpoint = wireDrag.type == WireDragKind::Endpoint;
-  const bool movableFirst  = wireDrag.index == 0;
+  auto             changes       = wireDrag.routes.changes(*this);
+  const bool       movedEndpoint = wireDrag.type == WireDragKind::Endpoint;
+  const bool       movableFirst  = wireDrag.index == 0;
   WireEndpointEdit endpointEdit;
   if (movedEndpoint) {
     endpointEdit.segmentId = segment->getUiId();
     for (const auto& contact : wireDrag.routes.contacts)
       if (contact.segmentId == segment->getUiId() && contact.first == movableFirst
           && contact.neighborId)
-        endpointEdit.beforeContacts.push_back({contact.neighborId, contact.segmentId,
-                                               contact.first});
+        endpointEdit.beforeContacts.push_back(
+            {contact.neighborId, contact.segmentId, contact.first});
 
-    const auto points = segment->getScenePoints();
-    const QPointF endpoint = movableFirst ? points.front() : points.back();
+    const auto                  points   = segment->getScenePoints();
+    const QPointF               endpoint = movableFirst ? points.front() : points.back();
     std::vector<GraphicalWire*> joiningWires{segment->getGraphicalWire()};
     for (auto* other : wireManager.getSegments()) {
       if (other == segment || other->empty()
           || !pointOnOrthogonalRoute(endpoint, other->getScenePoints()))
         continue;
-      endpointEdit.afterContacts.push_back({other->getUiId(), segment->getUiId(),
-                                            movableFirst});
-      if (std::ranges::find(joiningWires, other->getGraphicalWire()) == joiningWires.end())
+      endpointEdit.afterContacts.push_back(
+          {other->getUiId(), segment->getUiId(), movableFirst});
+      if (std::ranges::find(joiningWires, other->getGraphicalWire())
+          == joiningWires.end())
         joiningWires.push_back(other->getGraphicalWire());
     }
     if (!inspectConnection(joiningWires).isValid()) {
@@ -924,25 +933,23 @@ void DiagramScene::finishWireDrag(GraphicalWireSegment* segment)
   if (movedEndpoint) {
     for (const auto& [id, before] : wireDrag.routes.topologyBefore) {
       const auto after = wireManager.topologyFor(id);
-      if (before.firstVertex != after.firstVertex
-          || before.lastVertex != after.lastVertex
-          || before.junctions != after.junctions
-          || before.edgeIds != after.edgeIds)
+      if (before.firstVertex != after.firstVertex || before.lastVertex != after.lastVertex
+          || before.junctions != after.junctions || before.edgeIds != after.edgeIds)
         endpointEdit.topologyChanges.push_back({id, before, after});
     }
     for (const auto& [id, before] : wireDrag.routes.netBefore) {
-      auto* member = category_cast<GraphicalWireSegment>(
-          findGraphicalItemByUiId(id), ItemCategory::WireSegment);
+      auto* member = category_cast<GraphicalWireSegment>(findGraphicalItemByUiId(id),
+                                                         ItemCategory::WireSegment);
       if (!member || !member->getGraphicalWire())
         continue;
-      const auto* wire = member->getGraphicalWire();
+      const auto*                wire = member->getGraphicalWire();
       WireEndpointEdit::NetState after{wire->getRouteId(), wire->getBus()};
       if (before.routeId != after.routeId || !(before.bus == after.bus))
         endpointEdit.netChanges.push_back({id, before, after});
     }
   }
   const WireDragKind kind = wireDrag.type;
-  wireDrag = {};
+  wireDrag                = {};
   if (!changes.empty() && undoStack)
     undoStack->push(new EditWireRouteCommand(segment, std::move(changes), kind,
                                              std::move(endpointEdit)));
@@ -955,8 +962,8 @@ void DiagramScene::cancelWireDrag()
 }
 
 void DiagramScene::applyWireRouteChanges(std::span<const WireRouteChange> changes,
-                                         const bool useAfter,
-                                         const WireEndpointEdit& endpointEdit)
+                                         const bool                       useAfter,
+                                         const WireEndpointEdit&          endpointEdit)
 {
   WireManager::Batch batch(wireManager);
   for (const auto& change : changes) {
@@ -973,14 +980,13 @@ void DiagramScene::applyWireRouteChanges(std::span<const WireRouteChange> change
 }
 
 void DiagramScene::applyItemMoves(std::span<const ItemPositionChange> moves,
-                                  std::span<const WireRouteChange> wires,
-                                  const bool useAfter,
-                                  const WireEndpointEdit& topology)
+                                  std::span<const WireRouteChange>    wires,
+                                  const bool useAfter, const WireEndpointEdit& topology)
 {
   const bool collisionChecks = itemCollisionChecksEnabled();
   setItemCollisionChecksEnabled(false);
   std::vector<std::pair<GraphicalItem*, QPointF>> previousPositions;
-  std::vector<std::pair<uint64_t, QPointF>> wireTranslations;
+  std::vector<std::pair<uint64_t, QPointF>>       wireTranslations;
   for (const auto& move : moves) {
     if (auto* item = findGraphicalItemByUiId(move.uiId)) {
       const QPointF target = useAfter ? move.after : move.before;
@@ -1299,7 +1305,7 @@ void DiagramScene::updateWirePreview(const QPointF scenePoint)
   if (!wireSegmentToBeDrawn)
     return;
 
-  constexpr qreal MARGIN = GRID_SIZE / 2.0;
+  constexpr qreal     MARGIN = GRID_SIZE / 2.0;
   std::vector<QRectF> obstacles;
   std::vector<QRectF> tipKeepouts;
   for (auto* item : items()) {
@@ -1308,7 +1314,8 @@ void DiagramScene::updateWirePreview(const QPointF scenePoint)
     if (!component || !component->participatesInCollisions())
       continue;
     obstacles.push_back(component->mapToScene(component->collisionRectForWires())
-                            .boundingRect().adjusted(-MARGIN, -MARGIN, MARGIN, MARGIN));
+                            .boundingRect()
+                            .adjusted(-MARGIN, -MARGIN, MARGIN, MARGIN));
   }
 
   const QPointF lastPoint =
@@ -1320,8 +1327,7 @@ void DiagramScene::updateWirePreview(const QPointF scenePoint)
     for (const QPointF tip : {points.front(), points.back()}) {
       if (tip == lastPoint || tip == scenePoint)
         continue;
-      const QRectF keepout(tip - QPointF(MARGIN, MARGIN),
-                           QSizeF(2 * MARGIN, 2 * MARGIN));
+      const QRectF keepout(tip - QPointF(MARGIN, MARGIN), QSizeF(2 * MARGIN, 2 * MARGIN));
       obstacles.push_back(keepout);
       tipKeepouts.push_back(keepout);
     }
@@ -1349,8 +1355,8 @@ void DiagramScene::updateWirePreview(const QPointF scenePoint)
     route = core::routeOrthogonalWire(lastPoint, scenePoint, obstacles, GRID_SIZE,
                                       Avoid::ConnDirAll, Avoid::ConnDirAll);
   }
-  wirePreviewRouteValid = !route.empty()
-      && !orthogonalRouteCrossesObstacleInterior(route, tipKeepouts);
+  wirePreviewRouteValid =
+      !route.empty() && !orthogonalRouteCrossesObstacleInterior(route, tipKeepouts);
   if (!wirePreviewRouteValid)
     route.clear();
   if (route.size() > 1)
@@ -1414,9 +1420,10 @@ void DiagramScene::mouseMoveEvent(QGraphicsSceneMouseEvent* mouseEvent)
     mouseEvent->accept();
     return;
   }
-  const QPointF cursorPos = currentInteractionMode == InteractionMode::WIRE_CREATION_MODE
-      ? resolveWireTarget(mouseEvent->scenePos())
-      : QPointF(DiagramScene::snapToGrid(mouseEvent->scenePos()));
+  const QPointF cursorPos =
+      currentInteractionMode == InteractionMode::WIRE_CREATION_MODE
+          ? resolveWireTarget(mouseEvent->scenePos())
+          : QPointF(DiagramScene::snapToGrid(mouseEvent->scenePos()));
 
   switch (currentInteractionMode) {
     case InteractionMode::COMPONENT_PLACING_MODE: {
@@ -1465,9 +1472,10 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent* mouseEvent)
       }
     }
   }
-  const QPointF cursorPos = currentInteractionMode == InteractionMode::WIRE_CREATION_MODE
-      ? resolveWireTarget(mouseEvent->scenePos())
-      : QPointF(DiagramScene::snapToGrid(mouseEvent->scenePos()));
+  const QPointF cursorPos =
+      currentInteractionMode == InteractionMode::WIRE_CREATION_MODE
+          ? resolveWireTarget(mouseEvent->scenePos())
+          : QPointF(DiagramScene::snapToGrid(mouseEvent->scenePos()));
 
   switch (currentInteractionMode) {
     case InteractionMode::NORMAL_MODE: break;
@@ -1536,8 +1544,8 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent* mouseEvent)
     default: throw std::logic_error("Unhandled InteractionMode in mousePressEvent");
   }
   QGraphicsScene::mousePressEvent(mouseEvent);
-  if (currentInteractionMode == InteractionMode::NORMAL_MODE &&
-      mouseEvent->button() == Qt::LeftButton) {
+  if (currentInteractionMode == InteractionMode::NORMAL_MODE
+      && mouseEvent->button() == Qt::LeftButton) {
     if (hasWireGroupSelection() && !wireDrag.router) {
       beginMixedDrag();
     } else {
@@ -1565,13 +1573,13 @@ void DiagramScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* mouseEvent)
       && !(mouseEvent->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier))
       && mouseEvent->screenPos() == mouseEvent->buttonDownScreenPos(Qt::LeftButton)) {
     for (auto* item = mouseGrabberItem(); item; item = item->parentItem()) {
-      if (auto* component = category_cast<GraphicalComponent>(item,
-                                                               ItemCategory::Component)) {
+      if (auto* component =
+              category_cast<GraphicalComponent>(item, ItemCategory::Component)) {
         clickedId = component->getUiId();
         break;
       }
-      if (auto* wire = category_cast<GraphicalWireSegment>(item,
-                                                           ItemCategory::WireSegment)) {
+      if (auto* wire =
+              category_cast<GraphicalWireSegment>(item, ItemCategory::WireSegment)) {
         clickedId = wire->getUiId();
         break;
       }
@@ -1597,7 +1605,7 @@ void DiagramScene::keyPressEvent(QKeyEvent* event)
         if (wireSegmentToBeDrawn) {
           removeItem(wireSegmentToBeDrawn);
           delete wireSegmentToBeDrawn;
-          wireSegmentToBeDrawn = nullptr;
+          wireSegmentToBeDrawn  = nullptr;
           wirePreviewRouteValid = true;
           setInteractionMode(InteractionMode::NORMAL_MODE);
           event->accept();

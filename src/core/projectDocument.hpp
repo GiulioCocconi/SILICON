@@ -121,8 +121,8 @@ public:
     return std::get<T>(contents);
   }
 
-  [[nodiscard]] const Contents&    getPayload() const noexcept;
-  [[nodiscard]] DocumentType       getType() const noexcept;
+  [[nodiscard]] const Contents& getPayload() const noexcept;
+  [[nodiscard]] DocumentType    getType() const noexcept;
 
   void setContents(Contents contents);
 

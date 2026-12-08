@@ -17,11 +17,11 @@
 
 #pragma once
 
-#include <functional>
 #include <compare>
 #include <cstdint>
-#include <memory>
+#include <functional>
 #include <map>
+#include <memory>
 #include <span>
 #include <utility>
 #include <vector>
@@ -57,62 +57,68 @@ struct RoutedWire {
 
 class WireManager {
 public:
-  enum class Change : uint8_t { None = 0, Geometry = 1, Connectivity = 2, Electrical = 4 };
+  enum class Change : uint8_t {
+    None         = 0,
+    Geometry     = 1,
+    Connectivity = 2,
+    Electrical   = 4
+  };
   using ChangeCallback = std::function<void(Change)>;
   enum class VertexKind : uint8_t { FreeEndpoint, Junction, Port };
   struct PortReference {
     uint64_t componentId;
     uint32_t portIndex;
-    bool output;
+    bool     output;
     /** @brief Compares references by component identifier, port index, and direction. */
     auto operator<=>(const PortReference&) const = default;
   };
   struct TopologyVertex {
-    uint64_t id;
-    QPointF position;
-    VertexKind kind = VertexKind::FreeEndpoint;
+    uint64_t                   id;
+    QPointF                    position;
+    VertexKind                 kind = VertexKind::FreeEndpoint;
     std::vector<PortReference> ports;
   };
   struct TopologyEdge {
-    uint64_t id;
-    uint64_t segmentId;
-    uint64_t firstVertex;
-    uint64_t lastVertex;
+    uint64_t             id;
+    uint64_t             segmentId;
+    uint64_t             firstVertex;
+    uint64_t             lastVertex;
     std::vector<QPointF> points;
   };
   using TopologyVertexMap = std::map<uint64_t, TopologyVertex>;
-  using TopologyEdgeMap = std::map<uint64_t, TopologyEdge>;
+  using TopologyEdgeMap   = std::map<uint64_t, TopologyEdge>;
   struct SegmentTopology {
-    uint64_t firstVertex = 0;
-    uint64_t lastVertex = 0;
+    uint64_t                                  firstVertex = 0;
+    uint64_t                                  lastVertex  = 0;
     std::vector<std::pair<uint64_t, QPointF>> junctions;
-    std::vector<uint64_t> edgeIds;
+    std::vector<uint64_t>                     edgeIds;
   };
   struct PortAnchor {
     uint64_t componentId;
     uint32_t portIndex;
-    bool output;
-    QPointF position;
+    bool     output;
+    QPointF  position;
   };
   using PortAnchorProvider = std::function<std::vector<PortAnchor>()>;
   struct ExplicitContact {
     uint64_t targetSegmentId;
     uint64_t segmentId;
-    bool firstEndpoint;
+    bool     firstEndpoint;
   };
 
   /** @brief Borrows the topology vertex map until the topology is modified. */
   [[nodiscard]] const TopologyVertexMap& topologyVertices() const { return vertices; }
   /** @brief Borrows the topology edge map until the topology is modified. */
   [[nodiscard]] const TopologyEdgeMap& topologyEdges() const { return edges; }
-  /** @brief Borrows segment topology until rebuilt; missing segments return an empty topology. */
+  /** @brief Borrows segment topology until rebuilt; missing segments return an empty
+   * topology. */
   [[nodiscard]] const SegmentTopology& topologyFor(uint64_t segmentId) const;
   /** @brief Sets the provider of current component port anchors in scene coordinates. */
-  void setPortAnchors(PortAnchorProvider anchors)
-  { portAnchors = std::move(anchors); }
+  void setPortAnchors(PortAnchorProvider anchors) { portAnchors = std::move(anchors); }
   /** @brief Refreshes port references after components enter or leave the scene. */
   void refreshPortAnchors();
-  /** @brief Derives electrical groups, junctions, and port vertices from segment geometry. */
+  /** @brief Derives electrical groups, junctions, and port vertices from segment
+   * geometry. */
   void rebuildFromGeometry();
   /** A preview edit commits topology once, or restores its original route on cancel. */
   class Edit {
@@ -131,16 +137,18 @@ public:
     Edit& operator=(const Edit&) = delete;
     /**
      * @brief Validates the preview route and queues its topology rebuild.
-     * @throws std::invalid_argument If the route is not orthogonal and simple or has fewer than two points.
-     * @note Invalid routes are restored; an enclosing batch defers topology reconstruction.
+     * @throws std::invalid_argument If the route is not orthogonal and simple or has
+     * fewer than two points.
+     * @note Invalid routes are restored; an enclosing batch defers topology
+     * reconstruction.
      */
     void commit();
     /** @brief Restores the original local route if the segment is still registered. */
     void cancel();
 
   private:
-    WireManager* manager;
-    uint64_t segmentId;
+    WireManager*         manager;
+    uint64_t             segmentId;
     std::vector<QPointF> originalPoints;
   };
 
@@ -149,12 +157,17 @@ public:
     /** @brief Begins a batch that defers topology rebuilds and change notifications. */
     explicit Batch(WireManager& manager) : manager(manager) { ++manager.batchDepth; }
     /** @brief Discards an unfinished batch's pending work without restoring geometry. */
-    ~Batch() noexcept { if (active) manager.discardBatch(); }
+    ~Batch() noexcept
+    {
+      if (active)
+        manager.discardBatch();
+    }
     /** @brief Disables copying of the batch lifecycle guard. */
     Batch(const Batch&) = delete;
     /** @brief Disables copy assignment of the batch lifecycle guard. */
     Batch& operator=(const Batch&) = delete;
-    /** @brief Finishes the batch, rebuilding topology and notifying at the outermost level. */
+    /** @brief Finishes the batch, rebuilding topology and notifying at the outermost
+     * level. */
     void commit()
     {
       if (!active)
@@ -167,9 +180,10 @@ public:
         throw;
       }
     }
+
   private:
     WireManager& manager;
-    bool active = true;
+    bool         active = true;
   };
 
   WireManager() = default;
@@ -201,8 +215,8 @@ public:
    * @param translations Segment identifiers and applied scene displacements.
    * @return True after processing the translations.
    */
-  [[nodiscard]] bool commitSegmentTranslations(
-      std::span<const std::pair<uint64_t, QPointF>> translations);
+  [[nodiscard]] bool
+  commitSegmentTranslations(std::span<const std::pair<uint64_t, QPointF>> translations);
 
   // Recalculate the junction flags for a specific segment
   void calculateJunctions(GraphicalWireSegment* segment,
@@ -240,64 +254,63 @@ public:
 
   /**
    * @brief Sets the callback for geometry, connectivity, and electrical changes.
-   * @param cb Callback receiving combined change flags; an empty callback disables delivery.
+   * @param cb Callback receiving combined change flags; an empty callback disables
+   * delivery.
    */
-  void setChangedCallback(ChangeCallback cb)
-  {
-    onChanged = std::move(cb);
-  }
+  void setChangedCallback(ChangeCallback cb) { onChanged = std::move(cb); }
 
   /**
    * @brief Force execute the callback natively mapped to topological splits, merges, or
    * drags.
    */
-  void notifyTopologyChanged() const
-  {
-    notify(Change::Connectivity);
-  }
+  void notifyTopologyChanged() const { notify(Change::Connectivity); }
 
-  /** @brief Notifies listeners of an electrical change, deferring delivery within a batch. */
+  /** @brief Notifies listeners of an electrical change, deferring delivery within a
+   * batch. */
   void notifyElectricalChanged() const { notify(Change::Electrical); }
 
   void clear();
 
 private:
   // Parallel edges represent distinct routed pieces between the same contacts.
-  using TopologyGraph = boost::adjacency_list<boost::vecS, boost::vecS,
-                                             boost::undirectedS, uint64_t, uint64_t>;
+  using TopologyGraph    = boost::adjacency_list<boost::vecS, boost::vecS,
+                                                 boost::undirectedS, uint64_t, uint64_t>;
   using VertexDescriptor = boost::graph_traits<TopologyGraph>::vertex_descriptor;
-  TopologyGraph topologyGraph;
+  TopologyGraph                        topologyGraph;
   std::map<uint64_t, VertexDescriptor> vertexDescriptors;
 
   std::vector<std::shared_ptr<GraphicalWire>> managedWires;
   std::vector<GraphicalWireSegment*>          allSegments;
 
   /** @brief Callback invoked when wire topology changes (splits, merges, drags) */
-  ChangeCallback onChanged;
-  unsigned int batchDepth = 0;
-  bool rebuildPending = false;
-  mutable uint8_t pendingChanges = 0;
-  std::vector<uint64_t> pendingEdits;
-  TopologyVertexMap vertices;
-  TopologyEdgeMap edges;
+  ChangeCallback                      onChanged;
+  unsigned int                        batchDepth     = 0;
+  bool                                rebuildPending = false;
+  mutable uint8_t                     pendingChanges = 0;
+  std::vector<uint64_t>               pendingEdits;
+  TopologyVertexMap                   vertices;
+  TopologyEdgeMap                     edges;
   std::map<uint64_t, SegmentTopology> segmentTopology;
-  uint64_t nextVertexId = 1;
-  uint64_t nextEdgeId = 1;
-  PortAnchorProvider portAnchors;
+  uint64_t                            nextVertexId = 1;
+  uint64_t                            nextEdgeId   = 1;
+  PortAnchorProvider                  portAnchors;
 
   /** @brief Updates endpoint junction flags for the supplied registered segments. */
   void calculateJunctionsFor(std::span<GraphicalWireSegment* const> segments) const;
-  /** @brief Finishes one batch level and flushes pending edits and changes at the outermost level. */
+  /** @brief Finishes one batch level and flushes pending edits and changes at the
+   * outermost level. */
   void finishBatch();
   /** @brief Drops one batch level and clears pending work when no batch remains. */
   void discardBatch() noexcept;
-  /** @brief Delivers change flags to the callback or accumulates them in an active batch. */
+  /** @brief Delivers change flags to the callback or accumulates them in an active batch.
+   */
   void notify(Change change) const;
   /** @brief Returns the registered segment with the given identifier, or nullptr. */
   GraphicalWireSegment* registeredSegment(uint64_t id) const;
   /** @brief Creates a topology vertex and attaches matching port anchors. */
   uint64_t createVertex(QPointF position, VertexKind kind = VertexKind::FreeEndpoint);
-  /** @brief Rebuilds graph edges by splitting each segment route at its electrical vertices. */
+  /** @brief Rebuilds graph edges by splitting each segment route at its electrical
+   * vertices. */
   void rebuildTopologyEdges();
 };
 

@@ -230,10 +230,11 @@ namespace {
     const auto json =
         nlohmann::json::parse(readEntry(archive, std::string(METADATA_PATH)));
     ProjectMetadata metadata{
-        .formatVersion  = requireField<int>(json, "formatVersion", METADATA_PATH),
-        .siliconVersion = requireField<std::string>(json, "siliconVersion", METADATA_PATH),
-        .creationDate   = requireField<std::string>(json, "creationDate", METADATA_PATH),
-        .lastModify     = requireField<std::string>(json, "lastModify", METADATA_PATH)};
+        .formatVersion = requireField<int>(json, "formatVersion", METADATA_PATH),
+        .siliconVersion =
+            requireField<std::string>(json, "siliconVersion", METADATA_PATH),
+        .creationDate = requireField<std::string>(json, "creationDate", METADATA_PATH),
+        .lastModify   = requireField<std::string>(json, "lastModify", METADATA_PATH)};
 
     if (metadata.formatVersion != FORMAT_VERSION)
       throw std::runtime_error(std::format(
@@ -244,7 +245,8 @@ namespace {
 
   [[nodiscard]] ProjectInfo parseProjectInfo(zip_t* archive)
   {
-    const auto json = nlohmann::json::parse(readEntry(archive, std::string(PROJECT_PATH)));
+    const auto json =
+        nlohmann::json::parse(readEntry(archive, std::string(PROJECT_PATH)));
     if (!json.is_object() || json.size() != 2 || !json.contains("name")
         || !json.contains("description"))
       throw std::runtime_error("project.json must contain only name and description");

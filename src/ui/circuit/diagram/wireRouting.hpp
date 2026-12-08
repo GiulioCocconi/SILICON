@@ -55,8 +55,9 @@ void configureOrthogonalRouter(Avoid::Router& router, qreal gridSize);
 [[nodiscard]] bool orthogonalRouteSelfIntersects(std::span<const QPointF> points);
 
 /** Returns whether a route enters the interior of any obstacle rectangle. */
-[[nodiscard]] bool orthogonalRouteCrossesObstacleInterior(
-    std::span<const QPointF> route, std::span<const QRectF> obstacles);
+[[nodiscard]] bool
+orthogonalRouteCrossesObstacleInterior(std::span<const QPointF> route,
+                                       std::span<const QRectF>  obstacles);
 
 /** @brief Returns whether @p point lies on an orthogonal polyline. */
 [[nodiscard]] bool pointOnOrthogonalRoute(QPointF point, std::span<const QPointF> route);

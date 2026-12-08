@@ -41,12 +41,12 @@
 
 #include <core/circuitDependencyGraph.hpp>
 #include <core/isaArchitecture.hpp>
+#include <ui/circuit/diagram/undoCommands.hpp>
 #include <ui/documents/code/codeFilePresentation.hpp>
+#include <ui/project/projectTree.hpp>
 #include <ui/shell/fileDialogUtils.hpp>
 #include <ui/shell/icons.hpp>
 #include <ui/shell/inputDialogUtils.hpp>
-#include <ui/circuit/diagram/undoCommands.hpp>
-#include <ui/project/projectTree.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;

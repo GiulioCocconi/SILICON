@@ -17,7 +17,6 @@
 
 #include "codeEditor.hpp"
 
-
 #include <algorithm>
 #include <array>
 #include <stdexcept>
@@ -99,18 +98,18 @@ CodeEditor::CodeEditor(QWidget* parent)
   completer->setModelSorting(QCompleter::CaseSensitivelySortedModel);
 
   callbacks.connect(completer, qOverload<const QString&>(&QCompleter::activated),
-          [this](const QString& completion) { insertCompletion(completion); });
+                    [this](const QString& completion) { insertCompletion(completion); });
   callbacks.connect(this, &QPlainTextEdit::blockCountChanged,
-          [this] { updateLineNumberAreaWidth(); });
-  callbacks.connect(this, &QPlainTextEdit::updateRequest,
-          [this](const QRect& rect, const int dy) {
-            if (dy)
-              lineNumberArea->scroll(0, dy);
-            else
-              lineNumberArea->update(0, rect.y(), lineNumberArea->width(), rect.height());
-            if (rect.contains(viewport()->rect()))
-              updateLineNumberAreaWidth();
-          });
+                    [this] { updateLineNumberAreaWidth(); });
+  callbacks.connect(
+      this, &QPlainTextEdit::updateRequest, [this](const QRect& rect, const int dy) {
+        if (dy)
+          lineNumberArea->scroll(0, dy);
+        else
+          lineNumberArea->update(0, rect.y(), lineNumberArea->width(), rect.height());
+        if (rect.contains(viewport()->rect()))
+          updateLineNumberAreaWidth();
+      });
   callbacks.connect(this, &QPlainTextEdit::cursorPositionChanged, [this] {
     lineNumberArea->update();
     completer->popup()->hide();
@@ -301,7 +300,7 @@ void CodeEditor::showCompletion(const bool explicitRequest)
     return;
   }
   constexpr int COMPLETION_POPUP_PADDING = 8;
-  QRect         rect                   = cursorRect();
+  QRect         rect                     = cursorRect();
   rect.translate(0, COMPLETION_POPUP_PADDING);
   rect.setWidth(completer->popup()->sizeHintForColumn(0)
                 + completer->popup()->verticalScrollBar()->sizeHint().width());
@@ -541,7 +540,7 @@ void CodeEditor::wheelEvent(QWheelEvent* event)
     return;
   }
 
-  const int       steps           = std::max(1, std::abs(delta) / 120);
+  const int steps = std::max(1, std::abs(delta) / 120);
   zoomBy(delta > 0 ? steps : -steps);
   event->accept();
 }
@@ -555,8 +554,8 @@ void CodeEditor::zoomBy(int steps)
     zoomFontPointSize = QFontInfo(font()).pointSizeF();
   if (zoomFontPointSize <= 0.0)
     zoomFontPointSize = 10.0;
-  zoomFontPointSize = std::clamp(zoomFontPointSize + steps,
-                                 MINIMUM_FONT_SIZE, MAXIMUM_FONT_SIZE);
+  zoomFontPointSize =
+      std::clamp(zoomFontPointSize + steps, MINIMUM_FONT_SIZE, MAXIMUM_FONT_SIZE);
 
   QFont editorFont = font();
   editorFont.setPointSizeF(zoomFontPointSize);

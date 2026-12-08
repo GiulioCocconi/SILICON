@@ -24,7 +24,6 @@
 
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 
-
 namespace SILICON::ui {
 class DiagramView : public QGraphicsView {
   Q_OBJECT
@@ -56,8 +55,8 @@ private:
   int                  zoomLevel          = 100;
   qreal                wheelZoomRemainder = 0;
 
-  bool                 zoom(int level);
-  void                 updateZoom();
+  bool zoom(int level);
+  void updateZoom();
 };
 
 }  // namespace SILICON::ui

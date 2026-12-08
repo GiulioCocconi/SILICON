@@ -26,8 +26,8 @@
 #include <sstream>
 #include <string_view>
 
-#include <toml++/toml.hpp>
 #include <algorithm>
+#include <toml++/toml.hpp>
 
 namespace SILICON::ui {
 

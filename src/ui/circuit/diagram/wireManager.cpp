@@ -28,7 +28,6 @@
 #include <unordered_set>
 #include <utility>
 
-
 #include <QGraphicsScene>
 #include <QLineF>
 #include <ui/circuit/diagram/graphicalWire.hpp>
@@ -39,12 +38,18 @@ namespace SILICON::ui {
 using namespace SILICON::core;
 
 WireManager::Edit::Edit(WireManager& owner, GraphicalWireSegment* editedSegment)
-  : manager(&owner), segmentId(editedSegment->getUiId()), originalPoints(editedSegment->getPoints())
-{}
+  : manager(&owner),
+    segmentId(editedSegment->getUiId()),
+    originalPoints(editedSegment->getPoints())
+{
+}
 
 WireManager::Edit::~Edit() noexcept
 {
-  try { cancel(); } catch (...) { /* Destructors must not throw. */ }
+  try {
+    cancel();
+  } catch (...) { /* Destructors must not throw. */
+  }
 }
 
 void WireManager::Edit::cancel()
@@ -90,13 +95,14 @@ void WireManager::finishBatch()
     --batchDepth;
     return;
   }
-  const bool geometryChanged = std::exchange(rebuildPending, false) || !pendingEdits.empty();
+  const bool geometryChanged =
+      std::exchange(rebuildPending, false) || !pendingEdits.empty();
   if (geometryChanged)
     rebuildFromGeometry();
   pendingEdits.clear();
-  batchDepth = 0;
-  const auto changes = static_cast<Change>(pendingChanges
-      | (geometryChanged ? static_cast<uint8_t>(Change::Geometry) : 0));
+  batchDepth         = 0;
+  const auto changes = static_cast<Change>(
+      pendingChanges | (geometryChanged ? static_cast<uint8_t>(Change::Geometry) : 0));
   pendingChanges = 0;
   notify(changes);
 }
@@ -126,9 +132,8 @@ void WireManager::discardBatch() noexcept
 
 GraphicalWireSegment* WireManager::registeredSegment(const uint64_t id) const
 {
-  const auto it = std::ranges::find_if(allSegments, [id](const auto* segment) {
-    return segment->getUiId() == id;
-  });
+  const auto it = std::ranges::find_if(
+      allSegments, [id](const auto* segment) { return segment->getUiId() == id; });
   return it == allSegments.end() ? nullptr : *it;
 }
 
@@ -142,9 +147,10 @@ uint64_t WireManager::createVertex(const QPointF position, const VertexKind kind
   return id;
 }
 
-const WireManager::SegmentTopology& WireManager::topologyFor(const uint64_t segmentId) const
+const WireManager::SegmentTopology&
+WireManager::topologyFor(const uint64_t segmentId) const
 {
-  const auto it = segmentTopology.find(segmentId);
+  const auto                   it = segmentTopology.find(segmentId);
   static const SegmentTopology empty;
   return it == segmentTopology.end() ? empty : it->second;
 }
@@ -167,13 +173,14 @@ void WireManager::refreshPortAnchors()
 
   bool changed = false;
   for (auto& [id, vertex] : vertices) {
-    auto ports = portsByPosition[{vertex.position.x(), vertex.position.y()}];
-    const auto kind = !ports.empty() ? VertexKind::Port
-        : (incidences[id] > 1 ? VertexKind::Junction : VertexKind::FreeEndpoint);
+    auto       ports = portsByPosition[{vertex.position.x(), vertex.position.y()}];
+    const auto kind  = !ports.empty() ? VertexKind::Port
+                                      : (incidences[id] > 1 ? VertexKind::Junction
+                                                            : VertexKind::FreeEndpoint);
     if (vertex.ports != ports || vertex.kind != kind) {
       vertex.ports = std::move(ports);
-      vertex.kind = kind;
-      changed = true;
+      vertex.kind  = kind;
+      changed      = true;
     }
   }
   if (changed) {
@@ -197,15 +204,17 @@ void WireManager::rebuildTopologyEdges()
     const auto route = segment->getScenePoints();
     if (route.size() < 2)
       continue;
-    std::vector<std::pair<uint64_t, QPointF>> ordered{{topology.firstVertex, route.front()}};
-    for (const auto [i, endpoints] : route | SILICON::views::adjacent<2>
-                                          | SILICON::views::enumerate) {
+    std::vector<std::pair<uint64_t, QPointF>> ordered{
+        {topology.firstVertex, route.front()}};
+    for (const auto [i, endpoints] :
+         route | SILICON::views::adjacent<2> | SILICON::views::enumerate) {
       const auto& [first, last] = endpoints;
       const std::array span{first, last};
       auto onSpan = topology.junctions | std::views::filter([&](const auto& junction) {
-        return junction.second != first
-               && core::pointOnOrthogonalRoute(junction.second, span);
-      }) | std::ranges::to<std::vector>();
+                      return junction.second != first
+                             && core::pointOnOrthogonalRoute(junction.second, span);
+                    })
+                    | std::ranges::to<std::vector>();
       std::ranges::sort(onSpan, {}, [&](const auto& junction) {
         return QLineF(first, junction.second).length();
       });
@@ -215,8 +224,8 @@ void WireManager::rebuildTopologyEdges()
       else
         ordered.emplace_back(0, last);
     }
-    uint64_t startVertex = ordered.front().first;
-    std::vector<QPointF> piece{ordered.front().second};
+    uint64_t              startVertex = ordered.front().first;
+    std::vector<QPointF>  piece{ordered.front().second};
     std::vector<uint64_t> edgeIds;
     for (const auto& [endVertex, point] : ordered | std::views::drop(1)) {
       if (piece.back() != point)
@@ -227,21 +236,22 @@ void WireManager::rebuildTopologyEdges()
         const uint64_t id = nextEdgeId++;
         rebuilt.emplace(id, TopologyEdge{id, segmentId, startVertex, endVertex,
                                          core::canonicalizeOrthogonalRoute(piece)});
-        boost::add_edge(descriptors.at(startVertex), descriptors.at(endVertex), id, topologyGraph);
+        boost::add_edge(descriptors.at(startVertex), descriptors.at(endVertex), id,
+                        topologyGraph);
         edgeIds.push_back(id);
       }
-      piece = {point};
+      piece       = {point};
       startVertex = endVertex;
     }
     topology.edgeIds = std::move(edgeIds);
   }
-  edges = std::move(rebuilt);
+  edges             = std::move(rebuilt);
   vertexDescriptors = std::move(descriptors);
 }
 
 void WireManager::rebuildFromGeometry()
 {
-  Batch batch(*this);
+  Batch                              batch(*this);
   std::vector<GraphicalWireSegment*> segments = allSegments;
   std::ranges::sort(segments, {}, &GraphicalWireSegment::getUiId);
   // Contacts require a route endpoint. Index horizontal and vertical spans so
@@ -311,7 +321,9 @@ void WireManager::rebuildFromGeometry()
         wire = candidate;
     if (!wire)
       wire = createWire(group.front()->getGraphicalWire()
-                            ? group.front()->getGraphicalWire()->getBusSize() : 1).get();
+                            ? group.front()->getGraphicalWire()->getBusSize()
+                            : 1)
+                 .get();
     assigned.insert(wire);
     for (auto* member : group)
       member->setGraphicalWire(wire);
@@ -324,11 +336,11 @@ void WireManager::rebuildFromGeometry()
   vertexDescriptors.clear();
   segmentTopology.clear();
   nextVertexId = 1;
-  nextEdgeId = 1;
+  nextEdgeId   = 1;
   std::map<std::pair<qreal, qreal>, uint64_t> vertexAt;
-  const auto vertexFor = [&](const QPointF point) {
+  const auto                                  vertexFor = [&](const QPointF point) {
     const auto key = std::pair{point.x(), point.y()};
-    auto& id = vertexAt[key];
+    auto&      id  = vertexAt[key];
     if (!id)
       id = createVertex(point);
     return id;
@@ -360,9 +372,8 @@ void WireManager::rebuildFromGeometry()
 bool WireManager::commitSegmentTranslations(
     const std::span<const std::pair<uint64_t, QPointF>> translations)
 {
-  if (std::ranges::any_of(translations, [](const auto& entry) {
-        return !entry.second.isNull();
-      }))
+  if (std::ranges::any_of(translations,
+                          [](const auto& entry) { return !entry.second.isNull(); }))
     rebuildFromGeometry();
   return true;
 }
@@ -389,7 +400,7 @@ void WireManager::clear()
   pendingEdits.clear();
   rebuildPending = false;
   pendingChanges = 0;
-  batchDepth = 0;
+  batchDepth     = 0;
 }
 
 void WireManager::clearSegments(QGraphicsScene& scene)
@@ -397,8 +408,8 @@ void WireManager::clearSegments(QGraphicsScene& scene)
   pendingEdits.clear();
   rebuildPending = false;
   pendingChanges = 0;
-  batchDepth = 0;
-  auto segments = std::exchange(allSegments, {});
+  batchDepth     = 0;
+  auto segments  = std::exchange(allSegments, {});
 
   for (auto* segment : segments) {
     if (!segment)
@@ -471,9 +482,8 @@ void WireManager::removeWire(GraphicalWire* wire)
     throw std::invalid_argument("removeWire() called with nullptr");
   if (!wire->getSegments().empty())
     throw std::logic_error("removeWire() called without detaching the segments first");
-  std::erase_if(managedWires, [wire](const auto& managed) {
-    return managed.get() == wire;
-  });
+  std::erase_if(managedWires,
+                [wire](const auto& managed) { return managed.get() == wire; });
 }
 
 void WireManager::addSegment(GraphicalWireSegment* segment, const bool updateTopology)

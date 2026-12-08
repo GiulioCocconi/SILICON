@@ -125,7 +125,7 @@ public:
   }
 
   std::string_view typeName() const override { return "DeltaCycleTest"; }
-  void simulate(Simulator& sim) override { action(sim, *this); }
+  void             simulate(Simulator& sim) override { action(sim, *this); }
 
 private:
   Action action;
@@ -155,7 +155,7 @@ TEST(SimulatorTest, CyclicComponentsReadOneSnapshotPerDeltaCycle)
         sim.updateWire(y, oldX, 0, self.weak_from_this());
       });
 
-  auto circuit = std::make_shared<Circuit>(Component_set{xDriver, yDriver}, false);
+  auto      circuit = std::make_shared<Circuit>(Component_set{xDriver, yDriver}, false);
   Simulator simulator(circuit);
 
   // x' = x OR y and y' = x: the first commit must be (HIGH, LOW), no matter
@@ -226,8 +226,8 @@ TEST(SimulatorTest, IndependentCyclicStepsKeepSeparateStagingBuffers)
                        self.weak_from_this());
       });
 
-  auto circuit = std::make_shared<Circuit>(
-      Component_set{xDriver, yDriver, uDriver, vDriver}, false);
+  auto circuit =
+      std::make_shared<Circuit>(Component_set{xDriver, yDriver, uDriver, vDriver}, false);
   Simulator simulator(circuit);
 
   EXPECT_EQ(x->getCurrentState(), State::HIGH);
@@ -262,9 +262,9 @@ TEST(SimulatorTest, CancelledCyclicPassDiscardsStagedWrites)
 
   auto      circuit = std::make_shared<Circuit>(Component_set{xDriver, yDriver}, false);
   Simulator simulator(circuit);
-  EXPECT_EQ(simulator.setBus(Bus{trigger}, BusValue{State::HIGH},
-                             [&]() { return writes > 0; }),
-            Simulator::RunResult::Cancelled);
+  EXPECT_EQ(
+      simulator.setBus(Bus{trigger}, BusValue{State::HIGH}, [&]() { return writes > 0; }),
+      Simulator::RunResult::Cancelled);
   EXPECT_EQ(x->getCurrentState(), State::LOW);
   EXPECT_EQ(y->getCurrentState(), State::LOW);
 

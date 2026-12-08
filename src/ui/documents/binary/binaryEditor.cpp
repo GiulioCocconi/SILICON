@@ -25,8 +25,8 @@
 
 #include <QAbstractScrollArea>
 #include <QApplication>
-#include <QGridLayout>
 #include <QFontInfo>
+#include <QGridLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -410,7 +410,7 @@ BinaryEditor::BinaryEditor(QWidget* parent)
 
   for (std::size_t index = 0; index < inspectors.size(); ++index) {
     callbacks.connect(inspectors[index].edit, &QLineEdit::editingFinished,
-            [this, index] { commitInspector(inspectors[index]); });
+                      [this, index] { commitInspector(inspectors[index]); });
   }
 
   auto* offsetContainer = new QWidget(this);
@@ -440,7 +440,7 @@ BinaryEditor::~BinaryEditor() = default;
 
 void BinaryEditor::zoomBy(int steps)
 {
-  auto font = hexView->font();
+  auto        font = hexView->font();
   const qreal size = QFontInfo(font).pointSizeF();
   font.setPointSizeF(std::clamp((size > 0.0 ? size : 10.0) + steps, 6.0, 48.0));
   hexView->setFont(font);

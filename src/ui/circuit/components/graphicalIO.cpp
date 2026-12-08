@@ -133,312 +133,317 @@ namespace {
     bool initialHigh;
   };
 
-constexpr int              BUS_IO_MIN_WIDTH     = 8 * DiagramScene::GRID_SIZE;
-constexpr int              BUS_IO_HEIGHT       = 4 * DiagramScene::GRID_SIZE;
-constexpr int              BUS_IO_PORT_X        = 0;
-constexpr int              BUS_IO_PORT_Y        = 6 * DiagramScene::GRID_SIZE;
-constexpr int              BUS_IO_PADDING_X     = DiagramScene::GRID_SIZE;
-constexpr int              BUS_IO_VALUE_TEXT_GAP = 8;
-constexpr int              MAX_INLINE_VALUE_CHARACTERS = 18;
-constexpr int              IO_PORT_EXTENSION         = 2 * DiagramScene::GRID_SIZE;
-constexpr int              CONSTANT_SIZE             = 4 * DiagramScene::GRID_SIZE;
-constexpr int              CONSTANT_PORT_EXTENSION    = 2 * DiagramScene::GRID_SIZE;
-constexpr std::string_view PORT_ORIENTATION_PROPERTY = "portOrientation";
-constexpr std::string_view DEFAULT_PORT_ORIENTATION = portOrientationName(PortSide::DOWN);
+  constexpr int              BUS_IO_MIN_WIDTH            = 8 * DiagramScene::GRID_SIZE;
+  constexpr int              BUS_IO_HEIGHT               = 4 * DiagramScene::GRID_SIZE;
+  constexpr int              BUS_IO_PORT_X               = 0;
+  constexpr int              BUS_IO_PORT_Y               = 6 * DiagramScene::GRID_SIZE;
+  constexpr int              BUS_IO_PADDING_X            = DiagramScene::GRID_SIZE;
+  constexpr int              BUS_IO_VALUE_TEXT_GAP       = 8;
+  constexpr int              MAX_INLINE_VALUE_CHARACTERS = 18;
+  constexpr int              IO_PORT_EXTENSION           = 2 * DiagramScene::GRID_SIZE;
+  constexpr int              CONSTANT_SIZE               = 4 * DiagramScene::GRID_SIZE;
+  constexpr int              CONSTANT_PORT_EXTENSION     = 2 * DiagramScene::GRID_SIZE;
+  constexpr std::string_view PORT_ORIENTATION_PROPERTY   = "portOrientation";
+  constexpr std::string_view DEFAULT_PORT_ORIENTATION =
+      portOrientationName(PortSide::DOWN);
 
-// Re-use static fonts to prevent allocations
-const QFont& getWidthFont()
-{
-  static const QFont font("NovaMono", 8);
-  return font;
-}
-
-QRectF busIoNameRect(const QRectF& shapeRect, const QString& name)
-{
-  const QFontMetrics metrics(GraphicalIO::UI_FONT);
-  const qreal width = std::max<qreal>(shapeRect.width(), metrics.horizontalAdvance(name));
-  const qreal height = metrics.height();
-  return {shapeRect.right() - width, shapeRect.top() - height, width, height};
-}
-
-QRectF busIoNameRect(const QRectF& shapeRect, const QString& name, const bool below)
-{
-  QRectF rect = busIoNameRect(shapeRect, name);
-  if (below)
-    rect.moveTop(shapeRect.bottom());
-  return rect;
-}
-
-int snapBusIoWidthToGrid(const int width)
-{
-  return std::max(BUS_IO_MIN_WIDTH, ((width + 2 * DiagramScene::GRID_SIZE - 1)
-                                  / (2 * DiagramScene::GRID_SIZE))
-                                     * (2 * DiagramScene::GRID_SIZE));
-}
-
-int normalizedBusSize(const int size)
-{
-  return std::clamp(size, 1,
-                    static_cast<int>(std::numeric_limits<unsigned short>::max()));
-}
-
-QString compactValueText(QString value)
-{
-  if (value.size() <= MAX_INLINE_VALUE_CHARACTERS)
-    return value;
-  return value.left(9) + QStringLiteral("…") + value.right(8);
-}
-
-QString compactValueText(const BusValue& value, const BusValueFormat format,
-                         const std::size_t fixedWidth = 0)
-{
-  return compactValueText(QString::fromStdString(formatValue(value, format, fixedWidth)));
-}
-
-bool isInteractiveSimulation(const GraphicalItem* item)
-{
-  const auto* diagramScene =
-      dynamic_cast<const DiagramScene*>(item ? item->scene() : nullptr);
-  return diagramScene
-         && diagramScene->getInteractionMode()
-                == DiagramScene::InteractionMode::SIMULATION_MODE;
-}
-
-enum class BusIoKind { Input, Output };
-
-enum class IoPortOrientation { Up, Down, Left, Right };
-
-class BusIoShape : public QGraphicsItem {
-public:
-  BusIoShape(BusIoKind kind, unsigned int busWidth, QGraphicsItem* parent = nullptr)
-    : QGraphicsItem(parent), kind(kind), busWidth(busWidth)
+  // Re-use static fonts to prevent allocations
+  const QFont& getWidthFont()
   {
-    updateLayoutCache();  // Initial cache generation
+    static const QFont font("NovaMono", 8);
+    return font;
   }
 
-  QRectF boundingRect() const override
+  QRectF busIoNameRect(const QRectF& shapeRect, const QString& name)
   {
-    // Zero-cost geometric return - no text allocation!
-    return {-cachedWidth / 2.0, 0, cachedWidth, BUS_IO_HEIGHT};
+    const QFontMetrics metrics(GraphicalIO::UI_FONT);
+    const qreal        width =
+        std::max<qreal>(shapeRect.width(), metrics.horizontalAdvance(name));
+    const qreal height = metrics.height();
+    return {shapeRect.right() - width, shapeRect.top() - height, width, height};
   }
 
-  void setBusWidth(const unsigned int width)
+  QRectF busIoNameRect(const QRectF& shapeRect, const QString& name, const bool below)
   {
-    if (busWidth == width)
-      return;
-    prepareGeometryChange();
-    busWidth = width;
-    updateLayoutCache();  // Calculate width ONLY when width actually changes
-    update();
+    QRectF rect = busIoNameRect(shapeRect, name);
+    if (below)
+      rect.moveTop(shapeRect.bottom());
+    return rect;
   }
 
-  void setValueText(QString text)
+  int snapBusIoWidthToGrid(const int width)
   {
-    if (valueText == text)
-      return;
-    valueText = std::move(text);
-    update();
+    return std::max(BUS_IO_MIN_WIDTH, ((width + 2 * DiagramScene::GRID_SIZE - 1)
+                                       / (2 * DiagramScene::GRID_SIZE))
+                                          * (2 * DiagramScene::GRID_SIZE));
   }
 
-  void setDisplayState(const State state)
+  int normalizedBusSize(const int size)
   {
-    displayState = state;
-    update();
+    return std::clamp(size, 1,
+                      static_cast<int>(std::numeric_limits<unsigned short>::max()));
   }
 
-  void paint(QPainter* painter, const QStyleOptionGraphicsItem* /*option*/,
-             QWidget* /*widget*/) override
+  QString compactValueText(QString value)
   {
-    const QColor ink = ThemeEngine::getColor(theme::ColorToken::Ink);
-
-    painter->setRenderHint(QPainter::Antialiasing, false);
-    painter->setPen(QPen(ink, 3));
-    painter->setBrush(backgroundColor());
-    const QRectF body = boundingRect().adjusted(1.5, 1.5, -1.5, -1.5);
-    painter->drawRect(body);
-
-    painter->setPen(ink);
-    painter->setFont(GraphicalIO::UI_FONT);
-    painter->drawText(QRectF(body.left() + BUS_IO_PADDING_X, 3,
-                             body.width() - 2 * BUS_IO_PADDING_X - cachedWidthTextWidth
-                                 - BUS_IO_VALUE_TEXT_GAP,
-                             34),
-                      Qt::AlignCenter, valueText);
-
-    painter->setFont(getWidthFont());
-    painter->drawText(QRectF(body.right() - BUS_IO_PADDING_X - cachedWidthTextWidth, 3,
-                             cachedWidthTextWidth, 16),
-                      Qt::AlignCenter, cachedWidthText);
+    if (value.size() <= MAX_INLINE_VALUE_CHARACTERS)
+      return value;
+    return value.left(9) + QStringLiteral("…") + value.right(8);
   }
 
-private:
-  void updateLayoutCache()
+  QString compactValueText(const BusValue& value, const BusValueFormat format,
+                           const std::size_t fixedWidth = 0)
   {
-    const QFontMetrics valueMetrics(GraphicalIO::UI_FONT);
-    const QFontMetrics widthMetrics(getWidthFont());
+    return compactValueText(
+        QString::fromStdString(formatValue(value, format, fixedWidth)));
+  }
 
-    cachedWidthText      = QString("[%1]").arg(busWidth);
-    cachedWidthTextWidth = widthMetrics.horizontalAdvance(cachedWidthText);
+  bool isInteractiveSimulation(const GraphicalItem* item)
+  {
+    const auto* diagramScene =
+        dynamic_cast<const DiagramScene*>(item ? item->scene() : nullptr);
+    return diagramScene
+           && diagramScene->getInteractionMode()
+                  == DiagramScene::InteractionMode::SIMULATION_MODE;
+  }
 
-    const QString largestKnown =
-        busWidth <= 64
-            ? compactValueText(maxValueForBusWidth(busWidth), BusValueFormat::Hex)
-            : QStringLiteral("0xFFFFFFFF…FFFFFFFF");
-    const QString unknownBits(static_cast<int>(std::min<unsigned int>(busWidth, 8)),
-                              QLatin1Char(std::to_underlying(State::UNKNOWN)));
+  enum class BusIoKind { Input, Output };
 
-    int maxAdvance = valueMetrics.horizontalAdvance(largestKnown);
-    for (const QString& candidate :
-         {unknownBits, QStringLiteral("ERR"), QStringLiteral("BUS")}) {
-      maxAdvance = std::max(maxAdvance, valueMetrics.horizontalAdvance(candidate));
+  enum class IoPortOrientation { Up, Down, Left, Right };
+
+  class BusIoShape : public QGraphicsItem {
+  public:
+    BusIoShape(BusIoKind kind, unsigned int busWidth, QGraphicsItem* parent = nullptr)
+      : QGraphicsItem(parent), kind(kind), busWidth(busWidth)
+    {
+      updateLayoutCache();  // Initial cache generation
     }
 
-    const int contentWidth =
-        2 * BUS_IO_PADDING_X + maxAdvance + BUS_IO_VALUE_TEXT_GAP + cachedWidthTextWidth;
-    cachedWidth = snapBusIoWidthToGrid(contentWidth);
-  }
-
-  QColor backgroundColor() const
-  {
-    if (kind == BusIoKind::Input)
-      return ThemeEngine::getColor(theme::ColorToken::Internal);
-
-    switch (displayState) {
-      case State::HIGH: return ThemeEngine::getColor(theme::ColorToken::Blue);
-      case State::LOW: return ThemeEngine::getColor(theme::ColorToken::SignalLow);
-      case State::UNKNOWN: return ThemeEngine::getColor(theme::ColorToken::Violet);
-      case State::ERROR: return ThemeEngine::getColor(theme::ColorToken::Error);
+    QRectF boundingRect() const override
+    {
+      // Zero-cost geometric return - no text allocation!
+      return {-cachedWidth / 2.0, 0, cachedWidth, BUS_IO_HEIGHT};
     }
-    return ThemeEngine::getColor(theme::ColorToken::Violet);
-  }
 
-  BusIoKind    kind;
-  unsigned int busWidth     = 1;
-  QString      valueText    = "0x0";
-  State        displayState = State::UNKNOWN;
+    void setBusWidth(const unsigned int width)
+    {
+      if (busWidth == width)
+        return;
+      prepareGeometryChange();
+      busWidth = width;
+      updateLayoutCache();  // Calculate width ONLY when width actually changes
+      update();
+    }
 
-  // Cached dimension metrics
-  qreal   cachedWidth = BUS_IO_MIN_WIDTH;
-  QString cachedWidthText;
-  int     cachedWidthTextWidth = 0;
-};
+    void setValueText(QString text)
+    {
+      if (valueText == text)
+        return;
+      valueText = std::move(text);
+      update();
+    }
 
-class ConstantShape : public QGraphicsItem {
-public:
-  QRectF boundingRect() const override
+    void setDisplayState(const State state)
+    {
+      displayState = state;
+      update();
+    }
+
+    void paint(QPainter* painter, const QStyleOptionGraphicsItem* /*option*/,
+               QWidget* /*widget*/) override
+    {
+      const QColor ink = ThemeEngine::getColor(theme::ColorToken::Ink);
+
+      painter->setRenderHint(QPainter::Antialiasing, false);
+      painter->setPen(QPen(ink, 3));
+      painter->setBrush(backgroundColor());
+      const QRectF body = boundingRect().adjusted(1.5, 1.5, -1.5, -1.5);
+      painter->drawRect(body);
+
+      painter->setPen(ink);
+      painter->setFont(GraphicalIO::UI_FONT);
+      painter->drawText(QRectF(body.left() + BUS_IO_PADDING_X, 3,
+                               body.width() - 2 * BUS_IO_PADDING_X - cachedWidthTextWidth
+                                   - BUS_IO_VALUE_TEXT_GAP,
+                               34),
+                        Qt::AlignCenter, valueText);
+
+      painter->setFont(getWidthFont());
+      painter->drawText(QRectF(body.right() - BUS_IO_PADDING_X - cachedWidthTextWidth, 3,
+                               cachedWidthTextWidth, 16),
+                        Qt::AlignCenter, cachedWidthText);
+    }
+
+  private:
+    void updateLayoutCache()
+    {
+      const QFontMetrics valueMetrics(GraphicalIO::UI_FONT);
+      const QFontMetrics widthMetrics(getWidthFont());
+
+      cachedWidthText      = QString("[%1]").arg(busWidth);
+      cachedWidthTextWidth = widthMetrics.horizontalAdvance(cachedWidthText);
+
+      const QString largestKnown =
+          busWidth <= 64
+              ? compactValueText(maxValueForBusWidth(busWidth), BusValueFormat::Hex)
+              : QStringLiteral("0xFFFFFFFF…FFFFFFFF");
+      const QString unknownBits(static_cast<int>(std::min<unsigned int>(busWidth, 8)),
+                                QLatin1Char(std::to_underlying(State::UNKNOWN)));
+
+      int maxAdvance = valueMetrics.horizontalAdvance(largestKnown);
+      for (const QString& candidate :
+           {unknownBits, QStringLiteral("ERR"), QStringLiteral("BUS")}) {
+        maxAdvance = std::max(maxAdvance, valueMetrics.horizontalAdvance(candidate));
+      }
+
+      const int contentWidth = 2 * BUS_IO_PADDING_X + maxAdvance + BUS_IO_VALUE_TEXT_GAP
+                               + cachedWidthTextWidth;
+      cachedWidth = snapBusIoWidthToGrid(contentWidth);
+    }
+
+    QColor backgroundColor() const
+    {
+      if (kind == BusIoKind::Input)
+        return ThemeEngine::getColor(theme::ColorToken::Internal);
+
+      switch (displayState) {
+        case State::HIGH: return ThemeEngine::getColor(theme::ColorToken::Blue);
+        case State::LOW: return ThemeEngine::getColor(theme::ColorToken::SignalLow);
+        case State::UNKNOWN: return ThemeEngine::getColor(theme::ColorToken::Violet);
+        case State::ERROR: return ThemeEngine::getColor(theme::ColorToken::Error);
+      }
+      return ThemeEngine::getColor(theme::ColorToken::Violet);
+    }
+
+    BusIoKind    kind;
+    unsigned int busWidth     = 1;
+    QString      valueText    = "0x0";
+    State        displayState = State::UNKNOWN;
+
+    // Cached dimension metrics
+    qreal   cachedWidth = BUS_IO_MIN_WIDTH;
+    QString cachedWidthText;
+    int     cachedWidthTextWidth = 0;
+  };
+
+  class ConstantShape : public QGraphicsItem {
+  public:
+    QRectF boundingRect() const override
+    {
+      return {0, 0, static_cast<qreal>(cachedWidth), static_cast<qreal>(CONSTANT_SIZE)};
+    }
+
+    void setValue(QString newValue)
+    {
+      if (value == newValue)
+        return;
+      prepareGeometryChange();
+      value                  = std::move(newValue);
+      const QString label    = displayValue();
+      const int contentWidth = QFontMetrics(GraphicalIO::UI_FONT).horizontalAdvance(label)
+                               + 2 * DiagramScene::GRID_SIZE;
+      cachedWidth =
+          std::max(CONSTANT_SIZE, ((contentWidth + 2 * DiagramScene::GRID_SIZE - 1)
+                                   / (2 * DiagramScene::GRID_SIZE))
+                                      * (2 * DiagramScene::GRID_SIZE));
+      update();
+    }
+
+    void paint(QPainter* painter, const QStyleOptionGraphicsItem* /*option*/,
+               QWidget* /*widget*/) override
+    {
+      const QColor ink = ThemeEngine::getColor(theme::ColorToken::Ink);
+
+      painter->setRenderHint(QPainter::Antialiasing, false);
+      painter->setPen(QPen(ink, 3));
+      painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
+      painter->drawRect(boundingRect().adjusted(1.5, 1.5, -1.5, -1.5));
+
+      painter->setPen(ink);
+      painter->setFont(GraphicalIO::UI_FONT);
+      painter->drawText(boundingRect(), Qt::AlignCenter, displayValue());
+    }
+
+  private:
+    [[nodiscard]] QString displayValue() const
+    {
+      return (value.size() > 1 ? QStringLiteral("0b") : QString()) + value.toUpper();
+    }
+
+    QString value       = QStringLiteral("0");
+    int     cachedWidth = CONSTANT_SIZE;
+  };
+
+  ConstantShape* getConstantShape(QGraphicsItem* itemShape, const char* context)
   {
-    return {0, 0, static_cast<qreal>(cachedWidth), static_cast<qreal>(CONSTANT_SIZE)};
+    auto* shape = dynamic_cast<ConstantShape*>(itemShape);
+    Q_ASSERT_X(shape != nullptr, context, "Constant item is missing its ConstantShape");
+    return shape;
   }
 
-  void setValue(QString newValue)
+  BusIoShape* getBusIoShape(QGraphicsItem* itemShape, const char* context)
   {
-    if (value == newValue)
-      return;
-    prepareGeometryChange();
-    value                  = std::move(newValue);
-    const QString label    = displayValue();
-    const int contentWidth = QFontMetrics(GraphicalIO::UI_FONT).horizontalAdvance(label)
-                             + 2 * DiagramScene::GRID_SIZE;
-    cachedWidth = std::max(CONSTANT_SIZE, ((contentWidth + 2 * DiagramScene::GRID_SIZE - 1)
-                                          / (2 * DiagramScene::GRID_SIZE))
-                                             * (2 * DiagramScene::GRID_SIZE));
-    update();
+    auto* shape = dynamic_cast<BusIoShape*>(itemShape);
+    Q_ASSERT_X(shape != nullptr, context, "Bus IO item is missing its BusIoShape");
+    return shape;
   }
 
-  void paint(QPainter* painter, const QStyleOptionGraphicsItem* /*option*/,
-             QWidget* /*widget*/) override
+  QRectF busIoNamedBounds(QGraphicsItem* itemShape, const QString& name,
+                          const QRectF& fallbackRect, const bool nameBelow)
   {
-    const QColor ink = ThemeEngine::getColor(theme::ColorToken::Ink);
+    if (name.isEmpty())
+      return fallbackRect;
 
-    painter->setRenderHint(QPainter::Antialiasing, false);
-    painter->setPen(QPen(ink, 3));
-    painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
-    painter->drawRect(boundingRect().adjusted(1.5, 1.5, -1.5, -1.5));
+    const auto* shape = getBusIoShape(itemShape, "busIoNamedBounds");
+    if (!shape)
+      return fallbackRect;
 
-    painter->setPen(ink);
-    painter->setFont(GraphicalIO::UI_FONT);
-    painter->drawText(boundingRect(), Qt::AlignCenter, displayValue());
+    return fallbackRect.united(busIoNameRect(shape->boundingRect(), name, nameBelow));
   }
 
-private:
-  [[nodiscard]] QString displayValue() const
+  IoPortOrientation parsePortOrientation(const std::string_view orientation)
   {
-    return (value.size() > 1 ? QStringLiteral("0b") : QString()) + value.toUpper();
+    if (orientation == portOrientationName(PortSide::UP))
+      return IoPortOrientation::Up;
+    if (orientation == portOrientationName(PortSide::LEFT))
+      return IoPortOrientation::Left;
+    if (orientation == portOrientationName(PortSide::RIGHT))
+      return IoPortOrientation::Right;
+    return IoPortOrientation::Down;
   }
 
-  QString value       = QStringLiteral("0");
-  int     cachedWidth = CONSTANT_SIZE;
-};
-
-ConstantShape* getConstantShape(QGraphicsItem* itemShape, const char* context)
-{
-  auto* shape = dynamic_cast<ConstantShape*>(itemShape);
-  Q_ASSERT_X(shape != nullptr, context, "Constant item is missing its ConstantShape");
-  return shape;
-}
-
-BusIoShape* getBusIoShape(QGraphicsItem* itemShape, const char* context)
-{
-  auto* shape = dynamic_cast<BusIoShape*>(itemShape);
-  Q_ASSERT_X(shape != nullptr, context, "Bus IO item is missing its BusIoShape");
-  return shape;
-}
-
-QRectF busIoNamedBounds(QGraphicsItem* itemShape, const QString& name,
-                        const QRectF& fallbackRect, const bool nameBelow)
-{
-  if (name.isEmpty())
-    return fallbackRect;
-
-  const auto* shape = getBusIoShape(itemShape, "busIoNamedBounds");
-  if (!shape)
-    return fallbackRect;
-
-  return fallbackRect.united(busIoNameRect(shape->boundingRect(), name, nameBelow));
-}
-
-IoPortOrientation parsePortOrientation(const std::string_view orientation)
-{
-  if (orientation == portOrientationName(PortSide::UP))
-    return IoPortOrientation::Up;
-  if (orientation == portOrientationName(PortSide::LEFT))
-    return IoPortOrientation::Left;
-  if (orientation == portOrientationName(PortSide::RIGHT))
-    return IoPortOrientation::Right;
-  return IoPortOrientation::Down;
-}
-
-bool portNameBelongsBelowShape(const std::string_view orientation)
-{
-  return parsePortOrientation(orientation) == IoPortOrientation::Up;
-}
-
-std::string currentPortOrientation(const Component_ptr& component)
-{
-  if (!component)
-    return std::string(DEFAULT_PORT_ORIENTATION);
-
-  return component->getPropertyValue<std::string>(PORT_ORIENTATION_PROPERTY)
-      .value_or(std::string(DEFAULT_PORT_ORIENTATION));
-}
-
-QPoint ioPortPosition(const QRectF& shapeRect, const IoPortOrientation orientation)
-{
-  const int centerX = DiagramScene::snapToGrid(shapeRect.center().x());
-  const int centerY = DiagramScene::snapToGrid(shapeRect.center().y());
-
-  switch (orientation) {
-    case IoPortOrientation::Up:
-      return {centerX, DiagramScene::snapToGrid(shapeRect.top() - IO_PORT_EXTENSION)};
-    case IoPortOrientation::Down:
-      return {centerX, DiagramScene::snapToGrid(shapeRect.bottom() + IO_PORT_EXTENSION)};
-    case IoPortOrientation::Left:
-      return {DiagramScene::snapToGrid(shapeRect.left() - IO_PORT_EXTENSION), centerY};
-    case IoPortOrientation::Right:
-      return {DiagramScene::snapToGrid(shapeRect.right() + IO_PORT_EXTENSION), centerY};
+  bool portNameBelongsBelowShape(const std::string_view orientation)
+  {
+    return parsePortOrientation(orientation) == IoPortOrientation::Up;
   }
-  std::unreachable();
-}
+
+  std::string currentPortOrientation(const Component_ptr& component)
+  {
+    if (!component)
+      return std::string(DEFAULT_PORT_ORIENTATION);
+
+    return component->getPropertyValue<std::string>(PORT_ORIENTATION_PROPERTY)
+        .value_or(std::string(DEFAULT_PORT_ORIENTATION));
+  }
+
+  QPoint ioPortPosition(const QRectF& shapeRect, const IoPortOrientation orientation)
+  {
+    const int centerX = DiagramScene::snapToGrid(shapeRect.center().x());
+    const int centerY = DiagramScene::snapToGrid(shapeRect.center().y());
+
+    switch (orientation) {
+      case IoPortOrientation::Up:
+        return {centerX, DiagramScene::snapToGrid(shapeRect.top() - IO_PORT_EXTENSION)};
+      case IoPortOrientation::Down:
+        return {centerX,
+                DiagramScene::snapToGrid(shapeRect.bottom() + IO_PORT_EXTENSION)};
+      case IoPortOrientation::Left:
+        return {DiagramScene::snapToGrid(shapeRect.left() - IO_PORT_EXTENSION), centerY};
+      case IoPortOrientation::Right:
+        return {DiagramScene::snapToGrid(shapeRect.right() + IO_PORT_EXTENSION), centerY};
+    }
+    std::unreachable();
+  }
 }  // namespace
 
 // --- Constant
@@ -631,9 +636,9 @@ void GraphicalConstant::updateLayout(const BusValue& value)
   prepareGeometryChange();
   shape->setValue(compactValueText(value, BusValueFormat::Raw));
   const QRectF bounds = shape->boundingRect();
-  setPorts({},
-           {PortPair{"o", QPoint(static_cast<int>(bounds.right()) + CONSTANT_PORT_EXTENSION,
-                                 static_cast<int>(bounds.center().y()))}});
+  setPorts({}, {PortPair{
+                   "o", QPoint(static_cast<int>(bounds.right()) + CONSTANT_PORT_EXTENSION,
+                               static_cast<int>(bounds.center().y()))}});
 }
 
 void GraphicalConstant::setComponent(const Component_ptr& component)
@@ -663,7 +668,8 @@ QString GraphicalIO::getComponentName() const
 
 void GraphicalIO::installPortOrientationCallback()
 {
-  if (!associatedComponent || !associatedComponent->getProperty(PORT_ORIENTATION_PROPERTY))
+  if (!associatedComponent
+      || !associatedComponent->getProperty(PORT_ORIENTATION_PROPERTY))
     return;
 
   QPointer<GraphicalIO>    safeThis(this);
@@ -855,8 +861,8 @@ GraphicalBusInput::GraphicalBusInput(QGraphicsItem* parent)
                 new BusIoShape(BusIoKind::Input, 8), parent)
 {
   isEditable = false;
-  GraphicalLogicComponent::setPorts({},
-                                    {PortPair{"bus", QPoint(BUS_IO_PORT_X, BUS_IO_PORT_Y)}});
+  GraphicalLogicComponent::setPorts(
+      {}, {PortPair{"bus", QPoint(BUS_IO_PORT_X, BUS_IO_PORT_Y)}});
   installPortOrientationCallback();
   installPropertyCallbacks();
   GraphicalBusInput::applyStartValue();
@@ -1125,8 +1131,8 @@ GraphicalBusOutput::GraphicalBusOutput(QGraphicsItem* parent)
                 new BusIoShape(BusIoKind::Output, 8), parent)
 {
   isEditable = false;
-  GraphicalLogicComponent::setPorts({PortPair{"bus", QPoint(BUS_IO_PORT_X, BUS_IO_PORT_Y)}},
-                                    {});
+  GraphicalLogicComponent::setPorts(
+      {PortPair{"bus", QPoint(BUS_IO_PORT_X, BUS_IO_PORT_Y)}}, {});
   installPortOrientationCallback();
   installPropertyCallbacks();
   refreshFromComponent();

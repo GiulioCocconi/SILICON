@@ -25,7 +25,7 @@ public:
                      EditorNotifications notifications);
   ~CodeDocumentEditor() override;
   [[nodiscard]] CodeEditor* editor() const noexcept { return codeEditor.get(); }
-  void zoom(bool in) override;
+  void                      zoom(bool in) override;
   [[nodiscard]] QWidget*    widget() const noexcept override;
   [[nodiscard]] std::shared_ptr<PreparedEditorDocument>
                                 prepare(const SILICON::project::Document&) override;
@@ -45,9 +45,9 @@ public:
   [[nodiscard]] EditorEditState editState() const override;
 
 private:
-  ProjectSession& session;
+  ProjectSession&             session;
   std::unique_ptr<CodeEditor> codeEditor;
-  bool            dirty = false;
+  bool                        dirty = false;
   CallbackScope               callbacks;
 };
 
@@ -57,7 +57,7 @@ public:
                        EditorNotifications notifications);
   ~BinaryDocumentEditor() override;
   [[nodiscard]] BinaryEditor* editor() const noexcept { return binaryEditor.get(); }
-  void zoom(bool in) override;
+  void                        zoom(bool in) override;
   [[nodiscard]] QWidget*      widget() const noexcept override;
   [[nodiscard]] std::shared_ptr<PreparedEditorDocument>
                      prepare(const SILICON::project::Document&) override;
@@ -72,9 +72,9 @@ public:
   [[nodiscard]] bool canRedo() const override;
 
 private:
-  ProjectSession& session;
+  ProjectSession&               session;
   std::unique_ptr<BinaryEditor> binaryEditor;
-  bool            dirty = false;
+  bool                          dirty = false;
   CallbackScope                 callbacks;
 };
 
@@ -83,7 +83,7 @@ public:
   ArchitectureDocumentEditor(ProjectSession& session, QWidget* parent,
                              EditorNotifications notifications);
   ~ArchitectureDocumentEditor() override;
-  void zoom(bool in) override;
+  void                                 zoom(bool in) override;
   [[nodiscard]] ArchitectureWorkspace* workspace() const noexcept
   {
     return architectureWorkspace.get();
@@ -110,9 +110,9 @@ public:
   [[nodiscard]] EditorEditState editState() const override;
 
 private:
-  ProjectSession&        session;
+  ProjectSession&                        session;
   std::unique_ptr<ArchitectureWorkspace> architectureWorkspace;
-  bool                   dirty = false;
+  bool                                   dirty = false;
   CallbackScope                          callbacks;
 };
 

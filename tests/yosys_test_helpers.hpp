@@ -141,9 +141,9 @@ private:
 // Local composition of the primitive Yosys API (the convenience wrappers were
 // removed from the library): read and resolve parameters, then elaborate
 // preserving the module hierarchy, then deserialize into a Silicon circuit.
-[[nodiscard]] inline Circuit importVerilog(const std::string_view             source,
-                                           const std::string_view             topModule,
-                                           const SILICON::yosys::ToolOptions& options = {})
+[[nodiscard]] inline Circuit
+importVerilog(const std::string_view source, const std::string_view topModule,
+              const SILICON::yosys::ToolOptions& options = {})
 {
   return SILICON::yosys::deserialize(
       SILICON::yosys::elaborateHierarchy(SILICON::verilog::read(source, options)),
@@ -151,23 +151,29 @@ private:
 }
 
 // Exercise the expression passes without unrelated synthesis or technology mapping.
-[[nodiscard]] inline std::string legalizeExpressions(std::string_view rawJson,
-                                                      std::string_view passes = "silicon_logic\nsilicon_compare\nsilicon_shift")
+[[nodiscard]] inline std::string legalizeExpressions(
+    std::string_view rawJson,
+    std::string_view passes = "silicon_logic\nsilicon_compare\nsilicon_shift")
 {
 #ifdef SILICON_TEST_YOSYS_PLUGIN_AVAILABLE
-  const auto directory = std::filesystem::temp_directory_path()
+  const auto directory =
+      std::filesystem::temp_directory_path()
       / std::format("silicon_expression_{}",
                     std::chrono::steady_clock::now().time_since_epoch().count());
   std::filesystem::create_directories(directory);
-  const auto input = directory / "input.json";
+  const auto input  = directory / "input.json";
   const auto output = directory / "output.json";
   try {
-    { std::ofstream file(input); file << rawJson; }
+    {
+      std::ofstream file(input);
+      file << rawJson;
+    }
     (void)SILICON::yosys::runScript(std::format(
         "plugin -i \"{}\"\nread_json \"{}\"\n{}\nwrite_json \"{}\"",
         SILICON_TEST_YOSYS_PLUGIN_PATH, input.string(), passes, output.string()));
     std::ifstream file(output);
-    std::string result((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    std::string   result((std::istreambuf_iterator<char>(file)),
+                         std::istreambuf_iterator<char>());
     std::filesystem::remove_all(directory);
     return result;
   } catch (...) {
@@ -193,10 +199,9 @@ private:
   return bits;
 }
 
-[[nodiscard]] inline nlohmann::json subtractionDesign(const std::size_t aWidth,
-                                               const std::size_t bWidth,
-                                               const std::size_t yWidth,
-                                               const bool aSigned, const bool bSigned)
+[[nodiscard]] inline nlohmann::json
+subtractionDesign(const std::size_t aWidth, const std::size_t bWidth,
+                  const std::size_t yWidth, const bool aSigned, const bool bSigned)
 {
   using SILICON::yosys::Json;
   using SILICON::yosys::SerializationContext;
@@ -229,11 +234,10 @@ private:
                   {"netnames", Json::object()}}}}}};
 }
 
-[[nodiscard]] inline nlohmann::json comparisonDesign(const std::string_view type,
-                                              const std::size_t      aWidth,
-                                              const std::size_t      bWidth,
-                                              const std::size_t      yWidth,
-                                              const bool aSigned, const bool bSigned)
+[[nodiscard]] inline nlohmann::json
+comparisonDesign(const std::string_view type, const std::size_t aWidth,
+                 const std::size_t bWidth, const std::size_t yWidth, const bool aSigned,
+                 const bool bSigned)
 {
   using SILICON::yosys::Json;
   using SILICON::yosys::SerializationContext;
@@ -264,8 +268,9 @@ private:
                   {"netnames", Json::object()}}}}}};
 }
 
-[[nodiscard]] inline BusValue evaluateBinaryCircuit(const std::shared_ptr<Circuit>& circuit,
-                                             const unsigned int a, const unsigned int b)
+[[nodiscard]] inline BusValue
+evaluateBinaryCircuit(const std::shared_ptr<Circuit>& circuit, const unsigned int a,
+                      const unsigned int b)
 {
   std::map<std::string, std::shared_ptr<DummyBusInputComponent>> inputs;
   Component_ptr                                                  output;
@@ -369,7 +374,8 @@ registerWithMode(const bool parallelInput, const bool parallelOutput, const int 
 }
 
 #ifdef SILICON_TEST_YOSYS_EXECUTABLE
-[[nodiscard]] inline int validateWithYosys(const Circuit& circuit, const std::string_view tag)
+[[nodiscard]] inline int validateWithYosys(const Circuit&         circuit,
+                                           const std::string_view tag)
 {
   const auto path =
       std::filesystem::temp_directory_path() / std::format("silicon_yosys_{}.json", tag);
@@ -399,9 +405,9 @@ registerWithMode(const bool parallelInput, const bool parallelOutput, const int 
   return result;
 }
 
-#ifdef SILICON_TEST_YOSYS_PLUGIN_PATH
-inline void runPluginScript(const std::string_view source, const std::string_view commands,
-                            const std::string_view tag)
+  #ifdef SILICON_TEST_YOSYS_PLUGIN_PATH
+inline void runPluginScript(const std::string_view source,
+                            const std::string_view commands, const std::string_view tag)
 {
   const auto path =
       std::filesystem::temp_directory_path()
@@ -428,7 +434,7 @@ inline void runPluginScript(const std::string_view source, const std::string_vie
   }
   std::filesystem::remove(path);
 }
-#endif
+  #endif
 #endif
 
-} // namespace
+}  // namespace

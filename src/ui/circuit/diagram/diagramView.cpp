@@ -94,15 +94,15 @@ void DiagramView::zoomOut()
 
 void DiagramView::zoomToRect(const QRectF& rect)
 {
-  const auto bounds = rect.normalized();
+  const auto bounds    = rect.normalized();
   const auto available = viewport()->rect().adjusted(2, 2, -2, -2);
   if (bounds.isEmpty() || available.isEmpty())
     return;
 
-  const qreal factor = std::min(available.width() / bounds.width(),
-                                available.height() / bounds.height());
-  zoom(static_cast<int>(std::clamp(factor * 100.0,
-                                   qreal(MIN_ZOOM_LEVEL), qreal(MAX_ZOOM_LEVEL))));
+  const qreal factor =
+      std::min(available.width() / bounds.width(), available.height() / bounds.height());
+  zoom(static_cast<int>(
+      std::clamp(factor * 100.0, qreal(MIN_ZOOM_LEVEL), qreal(MAX_ZOOM_LEVEL))));
   centerOn(bounds.center());
 }
 

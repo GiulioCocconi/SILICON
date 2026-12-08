@@ -86,11 +86,11 @@ class GraphicalShifter : public GraphicalLogicComponent {
 public:
   explicit GraphicalShifter(QGraphicsItem* parent = nullptr);
 
-  int type() const override { return SiliconTypes::SHIFTER; }
+  int  type() const override { return SiliconTypes::SHIFTER; }
   void setComponent(const Component_ptr& component) override;
 
 private:
-  void setupCallbacks();
+  void        setupCallbacks();
   std::string applyMode(std::string mode);
 };
 
@@ -104,7 +104,7 @@ public:
   void setComponent(const Component_ptr& component) override;
 
 private:
-  void setupCallbacks();
+  void        setupCallbacks();
   std::string applyMode(std::string mode);
 };
 

@@ -48,7 +48,8 @@ void ProjectDocumentController::createArchitecture()
 {
   SILICON::ui::inputDialog::getText(
       dialogParent, tr("New ISA Architecture"), tr("Architecture name"),
-      QStringLiteral("NewArch"), [this](const QString& requestedName) {
+      QStringLiteral("NewArch"),
+      [this](const QString& requestedName) {
         const auto name = requestedName.trimmed().toStdString();
         if (!SILICON::project::isValidArchitectureName(name)) {
           SILICON::ui::inputDialog::warning(

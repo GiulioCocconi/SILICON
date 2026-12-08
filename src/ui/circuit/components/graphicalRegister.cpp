@@ -27,62 +27,60 @@
 
 #include <ui/shell/theme.hpp>
 
-
 namespace SILICON::ui {
 using namespace SILICON::core;
 
 namespace {
 
-constexpr QRectF RegisterBodyRect(0.0, 0.0, 100.0, 80.0);
+  constexpr QRectF RegisterBodyRect(0.0, 0.0, 100.0, 80.0);
 
-std::shared_ptr<Register> makeRegister()
-{
-  return std::make_shared<Register>(Bus(2), Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Bus(2));
-}
-
-QString registerLabel(const std::string& inputType, const std::string& outputType)
-{
-  const QString inputPrefix = inputType == Register::PARALLEL_TYPE ? "Pi" : "Si";
-  const QString outputSuffix = outputType == Register::PARALLEL_TYPE ? "Po" : "So";
-  return inputPrefix + outputSuffix + "\nRegister";
-}
-
-class RegisterShape : public QGraphicsRectItem {
-public:
-  explicit RegisterShape(QString label, QGraphicsItem* parent = nullptr)
-    : QGraphicsRectItem(RegisterBodyRect, parent), label(std::move(label))
+  std::shared_ptr<Register> makeRegister()
   {
+    return std::make_shared<Register>(Bus(2), Wire_ptr{}, Wire_ptr{}, Wire_ptr{}, Bus(2));
   }
 
-  void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
-             QWidget* widget) override
+  QString registerLabel(const std::string& inputType, const std::string& outputType)
   {
-    Q_UNUSED(option);
-    Q_UNUSED(widget);
-
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing, false);
-    painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink), 3));
-    painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
-    painter->drawRect(rect());
-
-    painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
-    painter->setFont(QFont("Quicksand", 8, QFont::Bold));
-    painter->drawText(rect().adjusted(6, 26, -6, -6), label,
-                      QTextOption(Qt::AlignCenter));
-    painter->restore();
+    const QString inputPrefix  = inputType == Register::PARALLEL_TYPE ? "Pi" : "Si";
+    const QString outputSuffix = outputType == Register::PARALLEL_TYPE ? "Po" : "So";
+    return inputPrefix + outputSuffix + "\nRegister";
   }
 
-private:
-  QString label;
-};
+  class RegisterShape : public QGraphicsRectItem {
+  public:
+    explicit RegisterShape(QString label, QGraphicsItem* parent = nullptr)
+      : QGraphicsRectItem(RegisterBodyRect, parent), label(std::move(label))
+    {
+    }
+
+    void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
+               QWidget* widget) override
+    {
+      Q_UNUSED(option);
+      Q_UNUSED(widget);
+
+      painter->save();
+      painter->setRenderHint(QPainter::Antialiasing, false);
+      painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink), 3));
+      painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
+      painter->drawRect(rect());
+
+      painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
+      painter->setFont(QFont("Quicksand", 8, QFont::Bold));
+      painter->drawText(rect().adjusted(6, 26, -6, -6), label,
+                        QTextOption(Qt::AlignCenter));
+      painter->restore();
+    }
+
+  private:
+    QString label;
+  };
 
 }  // namespace
 
 GraphicalRegister::GraphicalRegister(QGraphicsItem* parent)
-  : GraphicalLogicComponent(makeRegister(),
-                            new RegisterShape(registerLabel("Parallel", "Parallel")),
-                            parent)
+  : GraphicalLogicComponent(
+        makeRegister(), new RegisterShape(registerLabel("Parallel", "Parallel")), parent)
 {
   isEditable     = true;
   printPortNames = true;
@@ -106,12 +104,14 @@ void GraphicalRegister::setupCallbacks()
   associatedComponent->setPropertyCallback("size", [this](const PropertyValue& value) {
     return applySize(std::get<int>(value));
   });
-  associatedComponent->setPropertyCallback("inputType", [this](const PropertyValue& value) {
-    return applyInputType(std::get<std::string>(value));
-  });
-  associatedComponent->setPropertyCallback("outputType", [this](const PropertyValue& value) {
-    return applyOutputType(std::get<std::string>(value));
-  });
+  associatedComponent->setPropertyCallback(
+      "inputType", [this](const PropertyValue& value) {
+        return applyInputType(std::get<std::string>(value));
+      });
+  associatedComponent->setPropertyCallback(
+      "outputType", [this](const PropertyValue& value) {
+        return applyOutputType(std::get<std::string>(value));
+      });
 }
 
 void GraphicalRegister::updateLayout()
@@ -131,15 +131,16 @@ void GraphicalRegister::updateLayout(const std::string& inputType,
 {
   setItemShape(new RegisterShape(registerLabel(inputType, outputType)));
 
-  const bool needsLoad = inputType == Register::PARALLEL_TYPE && outputType == Register::SERIAL_TYPE;
+  const bool needsLoad =
+      inputType == Register::PARALLEL_TYPE && outputType == Register::SERIAL_TYPE;
 
-  const QString dataInput = inputType == Register::PARALLEL_TYPE ? "d" : "si";
+  const QString dataInput  = inputType == Register::PARALLEL_TYPE ? "d" : "si";
   const QString dataOutput = outputType == Register::PARALLEL_TYPE ? "q" : "so";
 
-  std::vector<PortPair> inputs{PortPair{dataInput, QPoint(-20, 20)},
-                               PortPair{"clk", QPoint(-20, 40)},
-                               PortPair{"en", QPoint(-20, 60)},
-                               PortPair{"clr", needsLoad ? QPoint(80, -20) : QPoint(50, -20)}};
+  std::vector<PortPair> inputs{
+      PortPair{dataInput, QPoint(-20, 20)}, PortPair{"clk", QPoint(-20, 40)},
+      PortPair{"en", QPoint(-20, 60)},
+      PortPair{"clr", needsLoad ? QPoint(80, -20) : QPoint(50, -20)}};
   if (needsLoad)
     inputs.push_back(PortPair{"ld", QPoint(50, -20)});
 

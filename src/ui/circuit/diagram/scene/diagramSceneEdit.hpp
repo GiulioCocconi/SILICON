@@ -42,7 +42,7 @@ enum class WireDragKind { Bend, Edge, Endpoint };
 
 struct WireEndpointEdit {
   struct NetState {
-    uint64_t routeId;
+    uint64_t  routeId;
     core::Bus bus;
   };
   struct NetChange {
@@ -51,23 +51,24 @@ struct WireEndpointEdit {
     NetState after;
   };
   struct TopologyChange {
-    uint64_t segmentId;
+    uint64_t                     segmentId;
     WireManager::SegmentTopology before;
     WireManager::SegmentTopology after;
   };
   using ContactList = std::vector<WireManager::ExplicitContact>;
 
-  uint64_t segmentId = 0;
-  ContactList beforeContacts;
-  ContactList afterContacts;
+  uint64_t                    segmentId = 0;
+  ContactList                 beforeContacts;
+  ContactList                 afterContacts;
   std::vector<TopologyChange> topologyChanges;
-  std::vector<NetChange> netChanges;
+  std::vector<NetChange>      netChanges;
 
   /** @brief Returns whether a segment edit records contact, topology, or net changes. */
   [[nodiscard]] bool changesTopology() const
   {
-    return segmentId && (!beforeContacts.empty() || !afterContacts.empty()
-                         || !topologyChanges.empty() || !netChanges.empty());
+    return segmentId
+           && (!beforeContacts.empty() || !afterContacts.empty()
+               || !topologyChanges.empty() || !netChanges.empty());
   }
 
   /**

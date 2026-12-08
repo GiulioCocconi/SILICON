@@ -48,11 +48,10 @@ namespace {
     if (path.size() < info.root.size() + info.suffix.size())
       return false;
 
-    const auto slug = path.substr(
-        info.root.size(), path.size() - info.root.size() - info.suffix.size());
-    return info.category == DocumentCategory::Architecture
-               ? isArchitecturePathSlug(slug)
-               : isValidDocumentSlug(slug);
+    const auto slug = path.substr(info.root.size(),
+                                  path.size() - info.root.size() - info.suffix.size());
+    return info.category == DocumentCategory::Architecture ? isArchitecturePathSlug(slug)
+                                                           : isValidDocumentSlug(slug);
   }
 
   [[nodiscard]] std::string_view leafFileName(const std::string_view path)
@@ -191,9 +190,8 @@ bool isValidDocumentSlug(const std::string_view slug)
 std::string documentPathForSlug(const DocumentType type, const std::string_view slug)
 {
   const auto& info = documentTypeInfo(type);
-  if (info.category == DocumentCategory::Architecture
-          ? !isValidArchitectureName(slug)
-          : !isValidDocumentSlug(slug))
+  if (info.category == DocumentCategory::Architecture ? !isValidArchitectureName(slug)
+                                                      : !isValidDocumentSlug(slug))
     throw std::invalid_argument("Invalid document slug");
 
   return std::format("{}{}{}", info.root, slug, info.suffix);

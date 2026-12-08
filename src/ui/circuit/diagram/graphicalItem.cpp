@@ -25,37 +25,36 @@
 
 #include <QVariant>
 
-#include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/graphicalComponent.hpp>
 #include <ui/circuit/diagram/graphicalWire.hpp>
+#include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
 #include <ui/shell/siliconWindow.hpp>
-
 
 namespace SILICON::ui {
 using namespace SILICON::core;
 
 namespace {
 
-std::atomic<uint64_t> NextGraphicalItemUiId = 1;
+  std::atomic<uint64_t> NextGraphicalItemUiId = 1;
 
-bool wireTouchesComponentPort(const GraphicalWire& wire,
-                              const GraphicalComponent& component)
-{
-  const auto touchesPort = [&](const Port* port) {
-    const QPointF position = component.mapToScene(port->getPosition());
-    for (const auto* segment : wire.getSegments()) {
-      const auto points = segment->getScenePoints();
-      if (!points.empty() && (points.front() == position || points.back() == position))
-        return true;
-    }
-    return false;
-  };
+  bool wireTouchesComponentPort(const GraphicalWire&      wire,
+                                const GraphicalComponent& component)
+  {
+    const auto touchesPort = [&](const Port* port) {
+      const QPointF position = component.mapToScene(port->getPosition());
+      for (const auto* segment : wire.getSegments()) {
+        const auto points = segment->getScenePoints();
+        if (!points.empty() && (points.front() == position || points.back() == position))
+          return true;
+      }
+      return false;
+    };
 
-  return std::ranges::any_of(component.getPorts(), touchesPort);
-}
+    return std::ranges::any_of(component.getPorts(), touchesPort);
+  }
 
-}
+}  // namespace
 
 GraphicalItem::GraphicalItem(ItemCategory category, QGraphicsItem* parent)
   : QGraphicsObject(parent), uiId(generateUiId())
@@ -113,7 +112,7 @@ void GraphicalItem::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
     return;
 
   auto topologyEdit = ds->finishMixedDrag();
-  auto wireMoves = ds->finishComponentDrag();
+  auto wireMoves    = ds->finishComponentDrag();
 
   if (this->isColliding())
     this->setCollidingStatus(NOT_COLLIDING);
@@ -183,7 +182,7 @@ QVariant GraphicalItem::itemChange(GraphicsItemChange change, const QVariant& va
             ? initialPosition
                   + QPointF(DiagramScene::snapToGrid(value.toPointF() - initialPosition))
             : QPointF(DiagramScene::snapToGrid(value.toPointF()));
-    const auto offset      = proposedPos - pos();
+    const auto offset = proposedPos - pos();
 
     setCollidingStatus(NOT_COLLIDING);
 
@@ -196,10 +195,11 @@ QVariant GraphicalItem::itemChange(GraphicsItemChange change, const QVariant& va
     }
 
     // Positions are in parent coordinates; collision geometry is in scene coordinates.
-    const QPointF sceneOffset = parentItem()
-        ? parentItem()->mapToScene(proposedPos) - parentItem()->mapToScene(pos())
-        : offset;
-    const auto newCollisionRect = mapRectToScene(getCollisionRect()).translated(sceneOffset);
+    const QPointF sceneOffset = parentItem() ? parentItem()->mapToScene(proposedPos)
+                                                   - parentItem()->mapToScene(pos())
+                                             : offset;
+    const auto    newCollisionRect =
+        mapRectToScene(getCollisionRect()).translated(sceneOffset);
 
     // Find all graphics items that intersect with our collision rectangle
     // Filter out: current item, other selected items (as they are moving too), child
@@ -221,14 +221,15 @@ QVariant GraphicalItem::itemChange(GraphicsItemChange change, const QVariant& va
 
     QPointF finalPos          = proposedPos;
     bool    collisionRejected = false;
-    auto* movingComponent = category_cast<GraphicalComponent>(this, ItemCategory::Component);
-    auto* movingSegment = category_cast<GraphicalWireSegment>(this,
-                                                               ItemCategory::WireSegment);
+    auto*   movingComponent =
+        category_cast<GraphicalComponent>(this, ItemCategory::Component);
+    auto* movingSegment =
+        category_cast<GraphicalWireSegment>(this, ItemCategory::WireSegment);
 
     // Analyze each potentially colliding item to determine collision type
     for (QGraphicsItem* collidingItem : collidingItems) {
-      auto* otherComponent = category_cast<GraphicalComponent>(
-          collidingItem, ItemCategory::Component);
+      auto* otherComponent =
+          category_cast<GraphicalComponent>(collidingItem, ItemCategory::Component);
       if (otherComponent && !otherComponent->participatesInCollisions())
         continue;
       if (movingComponent && otherComponent) {
@@ -247,12 +248,13 @@ QVariant GraphicalItem::itemChange(GraphicsItemChange change, const QVariant& va
 
       // Check component-wire collisions for both component and wire movement.
       auto* collidingComponent = movingComponent ? movingComponent : otherComponent;
-      auto* collidingSegment = movingSegment ? movingSegment
-          : category_cast<GraphicalWireSegment>(collidingItem,
-                                                ItemCategory::WireSegment);
+      auto* collidingSegment =
+          movingSegment ? movingSegment
+                        : category_cast<GraphicalWireSegment>(collidingItem,
+                                                              ItemCategory::WireSegment);
       if (!collidingComponent || !collidingSegment)
         continue;
-      const auto* collidingWire      = collidingSegment->getGraphicalWire();
+      const auto* collidingWire = collidingSegment->getGraphicalWire();
 
       if (!collidingWire)
         continue;
@@ -263,7 +265,7 @@ QVariant GraphicalItem::itemChange(GraphicsItemChange change, const QVariant& va
           && ds->getInteractionMode() == InteractionMode::NORMAL_MODE
           && (ds->isDraggingComponent(collidingComponent)
                   ? ds->isWireAttachedToDraggedComponent(collidingComponent,
-                                                          collidingWire)
+                                                         collidingWire)
                   : wireTouchesComponentPort(*collidingWire, *collidingComponent)))
         continue;
 
@@ -293,8 +295,8 @@ QVariant GraphicalItem::itemChange(GraphicsItemChange change, const QVariant& va
       // needed. Subtract the port exclusion zones from the wire's collision path.
       collisionPath = collisionPath.subtracted(toBeSubtractedWire);
 
-      auto componentRect = collidingComponent->mapRectToScene(
-          collidingComponent->collisionRectForWires());
+      auto componentRect =
+          collidingComponent->mapRectToScene(collidingComponent->collisionRectForWires());
       if (movingComponent)
         componentRect.translate(sceneOffset);
       const bool isCollidingWithWire = collisionPath.intersects(componentRect);

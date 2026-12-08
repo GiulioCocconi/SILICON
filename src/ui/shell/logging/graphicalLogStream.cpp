@@ -15,7 +15,6 @@
 #include <boost/log/trivial.hpp>
 #include <boost/make_shared.hpp>
 
-
 namespace SILICON::ui {
 
 namespace logging = boost::log;
@@ -23,49 +22,49 @@ namespace expr    = boost::log::expressions;
 
 namespace {
 
-class GraphicalLogBackend : public boost::log::sinks::basic_formatted_sink_backend<
-                                char, boost::log::sinks::synchronized_feeding> {
-public:
-  explicit GraphicalLogBackend(GraphicalLogStream* owner) : owner(owner) {}
+  class GraphicalLogBackend : public boost::log::sinks::basic_formatted_sink_backend<
+                                  char, boost::log::sinks::synchronized_feeding> {
+  public:
+    explicit GraphicalLogBackend(GraphicalLogStream* owner) : owner(owner) {}
 
-  void disconnect()
-  {
-    const std::lock_guard lock(mutex);
-    owner = nullptr;
-  }
-
-  void consume(const logging::record_view&, const string_type& formatted)
-  {
-    GraphicalLogStream* owner = nullptr;
+    void disconnect()
     {
       const std::lock_guard lock(mutex);
-      owner = this->owner;
+      owner = nullptr;
     }
 
-    if (!owner)
-      return;
+    void consume(const logging::record_view&, const string_type& formatted)
+    {
+      GraphicalLogStream* owner = nullptr;
+      {
+        const std::lock_guard lock(mutex);
+        owner = this->owner;
+      }
 
-    const auto line =
-        QString::fromUtf8(formatted.c_str(), static_cast<qsizetype>(formatted.size()));
-    QMetaObject::invokeMethod(
-        owner, [owner, line] { emit owner->lineReceived(line); }, Qt::QueuedConnection);
+      if (!owner)
+        return;
+
+      const auto line =
+          QString::fromUtf8(formatted.c_str(), static_cast<qsizetype>(formatted.size()));
+      QMetaObject::invokeMethod(
+          owner, [owner, line] { emit owner->lineReceived(line); }, Qt::QueuedConnection);
+    }
+
+  private:
+    std::mutex          mutex;
+    GraphicalLogStream* owner;
+  };
+
+  using GraphicalSink = boost::log::sinks::synchronous_sink<GraphicalLogBackend>;
+
+  auto makeFormatter()
+  {
+    return expr::stream << "["
+                        << expr::format_date_time<boost::posix_time::ptime>(
+                               "TimeStamp", "%Y-%m-%d %H:%M:%S")
+                        << "]" << " [" << logging::trivial::severity << "]" << " ["
+                        << expr::attr<std::string>("Channel") << "] " << expr::smessage;
   }
-
-private:
-  std::mutex          mutex;
-  GraphicalLogStream* owner;
-};
-
-using GraphicalSink = boost::log::sinks::synchronous_sink<GraphicalLogBackend>;
-
-auto makeFormatter()
-{
-  return expr::stream << "["
-                      << expr::format_date_time<boost::posix_time::ptime>(
-                             "TimeStamp", "%Y-%m-%d %H:%M:%S")
-                      << "]" << " [" << logging::trivial::severity << "]" << " ["
-                      << expr::attr<std::string>("Channel") << "] " << expr::smessage;
-}
 
 }  // namespace
 

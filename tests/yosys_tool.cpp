@@ -503,22 +503,28 @@ TEST(YosysToolTest, RaisesSharedConstantEqualityComparisonsToDecoder)
 
 TEST(YosysToolTest, LegalizationAcceptsTechnologyMapPathWithSpaces)
 {
-#ifndef SILICON_TEST_YOSYS_PLUGIN_PATH
+  #ifndef SILICON_TEST_YOSYS_PLUGIN_PATH
   GTEST_SKIP() << "The SILICON Yosys plugin is unavailable";
-#else
-  const auto directory = std::filesystem::temp_directory_path()
+  #else
+  const auto directory =
+      std::filesystem::temp_directory_path()
       / std::format("silicon technology map {}",
                     std::chrono::steady_clock::now().time_since_epoch().count());
   std::filesystem::create_directories(directory);
   try {
     // This design needs no technology cells, but the pipeline must still load
     // the map through the nested techmap invocation.
-    { std::ofstream file(directory / "silicon_cells.v"); file << "// empty library\n"; }
-    { std::ofstream file(directory / "silicon_techmap.v"); file << "// empty map\n"; }
-    const SILICON::yosys::ToolOptions options{
-        .executable = std::nullopt,
-        .technologyLibraryDirectory = directory};
-    const auto raw = SILICON::yosys::readVerilog(
+    {
+      std::ofstream file(directory / "silicon_cells.v");
+      file << "// empty library\n";
+    }
+    {
+      std::ofstream file(directory / "silicon_techmap.v");
+      file << "// empty map\n";
+    }
+    const SILICON::yosys::ToolOptions options{.executable                 = std::nullopt,
+                                              .technologyLibraryDirectory = directory};
+    const auto                        raw = SILICON::yosys::readVerilog(
         "module top(input a, output y); assign y = a; endmodule", options);
     const auto legalized = SILICON::yosys::elaborateHierarchy(raw, options);
     EXPECT_NO_THROW((void)SILICON::yosys::deserialize(legalized, "top"));
@@ -527,7 +533,7 @@ TEST(YosysToolTest, LegalizationAcceptsTechnologyMapPathWithSpaces)
     throw;
   }
   std::filesystem::remove_all(directory);
-#endif
+  #endif
 }
 
 TEST(YosysToolTest, PmgenMatchesSelectedPmuxWithUnselectedPredicates)
@@ -728,32 +734,31 @@ TEST(YosysToolTest, KeepsRomAddressRegisterWithResetOrInitialization)
 
   constexpr std::array cases{
       std::pair{"read_arst", "connect -port rom RD_ARST rst\n"
-                              "setparam -set RD_ARST_VALUE 8'h00 rom\n"},
+                             "setparam -set RD_ARST_VALUE 8'h00 rom\n"},
       std::pair{"read_srst", "connect -port rom RD_SRST rst\n"
-                              "setparam -set RD_SRST_VALUE 8'h00 rom\n"},
+                             "setparam -set RD_SRST_VALUE 8'h00 rom\n"},
       std::pair{"read_init", "setparam -set RD_INIT_VALUE 8'h00 rom\n"},
       std::pair{"address_init", "setattr -set init 2'bx1 saved_addr\n"}};
 
   for (const auto& [name, change] : cases) {
     SCOPED_TRACE(name);
-    EXPECT_NO_THROW(runPluginScript(
-        SOURCE,
-        std::format("hierarchy -check -top top\n"
-                    "proc\n"
-                    "memory_collect\n"
-                    "opt -nosdff\n"
-                    "memory_dff\n"
-                    "select -assert-count 1 top/t:$dffe\n"
-                    "select -assert-count 1 top/t:$mux\n"
-                    "cd top\n"
-                    "{}"
-                    "cd\n"
-                    "silicon_memrd_address\n"
-                    "select -assert-count 1 top/t:$dffe\n"
-                    "select -assert-count 1 top/t:$mux\n"
-                    "select -assert-count 1 top/t:$mem_v2\n",
-                    change),
-        name));
+    EXPECT_NO_THROW(runPluginScript(SOURCE,
+                                    std::format("hierarchy -check -top top\n"
+                                                "proc\n"
+                                                "memory_collect\n"
+                                                "opt -nosdff\n"
+                                                "memory_dff\n"
+                                                "select -assert-count 1 top/t:$dffe\n"
+                                                "select -assert-count 1 top/t:$mux\n"
+                                                "cd top\n"
+                                                "{}"
+                                                "cd\n"
+                                                "silicon_memrd_address\n"
+                                                "select -assert-count 1 top/t:$dffe\n"
+                                                "select -assert-count 1 top/t:$mux\n"
+                                                "select -assert-count 1 top/t:$mem_v2\n",
+                                                change),
+                                    name));
   }
   #endif
 }

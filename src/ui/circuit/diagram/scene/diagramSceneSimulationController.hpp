@@ -36,11 +36,11 @@
 #include <QPair>
 #include <QStringList>
 
+#include <chrono>
 #include <core/component.hpp>
 #include <core/siliconFst.hpp>
 #include <core/siliconWaveform.hpp>
 #include <core/simulationSession.hpp>
-#include <chrono>
 
 class QProgressDialog;
 class QTimer;
@@ -126,8 +126,7 @@ public:
    * @param duration Total waveform duration to simulate
    * @param inputSnapshots Input-only timestamped values ordered like waveform inputs
    */
-  void simulateEditedWaveform(qulonglong                         duration,
-                              std::vector<Sample> inputSnapshots);
+  void simulateEditedWaveform(qulonglong duration, std::vector<Sample> inputSnapshots);
 
   /**
    * @brief Returns whether FST tracing is currently enabled.
@@ -138,9 +137,9 @@ private:
   /** @brief Ordered buses and group metadata used by waveform tracing. */
   struct TraceConfiguration {
     std::vector<CircuitWriter::NamedBus> buses;          /**< Buses to sample */
-    QList<int>                              widths;         /**< Bus widths */
-    int                                     inputCount = 0; /**< Leading input buses */
-    int                                     editableInputCount = 0; /**< Manual inputs */
+    QList<int>                           widths;         /**< Bus widths */
+    int                                  inputCount = 0; /**< Leading input buses */
+    int                                  editableInputCount = 0; /**< Manual inputs */
   };
 
   /**
@@ -209,9 +208,9 @@ private:
 
 #ifndef __EMSCRIPTEN__
   /** @brief Native worker synchronization */
-  std::jthread worker;
-  std::mutex                        workerMutex;
-  std::condition_variable           workerReady;
+  std::jthread                         worker;
+  std::mutex                           workerMutex;
+  std::condition_variable              workerReady;
   std::optional<std::function<void()>> pendingCommand;
 #endif
 

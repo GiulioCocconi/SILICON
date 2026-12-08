@@ -20,12 +20,11 @@ class QAction;
 
 namespace SILICON::ui {
 
-QString interactionModeName(InteractionMode mode);
-QIcon categoryIcon(SILICON::project::DocumentType type);
+QString  interactionModeName(InteractionMode mode);
+QIcon    categoryIcon(SILICON::project::DocumentType type);
 QAction* makeAction(QObject* parent, const QIcon& icon, const QString& text,
                     const QString& statusTip = {});
-QAction* makeAction(QObject* parent, const QString& text,
-                    const QString& statusTip = {});
+QAction* makeAction(QObject* parent, const QString& text, const QString& statusTip = {});
 
 inline QString documentTypeName(SILICON::project::DocumentType type)
 {

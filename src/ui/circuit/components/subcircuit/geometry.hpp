@@ -24,7 +24,7 @@
 #include <ui/circuit/diagram/portGeometry.hpp>
 
 namespace SILICON::ui {
-inline constexpr int EXTERNAL_PORT_MARGIN_GRID = 2;
+inline constexpr int EXTERNAL_PORT_MARGIN_GRID  = 2;
 inline constexpr int EXTERNAL_PORT_SPACING_GRID = 2;
 
 /** Places one port in the automatic layout for the entire component shape. */

@@ -4,7 +4,6 @@
 
 class QTextEdit;
 
-
 namespace SILICON::ui {
 
 class LogSideView : public QWidget {

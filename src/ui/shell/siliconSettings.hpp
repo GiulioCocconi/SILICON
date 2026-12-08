@@ -60,8 +60,7 @@ namespace settings {
 
       case Qt::ColorScheme::Light: return QString::fromLatin1(LIGHT_THEME);
 
-      default:
-	return std::nullopt;
+      default: return std::nullopt;
     }
 
     std::unreachable();
@@ -114,8 +113,8 @@ namespace settings {
  */
 struct CommonSettingsValues {
   simulation::ExecutionMode executionMode  = simulation::ExecutionMode::Continuous;
-  int     unitsPerSecond = 10;
-  QString theme          = SILICON::ui::settings::Theme.defaultValue.toString();
+  int                       unitsPerSecond = 10;
+  QString                   theme = SILICON::ui::settings::Theme.defaultValue.toString();
   int maxSimulationSteps = SILICON::ui::settings::MaxSimulationSteps.defaultValue.toInt();
   int maxTransitionsPerDeltaCycle =
       SILICON::ui::settings::MaxTransitionsPerDeltaCycle.defaultValue.toInt();

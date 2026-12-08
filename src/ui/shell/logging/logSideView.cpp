@@ -14,59 +14,58 @@
 
 #include <ui/shell/theme.hpp>
 
-
 namespace SILICON::ui {
 
 namespace {
 
-QString getLevel(const QString& line)
-{
-  static const QRegularExpression levelPattern(R"(^\[[^\]]+\]\s+\[([^\]]+)\])",
-                                               QRegularExpression::CaseInsensitiveOption);
+  QString getLevel(const QString& line)
+  {
+    static const QRegularExpression levelPattern(
+        R"(^\[[^\]]+\]\s+\[([^\]]+)\])", QRegularExpression::CaseInsensitiveOption);
 
-  const auto match = levelPattern.match(line);
+    const auto match = levelPattern.match(line);
 
-  if (match.hasMatch())
-    return match.captured(1).toUpper();
+    if (match.hasMatch())
+      return match.captured(1).toUpper();
 
-  return "INFO";
-}
+    return "INFO";
+  }
 
-bool isBold(const QString& level)
-{
-  return (level != "TRACE") && (level != "DEBUG") && (level != "INFO");
-}
+  bool isBold(const QString& level)
+  {
+    return (level != "TRACE") && (level != "DEBUG") && (level != "INFO");
+  }
 
-QColor levelColor(const QString& level)
-{
-  if (level == "TRACE")
-    return ThemeEngine::getColor(theme::ColorToken::Background).darker(160);
-  if (level == "DEBUG")
-    return ThemeEngine::getColor(theme::ColorToken::Blue);
-  if (level == "INFO")
-    return ThemeEngine::getColor(theme::ColorToken::Ink).lighter(145);
-  if (level == "WARNING")
-    return ThemeEngine::getColor(theme::ColorToken::Orange);
-  if (level == "ERROR")
-    return ThemeEngine::getColor(theme::ColorToken::Violet);
-  if (level == "FATAL" || level == "CRITICAL")
-    return ThemeEngine::getColor(theme::ColorToken::Violet).darker(150);
+  QColor levelColor(const QString& level)
+  {
+    if (level == "TRACE")
+      return ThemeEngine::getColor(theme::ColorToken::Background).darker(160);
+    if (level == "DEBUG")
+      return ThemeEngine::getColor(theme::ColorToken::Blue);
+    if (level == "INFO")
+      return ThemeEngine::getColor(theme::ColorToken::Ink).lighter(145);
+    if (level == "WARNING")
+      return ThemeEngine::getColor(theme::ColorToken::Orange);
+    if (level == "ERROR")
+      return ThemeEngine::getColor(theme::ColorToken::Violet);
+    if (level == "FATAL" || level == "CRITICAL")
+      return ThemeEngine::getColor(theme::ColorToken::Violet).darker(150);
 
-  return ThemeEngine::getColor(theme::ColorToken::Ink);
-}
+    return ThemeEngine::getColor(theme::ColorToken::Ink);
+  }
 
-QTextCharFormat formatForLine(const QString& line)
-{
-  QTextCharFormat format;
-  const QString   level = getLevel(line);
+  QTextCharFormat formatForLine(const QString& line)
+  {
+    QTextCharFormat format;
+    const QString   level = getLevel(line);
 
-  format.setForeground(levelColor(level));
+    format.setForeground(levelColor(level));
 
-  if (isBold(level))
-    format.setFontWeight(QFont::Bold);
+    if (isBold(level))
+      format.setFontWeight(QFont::Bold);
 
-  return format;
-}
+    return format;
+  }
 
 }  // namespace
 

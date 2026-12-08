@@ -95,7 +95,7 @@ void ProjectDocumentController::restoreProjectDocuments(
 
 void ProjectDocumentController::notifyActiveDocumentActivated()
 {
-  const auto type = SILICON::project::documentTypeForPath(session.activeDocumentPath);
+  const auto type     = SILICON::project::documentTypeForPath(session.activeDocumentPath);
   const auto category = type ? SILICON::project::categoryOf(*type)
                              : SILICON::project::DocumentCategory::Code;
   emit       activeDocumentChanged(QString::fromStdString(session.activeDocumentPath),
@@ -162,7 +162,7 @@ bool ProjectDocumentController::switchToDocument(const std::string& path,
     return false;
   }
 
-  const auto previousPath     = session.activeDocumentPath;
+  const auto previousPath    = session.activeDocumentPath;
   session.activeDocumentPath = path;
   try {
     workspace.activateDocument(*prepared);

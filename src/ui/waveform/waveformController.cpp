@@ -70,8 +70,9 @@ WaveformController::WaveformController(ProjectSession& session, DiagramScene& sc
           &waveform::Viewer::appendLiveSnapshots);
   connect(&this->scene, &DiagramScene::waveformTraceTimeAdvanced, this->viewer,
           &waveform::Viewer::advanceTraceTime);
-  callbacks.connect(this->viewer, &waveform::Viewer::editModeChanged,
-          [this](bool enabled) { this->scene.setIoInteractionsEnabled(!enabled); });
+  callbacks.connect(
+      this->viewer, &waveform::Viewer::editModeChanged,
+      [this](bool enabled) { this->scene.setIoInteractionsEnabled(!enabled); });
   connect(this->viewer, &waveform::Viewer::liveTracingChanged, &this->scene,
           &DiagramScene::setLiveTracingEnabled);
   connect(this->viewer, &waveform::Viewer::editTraceCommitted, &this->scene,
@@ -79,7 +80,8 @@ WaveformController::WaveformController(ProjectSession& session, DiagramScene& sc
 
   // Traces belong to the circuit that produced them, so the viewer follows the document
   // controller instead of inspecting the project session on its own.
-  callbacks.connect(&documents, &ProjectDocumentController::activeDocumentChanged,
+  callbacks.connect(
+      &documents, &ProjectDocumentController::activeDocumentChanged,
       [this](const QString& path, SILICON::project::DocumentCategory category) {
         handleActiveDocumentChanged(path, category);
       });

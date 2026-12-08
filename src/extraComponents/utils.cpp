@@ -181,7 +181,7 @@ std::vector<std::pair<unsigned int, unsigned int>> WireSplitter::outputSlices() 
 
 void WireSplitter::simulate(SILICON::simulation::Simulator& sim)
 {
-  const int          delay = getPropertyValue<int>("delay").value();
+  const int delay = getPropertyValue<int>("delay").value();
   if (inputs.empty())
     return;
   const auto ranges = outputSlices();
@@ -284,11 +284,11 @@ std::string WireMerger::setWidths(const std::string& specification)
 
 void WireMerger::simulate(SILICON::simulation::Simulator& sim)
 {
-  const int          delay = getPropertyValue<int>("delay").value();
+  const int delay = getPropertyValue<int>("delay").value();
   if (outputs.empty())
     return;
   const auto   inputWidths = this->inputWidths(outputs[0].size());
-  unsigned int offset = 0;
+  unsigned int offset      = 0;
   for (std::size_t port = 0; port < inputWidths.size(); ++port)
     for (unsigned int bit = 0; bit < inputWidths[port]; ++bit, ++offset) {
       const State state =

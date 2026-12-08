@@ -30,9 +30,8 @@
 #include <core/component.hpp>
 #include <core/wire.hpp>
 
-#include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/graphicalComponent.hpp>
-
+#include <ui/circuit/diagram/scene/diagramScene.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -127,7 +126,7 @@ public:
    */
   void applyProperty(std::string_view key, const PropertyValue& value) override;
   [[nodiscard]] PropertyDefinitionView propertyDefinitions() const override;
-  [[nodiscard]] const PropertyMap& getProperties() const override;
+  [[nodiscard]] const PropertyMap&     getProperties() const override;
   [[nodiscard]] std::optional<PropertyValue>
   getProperty(std::string_view key) const override;
 

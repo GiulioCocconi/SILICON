@@ -22,20 +22,19 @@
 #include <QString>
 #include <QStringList>
 
-
 namespace SILICON::ui {
 
 namespace componentSearchMatcher {
 
-struct Match {
-  int  index;
-  int  rank;
-  int  distance;
-  bool matches;
-};
+  struct Match {
+    int  index;
+    int  rank;
+    int  distance;
+    bool matches;
+  };
 
-std::vector<Match> rank(QStringList candidates, const QString& query,
-                        bool includeNonMatches);
+  std::vector<Match> rank(QStringList candidates, const QString& query,
+                          bool includeNonMatches);
 
 }  // namespace componentSearchMatcher
 

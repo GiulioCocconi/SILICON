@@ -18,9 +18,9 @@
 namespace SILICON::ui {
 
 struct RoutingComponent {
-  uint64_t             id;
-  QRectF               bounds;
-  std::vector<QPointF> ports;
+  uint64_t              id;
+  QRectF                bounds;
+  std::vector<QPointF>  ports;
   std::vector<PortSide> portSides{};
 };
 
@@ -53,8 +53,7 @@ public:
    * @param gridSize Grid spacing used to align routed geometry.
    */
   InteractiveWireRouter(std::vector<RoutingComponent> components,
-                        std::vector<RoutingSegment>   segments,
-                        qreal                         gridSize);
+                        std::vector<RoutingSegment> segments, qreal gridSize);
 
   /**
    * @brief Routes wires around moved components while preserving their connections.
@@ -71,8 +70,8 @@ public:
    * @param position Destination in scene coordinates.
    * @return Snapshot routes for the preview, or no value if routing fails.
    */
-  [[nodiscard]] RoutePreview
-  routeWireBend(uint64_t segmentId, std::size_t bendIndex, QPointF position) const;
+  [[nodiscard]] RoutePreview routeWireBend(uint64_t segmentId, std::size_t bendIndex,
+                                           QPointF position) const;
 
   /**
    * @brief Routes a wire with one endpoint moved to a new position.
@@ -81,8 +80,9 @@ public:
    * @param position Destination in scene coordinates.
    * @return Snapshot routes for the preview, or no value if routing fails.
    */
-  [[nodiscard]] RoutePreview
-  routeWireEndpoint(uint64_t segmentId, std::size_t endpointIndex, QPointF position) const;
+  [[nodiscard]] RoutePreview routeWireEndpoint(uint64_t    segmentId,
+                                               std::size_t endpointIndex,
+                                               QPointF     position) const;
 
   /**
    * @brief Moves an edge perpendicular to its original direction.
@@ -91,8 +91,8 @@ public:
    * @param displacement Offset in scene coordinates; the parallel component is ignored.
    * @return Snapshot routes for the preview, or no value if routing fails.
    */
-  [[nodiscard]] RoutePreview
-  routeWireEdge(uint64_t segmentId, std::size_t edgeIndex, QPointF displacement) const;
+  [[nodiscard]] RoutePreview routeWireEdge(uint64_t segmentId, std::size_t edgeIndex,
+                                           QPointF displacement) const;
 
 private:
   enum class Handle { None, Bend, Edge, Endpoint };

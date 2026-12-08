@@ -34,7 +34,7 @@ using Component_ptr = std::shared_ptr<Component>;
 
 class ComponentRegistry {
 public:
-  using Factory = std::function<Component_ptr()>;
+  using Factory           = std::function<Component_ptr()>;
   using ComponentCategory = SILICON::core::ComponentCategory;
   using ComponentMetadata = SILICON::core::ComponentMetadata;
 
@@ -42,9 +42,9 @@ public:
   static ComponentRegistry  empty();
   static ComponentRegistry& instance();
 
-  void                     registerType(std::string type, Factory factory);
-  Component_ptr            create(std::string_view type) const;
-  bool                     hasType(std::string_view type) const;
+  void          registerType(std::string type, Factory factory);
+  Component_ptr create(std::string_view type) const;
+  bool          hasType(std::string_view type) const;
   /** Full type schema, including properties absent from the default configuration. */
   ComponentTypeDescription describeType(std::string_view type) const;
   ComponentDescription     describeConfiguration(std::string_view   type,

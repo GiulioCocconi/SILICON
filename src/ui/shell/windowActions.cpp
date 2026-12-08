@@ -299,12 +299,12 @@ void WindowActions::createActions()
                                  tr("Automatically place components and reroute wires"));
   circuit.centerView =
       makeAction(&window, tr("&Center view"), tr("Center the view on the circuit"));
-  edit.remove       = makeAction(&window, Icon("delete"), tr("&Delete"),
-                                 tr("Delete selected components"));
-  project.about     = makeAction(&window, Icon("info"), tr("&About"),
-                                 tr("Show the application's about box"));
-  project.settings  = makeAction(&window, Icon("settings"), tr("&Settings..."),
-                                 tr("Edit application settings"));
+  edit.remove      = makeAction(&window, Icon("delete"), tr("&Delete"),
+                                tr("Delete selected components"));
+  project.about    = makeAction(&window, Icon("info"), tr("&About"),
+                                tr("Show the application's about box"));
+  project.settings = makeAction(&window, Icon("settings"), tr("&Settings..."),
+                                tr("Edit application settings"));
 
   edit.undo =
       makeAction(&window, Icon("undo"), tr("&Undo"), tr("Undo the last operation"));

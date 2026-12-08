@@ -123,8 +123,8 @@ TEST(YosysTest, ImportsNegWithYosysWidthAndSignednessSemanticsWithoutYosys)
   for (bool sign : {false, true}) {
     for (int resultWidth : {2, 3, 5}) {
       SCOPED_TRACE(std::format("signed={} resultWidth={}", sign, resultWidth));
-      auto design = subtractionDesign(3, 3, resultWidth, sign, false);
-      auto& cell = onlyModule(design)["cells"].begin().value();
+      auto  design = subtractionDesign(3, 3, resultWidth, sign, false);
+      auto& cell   = onlyModule(design)["cells"].begin().value();
       cell["type"] = "$neg";
       cell["connections"].erase("B");
       cell["parameters"].erase("B_SIGNED");
@@ -135,8 +135,8 @@ TEST(YosysTest, ImportsNegWithYosysWidthAndSignednessSemanticsWithoutYosys)
       EXPECT_EQ(componentTypes(*circuit).count("AdderNBits"), 0);
       for (unsigned int a = 0; a < 8; ++a) {
         SCOPED_TRACE(a);
-        const int operand = sign && (a & 4u) ? static_cast<int>(a) - 8
-                                             : static_cast<int>(a);
+        const int operand =
+            sign && (a & 4u) ? static_cast<int>(a) - 8 : static_cast<int>(a);
         EXPECT_EQ(evaluateBinaryCircuit(circuit, a, 0),
                   valueFor(resultWidth, static_cast<unsigned int>(-operand)
                                             & ((1u << resultWidth) - 1)));
@@ -249,8 +249,9 @@ TEST(YosysTest, ImportsComparisonCellsWithYosysWidthAndSignednessSemantics)
 
   for (const auto& comparison : CASES) {
     SCOPED_TRACE(comparison.type);
-    auto       circuit    = std::make_shared<Circuit>(SILICON::yosys::deserialize(
-        legalizeExpressions(comparisonDesign(comparison.type, 3, 5, 1, false, false).dump())));
+    auto circuit =
+        std::make_shared<Circuit>(SILICON::yosys::deserialize(legalizeExpressions(
+            comparisonDesign(comparison.type, 3, 5, 1, false, false).dump())));
     const auto comparator = findComponent<Comparator>(*circuit);
     ASSERT_TRUE(comparator);
     EXPECT_EQ(comparator->getPropertyValue<int>("size"), 5);
@@ -262,22 +263,22 @@ TEST(YosysTest, ImportsComparisonCellsWithYosysWidthAndSignednessSemantics)
   }
 
   // 3'b110 is -2 for a signed comparison, but 6 for an unsigned one.
-  auto signedLess = std::make_shared<Circuit>(
-      SILICON::yosys::deserialize(legalizeExpressions(comparisonDesign("$lt", 3, 5, 1, true, true).dump())));
+  auto signedLess = std::make_shared<Circuit>(SILICON::yosys::deserialize(
+      legalizeExpressions(comparisonDesign("$lt", 3, 5, 1, true, true).dump())));
   EXPECT_EQ(evaluateBinaryCircuit(signedLess, 6, 3), valueFor(1, 1));
   ASSERT_TRUE(findComponent<Comparator>(*signedLess));
   EXPECT_EQ(findComponent<Comparator>(*signedLess)->getPropertyValue<bool>("signed"),
             true);
 
-  auto mixedLess = std::make_shared<Circuit>(
-      SILICON::yosys::deserialize(legalizeExpressions(comparisonDesign("$lt", 3, 5, 1, true, false).dump())));
+  auto mixedLess = std::make_shared<Circuit>(SILICON::yosys::deserialize(
+      legalizeExpressions(comparisonDesign("$lt", 3, 5, 1, true, false).dump())));
   EXPECT_EQ(evaluateBinaryCircuit(mixedLess, 6, 3), valueFor(1, 0));
   ASSERT_TRUE(findComponent<Comparator>(*mixedLess));
   EXPECT_EQ(findComponent<Comparator>(*mixedLess)->getPropertyValue<bool>("signed"),
             false);
 
-  auto wideOutput = std::make_shared<Circuit>(
-      SILICON::yosys::deserialize(legalizeExpressions(comparisonDesign("$ge", 4, 4, 3, false, false).dump())));
+  auto wideOutput = std::make_shared<Circuit>(SILICON::yosys::deserialize(
+      legalizeExpressions(comparisonDesign("$ge", 4, 4, 3, false, false).dump())));
   EXPECT_EQ(evaluateBinaryCircuit(wideOutput, 9, 3), valueFor(3, 1));
   EXPECT_TRUE(findComponent<Extender>(*wideOutput));
 }

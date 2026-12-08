@@ -35,25 +35,25 @@ enum class PortSide {
 
 namespace portGeometryDetail {
 
-struct RectEdges {
-  int left;
-  int top;
-  int right;
-  int bottom;
-};
+  struct RectEdges {
+    int left;
+    int top;
+    int right;
+    int bottom;
+  };
 
-[[nodiscard]] inline RectEdges rectEdges(const QRect& rect)
-{
-  const QRect normalized = rect.normalized();
+  [[nodiscard]] inline RectEdges rectEdges(const QRect& rect)
+  {
+    const QRect normalized = rect.normalized();
 
-  // QRect::right()/bottom() are inclusive pixel coordinates, so an 80-pixel
-  // rectangle reports 79. Port geometry uses the QGraphicsRectItem boundary
-  // instead: x + width and y + height.
-  return {.left   = normalized.x(),
-          .top    = normalized.y(),
-          .right  = normalized.x() + normalized.width(),
-          .bottom = normalized.y() + normalized.height()};
-}
+    // QRect::right()/bottom() are inclusive pixel coordinates, so an 80-pixel
+    // rectangle reports 79. Port geometry uses the QGraphicsRectItem boundary
+    // instead: x + width and y + height.
+    return {.left   = normalized.x(),
+            .top    = normalized.y(),
+            .right  = normalized.x() + normalized.width(),
+            .bottom = normalized.y() + normalized.height()};
+  }
 
 }  // namespace portGeometryDetail
 
