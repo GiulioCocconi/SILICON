@@ -237,8 +237,6 @@ elseif (UNIX)
     add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-return-type -pedantic)
 elseif (WIN32 AND MINGW)
     add_compile_options(-Wall -Wextra -Wno-unused-parameter)
-elseif (EMSCRIPTEN)
-    add_link_options(--emrun)
 endif ()
 
 # GCC can speculatively devirtualize unrelated std::shared_ptr control
@@ -490,6 +488,13 @@ set_target_properties(SILICON PROPERTIES
         # Spawn a console windows (on Windows) only when in debug mode
 
         WIN32_EXECUTABLE $<CONFIG:Release>)
+if (EMSCRIPTEN)
+    target_link_options(SILICON PRIVATE
+        # main() returns to the browser; Qt and SILICON remain alive there.
+        # Do not add --emrun: Emscripten 4.0.7 rejects it with EXIT_RUNTIME=0.
+        -sEXIT_RUNTIME=0
+    )
+endif ()
 
 win_deploy_qt(SILICON)
 
