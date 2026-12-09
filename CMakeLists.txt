@@ -489,6 +489,13 @@ set_target_properties(SILICON PROPERTIES
 
         WIN32_EXECUTABLE $<CONFIG:Release>)
 if (EMSCRIPTEN)
+    # vcpkg's relocatable Qt cannot derive a prefix from a browser executable.
+    # Register qt.conf before QApplication starts and use the virtual FS root.
+    qt_add_resources(SILICON "wasm_qt_conf"
+        PREFIX "/qt/etc"
+        BASE "${resources_dir}/wasm"
+        FILES "${resources_dir}/wasm/qt.conf"
+    )
     target_link_options(SILICON PRIVATE
         # main() returns to the browser; Qt and SILICON remain alive there.
         # Do not add --emrun: Emscripten 4.0.7 rejects it with EXIT_RUNTIME=0.
