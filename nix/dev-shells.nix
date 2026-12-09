@@ -73,4 +73,47 @@ in
     inherit (preCommitCheck) shellHook;
     hardeningDisable = [ "fortify" ];
   };
+} // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+  # The downloaded emsdk expects a conventional Linux loader.
+  wasm = (pkgs.buildFHSEnv {
+    name = "SILICON-wasm";
+    targetPkgs = p: with p; [
+      bashInteractive
+      cmake
+      ninja
+      gcc
+      gnumake
+      pkg-config
+      git
+      curl
+      wget
+      python3
+      perl
+      autoconf
+      autoconf-archive
+      automake
+      gnum4
+      libtool
+      jq
+      zip
+      unzip
+      p7zip
+      zlib
+      stdenv.cc.cc.lib
+      glib
+      dbus
+      fontconfig
+      freetype
+      libGL
+      libx11
+      libxkbcommon
+    ];
+    multiArch = false;
+    extraOutputsToInstall = [ "dev" ];
+    profile = ''
+      # Do not let a previously entered native Qt shell select host libraries.
+      unset CMAKE_PREFIX_PATH QT_HOST_PATH QTDIR QT_PLUGIN_PATH QML2_IMPORT_PATH
+    '';
+    runScript = "bash";
+  }).env;
 }
