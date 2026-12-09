@@ -44,6 +44,124 @@ To configure an already-created build directory again, omit `mkdir build`.
 CMake writes executables to the repository's `bin/` directory and libraries to
 `lib/`, even though build metadata lives under `build/`.
 
+## WebAssembly on Linux, including NixOS
+
+Qt, its matching host tools, and JKQTMathText are built from source by the pinned
+vcpkg baseline. The repository's WASM triplet compiles every target dependency
+with native WASM exceptions and `SUPPORT_LONGJMP=wasm`, including C image and font
+libraries. This avoids the `undefined symbol: emscripten_longjmp` link failure
+from mixing the stock Qt SDK's JavaScript longjmp ABI with native exceptions. See
+[Emscripten's exception and setjmp/longjmp requirements](https://emscripten.org/docs/porting/setjmp-longjmp.html#using-exceptions-and-setjmp-longjmp-together).
+
+Use the dedicated WASM shell from a fresh terminal in the repository root:
+
+```bash
+nix develop --ignore-environment --keep HOME --keep TERM .#wasm
+```
+
+This shell supports **x86_64 Linux**, including NixOS. It supplies the native
+build tools and an [FHS environment](https://nixos.org/manual/nixpkgs/stable/#sec-fhs-environments)
+so the downloaded Emscripten executables can run on NixOS. It also
+clears native Qt search paths. `--ignore-environment` prevents inherited native
+library paths from contaminating the cross build. Use the normal `nix develop`
+shell for commits and contributor checks; the WASM shell is for cross-compiling
+and serving the app.
+
+### Install Emscripten once
+
+Match [WASM CI](./ci.md#snapshot-builds): **Emscripten 4.0.7** and a
+single-threaded WASM build. vcpkg supplies Qt and its host tools; no separate Qt
+SDK installation or `QT_HOST_PATH` is needed.
+Run these commands inside the WASM shell:
+
+```bash
+export SILICON_WASM_SDK="$PWD/.cache/wasm"
+mkdir -p "$SILICON_WASM_SDK"
+git clone --depth 1 https://github.com/emscripten-core/emsdk.git \
+  "$SILICON_WASM_SDK/emsdk"
+"$SILICON_WASM_SDK/emsdk/emsdk" install 4.0.7
+"$SILICON_WASM_SDK/emsdk/emsdk" activate 4.0.7
+```
+
+Emscripten is cached under the ignored `.cache/wasm/` directory. Downloads and
+the first dependency build need network access. Building Qt for both the host
+and WASM target can take considerable time and disk space.
+
+### Configure and build
+
+In each new WASM shell, activate Emscripten before configuring or rebuilding:
+
+```bash
+export SILICON_WASM_SDK="$PWD/.cache/wasm"
+source "$SILICON_WASM_SDK/emsdk/emsdk_env.sh"
+em++ --version
+```
+
+Prepare a separate vcpkg manifest using the same dependency filter as CI. This
+keeps the native manifest intact. Explicitly select the repository's overlay
+ports because the copied manifest lives in the build directory:
+
+```bash
+mkdir -p build/wasm/manifest
+cp vcpkg.json build/wasm/manifest/vcpkg.json
+bash ci/wasm_remove_deps.sh build/wasm/manifest/vcpkg.json
+
+emcmake cmake \
+  -S . -B build/wasm -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DSILICON_USE_VCPKG=ON \
+  -DSILICON_BUILD_TESTS=OFF \
+  -DSILICON_BUILD_BENCHMARKS=OFF \
+  -DVCPKG_MANIFEST_DIR="$PWD/build/wasm/manifest" \
+  -DVCPKG_OVERLAY_PORTS="$PWD/vcpkg-ports" \
+  -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$PWD/build/wasm/bin" \
+  -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/build/wasm/lib" \
+  -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY="$PWD/build/wasm/lib"
+cmake --build build/wasm --parallel 2
+```
+
+CMake bootstraps the pinned vcpkg checkout and builds WASM dependencies even on
+NixOS. The separate build, executable, and library directories let native and
+WASM builds coexist. vcpkg selects the matching host tools automatically.
+The WASM executable embeds `:/qt/etc/qt.conf` with `Prefix = /` so vcpkg's
+relocatable Qt uses the browser's virtual filesystem root. Browsers do not have
+an executable file from which Qt can infer its installation prefix.
+Rebuild after source edits with the final command; repeat
+manifest preparation and configuration after changing dependencies. Increase
+`--parallel` if sufficient memory is available.
+
+When migrating from the downloaded Qt SDK, use a fresh build directory (or
+remove the old `build/wasm` directory first). Its CMake cache contains paths to
+the old Qt SDK and dependencies built with a different exception ABI.
+
+The project already enables native WASM exceptions and `-sEXIT_RUNTIME=0`.
+It returns from `main()` and lets the browser drive Qt's event dispatcher.
+Do not add the linker flag `--emrun`: the pinned Emscripten version rejects it
+with `EXIT_RUNTIME=0`.
+
+### Serve and test in a browser
+
+Serve the generated HTML, JavaScript, and WASM together over HTTP:
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory build/wasm/bin
+```
+
+Open **http://127.0.0.1:8000/SILICON.html** in a current Firefox or Chromium
+browser. Keep Developer Tools open and check that:
+
+1. The UI remains responsive several seconds after startup, with no runtime-exit
+   assertion, unhandled exception, or out-of-bounds memory access in the console.
+2. Placing components, connecting wires, toggling inputs, and running a small
+   simulation work; timers and waveform updates continue after startup.
+3. Settings and file dialogs open and close correctly. Save/download a project,
+   upload it again, and confirm the contents survive the round trip.
+4. Opening an invalid project reports a load error while the app remains usable.
+
+After rebuilding, reload the page with the browser cache disabled to load the
+new `.js` and `.wasm` files together. Stop the server with Ctrl+C. C++ unit tests
+remain part of the native workflow below; Emscripten builds do not run them.
+
 ## Windows with MinGW
 
 Install a recent MinGW toolchain (the README records MinGW 13 as tested) and
@@ -99,7 +217,7 @@ The defaults reflect the contributor configuration:
 | `SILICON_BUILD_TESTS`       | `ON`    | Build native GoogleTest targets.                               |
 | `SILICON_BUILD_BENCHMARKS`  | `ON`    | Build standalone performance benchmarks.                       |
 | `SILICON_ENABLE_SANITIZERS` | `OFF`   | Enable address/undefined sanitizers on supported Linux builds. |
-| `SILICON_USE_VCPKG`         | `ON`    | Bootstrap/use vcpkg outside Nix.                               |
+| `SILICON_USE_VCPKG`         | `ON`    | Bootstrap/use vcpkg for WASM and native builds outside Nix.     |
 
 Disable a feature only when it is irrelevant to the task, and mention the
 different configuration in the pull request's test notes.

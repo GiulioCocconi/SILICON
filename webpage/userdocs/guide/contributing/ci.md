@@ -44,14 +44,15 @@ round trip; see [Formatting and static analysis](./build.md#formatting-and-stati
 
 The snapshot workflow runs only when a pull request changes C++, headers, Python,
 Yosys inputs, CMake files, Nix files, workflows, composite actions, CI scripts,
-vcpkg manifests/configuration, or overlay ports under `vcpkg-ports/`.
+vcpkg manifests/configuration, overlay ports under `vcpkg-ports/`, or triplets
+under `vcpkg-triplets/`.
 Documentation-only changes do not trigger it.
 
 | Job         | Pull-request behavior                                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Linux (Nix) | Runs `nix build --print-build-logs .#pr`; the flake enables its check phase with sanitizers disabled.                                      |
 | Windows     | Configures a MinGW/Ninja Debug build, builds it, and runs `ctest --output-on-failure`.                                                      |
-| WASM        | Installs Emscripten 4.0.7 and Qt 6.11.0 for single-threaded WASM, builds Debug, and packages the result. Tests are disabled for Emscripten. |
+| WASM        | Installs Emscripten 4.0.7, builds Qt and its host tools through vcpkg with native WASM exceptions, builds Debug, and packages the result. Tests are disabled for Emscripten. |
 
 Windows and WASM packages are passed between jobs as GitHub Actions artifacts
 with one-day retention. Pull requests from forks are built but are not published
