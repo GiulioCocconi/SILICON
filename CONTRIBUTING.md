@@ -9,6 +9,11 @@ The Nix development shell is the first-class contribution environment. The
 repository's `pre-commit` executable and hooks are available only while that
 shell is active; see the authoritative guide before running contributor checks.
 
+For local browser testing, follow
+[WebAssembly on Linux, including NixOS](https://giuliococconi.github.io/SILICON/docs/guide/contributing/build#webassembly-on-linux-including-nixos).
+It covers the dedicated `wasm` Nix environment, pinned Emscripten SDK, Qt built
+with vcpkg, isolated build outputs, and browser checks.
+
 ## Essential requirements
 
 - SILICON is licensed under the GNU General Public License, version 3 or later.
