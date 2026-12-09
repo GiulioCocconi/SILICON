@@ -5,7 +5,18 @@
   "homepage": "https://github.com/jkriege2/JKQtPlotter",
   "license": "LGPL-2.1-or-later AND OFL-1.1",
   "dependencies": [
-    "qtbase",
+    {
+      "name": "qtbase",
+      "platform": "!emscripten"
+    },
+    {
+      "name": "qtbase",
+      "default-features": false,
+      "platform": "emscripten",
+      "features": [
+        "widgets"
+      ]
+    },
     "qtsvg",
     {
       "name": "vcpkg-cmake",

@@ -14,11 +14,25 @@
         "gui",
         "png",
         "freetype",
-        "harfbuzz"
+        "harfbuzz",
+        {
+          "name": "opengl",
+          "platform": "emscripten"
+        },
+        {
+          "name": "gles2",
+          "platform": "emscripten"
+        }
       ]
     },
     {
       "name": "qtsvg"
+    },
+    {
+      "name": "qtbase",
+      "host": true,
+      "default-features": false,
+      "platform": "emscripten"
     },
     {
       "name": "jkqtplotter"

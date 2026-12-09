@@ -48,15 +48,15 @@ set(yosys_resources_dir "${CMAKE_SOURCE_DIR}/resources/yosys")
 
 include_directories(${src_dir})
 
-set(USING_NIX FALSE CACHE INTERNAL "Is the Nix package manager present?")
+set(USING_NIX FALSE CACHE INTERNAL "Use native Nix dependencies")
 
 if (APPLE)
     message(WARNING "Building on Apple devices is untested, things might break")
-elseif (UNIX)
+elseif (UNIX AND NOT EMSCRIPTEN)
     find_program(NIX_EXECUTABLE nix)
 
     if (NIX_EXECUTABLE)
-        set(USING_NIX TRUE CACHE INTERNAL "Is the Nix package manager present?" FORCE)
+        set(USING_NIX TRUE CACHE INTERNAL "Use native Nix dependencies" FORCE)
     endif ()
 
     if (USING_NIX AND NOT DEFINED ENV{IN_NIX_SHELL})
@@ -66,10 +66,14 @@ elseif (MSVC)
     message(FATAL_ERROR "MSVC is not currently supported!")
 endif ()
 
-option(SILICON_USE_VCPKG "Bootstrap and use bundled vcpkg for dependencies (if using Nix, this option has no effect)" ON)
+option(SILICON_USE_VCPKG "Bootstrap and use bundled vcpkg for dependencies (ignored for native Nix builds)" ON)
 
 if (EMSCRIPTEN)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static libraries for WebAssembly" FORCE)
+    # Apply to every project library, including the bundled C dependencies.
+    # The vcpkg WASM triplet uses the same exception and setjmp/longjmp ABI.
+    add_compile_options(-fwasm-exceptions -sSUPPORT_LONGJMP=wasm)
+    add_link_options(-fwasm-exceptions -sSUPPORT_LONGJMP=wasm)
 endif ()
 
 
@@ -439,31 +443,7 @@ add_library(silicon_style STATIC ${SILICON_STYLE_SOURCE_FILES})
 target_link_libraries(silicon_style PUBLIC Qt6::Widgets Qt6::SvgWidgets)
 target_compile_options(silicon_style PRIVATE -Werror)
 
-if(EMSCRIPTEN)
-  # WASM can't use vcpkg for this dependency because it requires Qt which
-  # is not managed through it
-
-  include(FetchContent)
-
-  # Build only JKQTMathText and its required dependencies.
-  set(JKQtPlotter_BUILD_LIB_JKQTPLOTTER OFF CACHE BOOL "" FORCE)
-  set(JKQtPlotter_BUILD_LIB_JKQTFASTPLOTTER OFF CACHE BOOL "" FORCE)
-  set(JKQtPlotter_BUILD_LIB_JKQTMATH OFF CACHE BOOL "" FORCE)
-  set(JKQtPlotter_BUILD_LIB_JKQTMATHTEXT ON CACHE BOOL "" FORCE)
-
-  set(JKQtPlotter_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-  set(JKQtPlotter_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-  set(JKQtPlotter_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-
-  FetchContent_Declare(
-    JKQTPlotter6
-    GIT_REPOSITORY https://github.com/jkriege2/JKQtPlotter.git
-    GIT_TAG v5.0.0-beta2
-    GIT_SHALLOW TRUE
-  )
-
-  FetchContent_MakeAvailable(JKQTPlotter6)
-elseif (SILICON_USE_VCPKG AND NOT USING_NIX)
+if (SILICON_USE_VCPKG AND NOT USING_NIX)
   find_package(JKQTMathText6 CONFIG REQUIRED)
 else ()
   find_package(JKQTPlotter6 CONFIG REQUIRED)
@@ -490,6 +470,7 @@ endif ()
 
 set(app_icon_resource_windows "${resources_dir}/app_icon.rc")
 
+
 qt_add_executable(SILICON
         ${src_dir}/main.cpp
         ${app_icon_resource_windows})
@@ -507,6 +488,7 @@ endif ()
 
 set_target_properties(SILICON PROPERTIES
         # Spawn a console windows (on Windows) only when in debug mode
+
         WIN32_EXECUTABLE $<CONFIG:Release>)
 
 win_deploy_qt(SILICON)

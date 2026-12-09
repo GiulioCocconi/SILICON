@@ -71,19 +71,14 @@ if (SILICON_USE_VCPKG AND NOT USING_NIX)
     if (EMSCRIPTEN)
         set(VCPKG_TARGET_TRIPLET "wasm32-emscripten" CACHE STRING "" FORCE)
 
-        # Locate the Emscripten toolchain for vcpkg to chainload
-        if (DEFINED ENV{EMSDK})
-            set(_EMSCRIPTEN_TOOLCHAIN "$ENV{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake")
-        else ()
-            get_filename_component(_EMCC_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
-            set(_EMSCRIPTEN_TOOLCHAIN "${_EMCC_DIR}/cmake/Modules/Platform/Emscripten.cmake")
-        endif ()
-
-        if (NOT EXISTS "${_EMSCRIPTEN_TOOLCHAIN}")
-            message(FATAL_ERROR "Cannot find Emscripten CMake toolchain at: ${_EMSCRIPTEN_TOOLCHAIN}")
-        endif ()
-
-        set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE "${_EMSCRIPTEN_TOOLCHAIN}" CACHE FILEPATH "" FORCE)
+        # Build Qt and all target dependencies with the same exception/longjmp
+        # ABI. Keep vcpkg's wrapper: it applies the flags from our triplet.
+        list(PREPEND VCPKG_OVERLAY_TRIPLETS "${CMAKE_CURRENT_LIST_DIR}/../vcpkg-triplets")
+        list(REMOVE_DUPLICATES VCPKG_OVERLAY_TRIPLETS)
+        set(VCPKG_OVERLAY_TRIPLETS "${VCPKG_OVERLAY_TRIPLETS}" CACHE STRING "vcpkg overlay triplets" FORCE)
+        set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE
+            "${vcpkg_SOURCE_DIR}/scripts/toolchains/emscripten.cmake"
+            CACHE FILEPATH "" FORCE)
 
         # boost-log is marked unsupported for emscripten (because of threading), ignore the mark
         list(FIND VCPKG_INSTALL_OPTIONS "--allow-unsupported" _SILICON_ALLOW_UNSUPPORTED_INDEX)
@@ -100,7 +95,9 @@ if (SILICON_USE_VCPKG AND NOT USING_NIX)
 
     # Enable Manifest Mode (uses vcpkg.json)
     set(VCPKG_MANIFEST_INSTALL ON)
-    set(VCPKG_MANIFEST_DIR "${CMAKE_SOURCE_DIR}")
+    if (NOT DEFINED VCPKG_MANIFEST_DIR)
+        set(VCPKG_MANIFEST_DIR "${CMAKE_SOURCE_DIR}")
+    endif ()
 
     # Inject toolchain so find_package works
     include("${vcpkg_SOURCE_DIR}/scripts/buildsystems/vcpkg.cmake")
