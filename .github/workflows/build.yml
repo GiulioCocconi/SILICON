@@ -19,6 +19,7 @@ on:
       - "vcpkg.json"
       - "vcpkg-configuration.json"
       - "vcpkg-ports/**"
+      - "vcpkg-triplets/**"
       - ".github/actions/**"
   push:
     branches: [ "main" ]
@@ -38,6 +39,7 @@ on:
       - "vcpkg.json"
       - "vcpkg-configuration.json"
       - "vcpkg-ports/**"
+      - "vcpkg-triplets/**"
       - ".github/actions/**"
 
 concurrency:

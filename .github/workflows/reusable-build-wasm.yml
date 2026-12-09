@@ -43,14 +43,6 @@ jobs:
         with:
           version: 4.0.7
 
-      - name: Install Qt for WASM
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: "6.11.0"
-          host: "all_os"
-          target: "wasm"
-          arch: "wasm_singlethread"
-
       - name: Install pinned CMake
         uses: jwlawson/actions-setup-cmake@v2
         with:
@@ -82,14 +74,16 @@ jobs:
           if [[ -n "${BUILD_VERSION}" ]]; then
             version_args+=("-DSILICON_VERSION=${BUILD_VERSION}")
           fi
-          chmod +x ~/work/SILICON/Qt/6.11.0/wasm_singlethread/bin/qt-cmake
-          ~/work/SILICON/Qt/6.11.0/wasm_singlethread/bin/qt-cmake -Bbuild -G Ninja "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}" "-DFETCHCONTENT_SOURCE_DIR_VCPKG=${VCPKG_SOURCE_DIR}" "${version_args[@]}"
+          emcmake cmake -S . -B build -G Ninja \
+            "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}" \
+            "-DFETCHCONTENT_SOURCE_DIR_VCPKG=${VCPKG_SOURCE_DIR}" \
+            -DSILICON_BUILD_TESTS=OFF \
+            -DSILICON_BUILD_BENCHMARKS=OFF \
+            "${version_args[@]}"
 
       - name: Build
         shell: bash
-        run: |
-          # Replace this section if the project's real Qt for WASM build command changes.
-          ninja -C build
+        run: cmake --build build --parallel 2
 
       - name: Package WASM artifact
         shell: bash
