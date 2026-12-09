@@ -8,11 +8,17 @@
  */
 #pragma once
 
+#include <concepts>
 #include <functional>
 #include <utility>
 
 #include <QObject>
 #include <QPointer>
+
+#ifdef __EMSCRIPTEN__
+  #include <QtLogging>
+  #include <exception>
+#endif
 
 namespace SILICON::ui {
 
@@ -20,9 +26,23 @@ namespace SILICON::ui {
 template <class Callback> auto guardCallback(const QObject* owner, Callback callback)
 {
   return [owner = QPointer<const QObject>(owner), guarded = owner != nullptr,
-          callback = std::move(callback)](auto&&... args) mutable {
-    if (!guarded || owner)
-      std::invoke(callback, std::forward<decltype(args)>(args)...);
+          callback = std::move(callback)](auto&&... args) mutable
+    requires std::invocable<Callback&, decltype(args)...>
+  {
+#ifdef __EMSCRIPTEN__
+    // Catch at the callback entry, before unwinding through Qt or JS. Expected
+    // errors are handled by the operation; an unhandled one is not recoverable.
+    try {
+#endif
+      if (!guarded || owner)
+        std::invoke(callback, std::forward<decltype(args)>(args)...);
+#ifdef __EMSCRIPTEN__
+    } catch (const std::exception& error) {
+      qFatal("SILICON callback failed: %s", error.what());
+    } catch (...) {
+      qFatal("SILICON callback failed with an unknown exception");
+    }
+#endif
   };
 }
 
@@ -38,7 +58,12 @@ public:
   template <class Sender, class Signal, class Callback>
   QMetaObject::Connection connect(Sender* sender, Signal signal, Callback&& callback)
   {
+#ifdef __EMSCRIPTEN__
+    return QObject::connect(sender, signal, &receiver,
+                            guardCallback(&receiver, std::forward<Callback>(callback)));
+#else
     return QObject::connect(sender, signal, &receiver, std::forward<Callback>(callback));
+#endif
   }
 
   template <class Callback> auto guard(Callback callback) const

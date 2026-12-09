@@ -31,6 +31,12 @@
 #endif
 
 #include <iostream>
+#include <memory>
+
+#ifdef __EMSCRIPTEN__
+  #include <cstdio>
+  #include <exception>
+#endif
 
 #include <core/serialization/component_registration.hpp>
 #include <logging/logger.hpp>
@@ -53,6 +59,37 @@ extern "C" const char* __lsan_default_suppressions()
 }
 #endif
 
+#ifdef __EMSCRIPTEN__
+namespace {
+class WasmApplication final : public QApplication {
+public:
+  WasmApplication() : QApplication(args.argc, args.argv) {}
+
+  bool notify(QObject* receiver, QEvent* event) override
+  {
+    // Callback-local handlers report expected errors. Stop on an unexpected
+    // event-handler failure rather than let native EH escape to the browser
+    // or resume Qt with partially unwound state.
+    try {
+      return QApplication::notify(receiver, event);
+    } catch (const std::exception& error) {
+      qFatal("SILICON event handler failed: %s", error.what());
+    } catch (...) {
+      qFatal("SILICON event handler failed with an unknown exception");
+    }
+  }
+
+private:
+  // Qt retains references to its arguments for the application's lifetime.
+  inline static struct {
+    int   argc;
+    char  name[8];
+    char* argv[2];
+  } args{1, "SILICON", {args.name, nullptr}};
+};
+}  // namespace
+#endif
+
 int siliconMain(int argc, char** argv)
 {
   Logger::initialize();
@@ -62,7 +99,11 @@ int siliconMain(int argc, char** argv)
   int exitCode = 0;
 
   {
+#ifdef __EMSCRIPTEN__
+    auto application = std::make_unique<WasmApplication>();
+#else
     QApplication app(argc, argv);
+#endif
     QApplication::setApplicationName("SILICON");
     QApplication::setApplicationVersion(SILICON_VERSION);
 
@@ -95,7 +136,7 @@ int siliconMain(int argc, char** argv)
   Inputs, Circuits, and Output Nodes");
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.process(app);
+    parser.process(*qApp);
 
 #ifdef __MINGW32__
     QFont font = QApplication::font();
@@ -111,17 +152,28 @@ int siliconMain(int argc, char** argv)
     registerAllGUIComponents(guiFactory);
 
     {
-      SiliconWindow mainWindow{};
-      mainWindow.resize(QGuiApplication::primaryScreen()->size() * 0.6);
-      mainWindow.show();
+      auto mainWindow = std::make_unique<SiliconWindow>();
+      mainWindow->resize(QGuiApplication::primaryScreen()->size() * 0.6);
+      mainWindow->show();
 
       Logger::setMinimumLevel(LogLevel::Debug);
 
       Logger uiLog("ui");
       uiLog.info("SILICON UI started");
 
+#ifdef __EMSCRIPTEN__
+      // Qt's exec() preserves the stack by throwing a JS 'unwind'. Native Wasm
+      // exceptions run C++ destructors during that unwind, destroying the UI.
+      // The browser already drives Qt's dispatcher. Keep the entire ownership
+      // tree (controllers, callback contexts, log sink, etc.) until page unload.
+      // Retain RAII until startup succeeds so an initialization error cleans up.
+      (void)mainWindow.release();
+      (void)application.release();
+      return 0;
+#else
       exitCode = QApplication::exec();
-      mainWindow.close();
+      mainWindow->close();
+#endif
     }
 
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -139,5 +191,17 @@ int siliconMain(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
+#ifdef __EMSCRIPTEN__
+  try {
+    return siliconMain(argc, argv);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "SILICON startup failed: %s\n", error.what());
+  } catch (...) {
+    std::fputs("SILICON startup failed with an unknown exception\n", stderr);
+  }
+  Logger::shutdown();
+  return 1;
+#else
   return siliconMain(argc, argv);
+#endif
 }
