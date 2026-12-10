@@ -85,7 +85,7 @@ private:
   [[nodiscard]] bool        parallelInput() const;
   [[nodiscard]] bool        parallelOutput() const;
 
-  std::vector<State> state;
+  BusValue state;
 };
 
 }  // namespace SILICON::core

@@ -43,11 +43,7 @@ namespace {
   };
 
   const std::map<BusValueFormat, std::string> formatAlphabet{
-      {BusValueFormat::Raw,
-       std::format("{}{}{}{}", static_cast<char>(std::to_underlying(State::LOW)),
-                   static_cast<char>(std::to_underlying(State::HIGH)),
-                   static_cast<char>(std::to_underlying(State::UNKNOWN)),
-                   static_cast<char>(std::to_underlying(State::ERROR)))},
+      {BusValueFormat::Raw, "01XE"},
       {BusValueFormat::Signed, "0123456789"},
       {BusValueFormat::Unsigned, "0123456789"},
       {BusValueFormat::Oct, "01234567"},
@@ -181,9 +177,8 @@ std::string formatInteger(const BigInt& value, const BusValueFormat format,
     case BusValueFormat::Unsigned: return formatBigInt(number, format);
     case BusValueFormat::Bin: {
       const auto bits = busValueFromInteger(number, bitWidth);
-      return bits | std::views::reverse | std::views::transform([](const State state) {
-               return static_cast<char>(std::to_underlying(state));
-             })
+      return bits | std::views::reverse
+             | std::views::transform([](const State state) { return stateToChar(state); })
              | std::ranges::to<std::string>();
     }
     case BusValueFormat::Oct:
@@ -274,7 +269,7 @@ BigInt integerFromBusValue(const BusValue& value, const Signedness signedness)
   if (value.empty())
     return 0;
 
-  if (!std::ranges::all_of(value, wireUtils::isKnownBinary))
+  if (!value.isBinary())
     throw std::invalid_argument("Bus values must contain only 0 or 1 to form an integer");
 
   std::vector<unsigned char> bits;
@@ -302,9 +297,8 @@ BusValue busValueFromBits(const std::string_view bits)
   if (format != BusValueFormat::Raw && !satisfiesAlphabet(DIGITS, BusValueFormat::Raw))
     throw std::invalid_argument("Raw bus values may contain only 0, 1, X, or E");
 
-  return DIGITS | std::views::reverse | std::views::transform([](const char digit) {
-           return static_cast<State>(upper(digit));
-         })
+  return DIGITS | std::views::reverse
+         | std::views::transform([](const char digit) { return stateFromChar(digit); })
          | std::ranges::to<BusValue>();
 }
 
@@ -314,15 +308,12 @@ std::string formatValue(const BusValue& value, const BusValueFormat format,
   if (value.empty())
     return {};
 
-  const bool mustBeRaw = std::ranges::any_of(value, [](const State state) {
-    return state == State::UNKNOWN || state == State::ERROR;
-  });
+  const bool mustBeRaw = !value.isBinary();
 
-  const auto rawStr = value | std::views::reverse
-                      | std::views::transform([](const State state) {
-                          return static_cast<char>(std::to_underlying(state));
-                        })
-                      | std::ranges::to<std::string>();
+  const auto rawStr =
+      value | std::views::reverse
+      | std::views::transform([](const State state) { return stateToChar(state); })
+      | std::ranges::to<std::string>();
 
   if (format == BusValueFormat::Raw || mustBeRaw)
     return rawStr;
@@ -359,10 +350,10 @@ ParsedBusValue valueFromStr(const std::string_view value)
 
   switch (format) {
     case BusValueFormat::Raw:
-      result = DIGITS | std::views::reverse | std::views::transform([](const char digit) {
-                 return static_cast<State>(upper(digit));
-               })
-               | std::ranges::to<BusValue>();
+      result =
+          DIGITS | std::views::reverse
+          | std::views::transform([](const char digit) { return stateFromChar(digit); })
+          | std::ranges::to<BusValue>();
       break;
     case BusValueFormat::Bin:
       result = busValueFromInteger(parseMagnitude(DIGITS, format), DIGITS.size());

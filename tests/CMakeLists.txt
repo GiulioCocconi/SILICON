@@ -14,6 +14,7 @@
 #  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 enable_testing()
 add_executable(logic_tests logic.cpp)
+add_executable(bus_value_tests busValue.cpp busValueAllocation.cpp)
 add_executable(periodic_event_tests periodicEvents.cpp)
 set_target_properties(periodic_event_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_link_libraries(periodic_event_tests PRIVATE GTest::gtest_main silicon_core)
@@ -38,7 +39,7 @@ add_executable(yosys_tests yosys_rom.cpp yosys_ram.cpp yosys_cells.cpp yosys_leg
         yosys_mux.cpp yosys_verilog.cpp yosys_tool.cpp yosys_technology.cpp)
 add_executable(libavoid_tests libavoid.cpp boundaryIoPlacement.cpp)
 
-foreach (target logic_tests register_tests memory_tests arithmetic_tests multiplexer_tests utils_tests num_formatting_tests libfst_tests fstwrapper_tests silicon_waveform_tests project_file_tests project_document_tests project_dependency_graph_tests circuit_tests factory_tests subcircuit_tests logger_tests yosys_tests)
+foreach (target logic_tests bus_value_tests register_tests memory_tests arithmetic_tests multiplexer_tests utils_tests num_formatting_tests libfst_tests fstwrapper_tests silicon_waveform_tests project_file_tests project_document_tests project_dependency_graph_tests circuit_tests factory_tests subcircuit_tests logger_tests yosys_tests)
     set_target_properties(${target} PROPERTIES
             AUTOMOC OFF
             AUTOUIC OFF

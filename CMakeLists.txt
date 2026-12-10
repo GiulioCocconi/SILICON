@@ -399,6 +399,7 @@ endif ()
 target_link_libraries(silicon_core
         PUBLIC
         fst
+        Boost::headers
         Boost::graph
         silicon_logging
         Sisl::Sisl

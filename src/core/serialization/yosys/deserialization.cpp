@@ -663,8 +663,8 @@ namespace {
       if (value != "0" && value != "1" && value != "x")
         fail(context, std::format("unsupported signal literal '{}'", value));
 
-      const auto state = busValueFromBits(value).front();
-      auto&      wire  = constants[state];
+      const State state = busValueFromBits(value).front();
+      auto&       wire  = constants[state];
       if (!wire) {
         wire = std::make_shared<Wire>(state);
         components.push_back(std::make_shared<ConstantComponent>(wire, BusValue{state}));

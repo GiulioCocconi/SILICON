@@ -25,28 +25,9 @@
 #include <string>
 #include <vector>
 
+#include <core/busValue.hpp>
+
 namespace SILICON::core {
-
-/* --- State values ---------------------------------------------------------------------
- * Each wire could hold one of four states. UNKNOWN can be HIGH or LOW, for example
- * HIGH || UNKNOWN == HIGH, cause (HIGH || HIGH) == (HIGH || LOW) == HIGH.
- *
- * UNKNOWN may also be assigned by users to model an indeterminate input. ERROR is
- * reserved for simulation failures and conflicting drivers. */
-
-enum class State : unsigned char {
-  LOW     = '0',
-  HIGH    = '1',
-  UNKNOWN = 'X',
-  ERROR   = 'E',
-};
-
-State operator&&(const State& a, const State& b);
-State operator||(const State& a, const State& b);
-State operator^(const State& a, const State& b);
-State operator!(const State& a);
-
-std::string to_str(State s);
 
 class Component;
 using Component_weakPtr = std::weak_ptr<Component>;
@@ -116,8 +97,6 @@ public:
 using Wire_ptr = std::shared_ptr<Wire>;
 
 enum class Signedness : bool { UNSIGNED = false, SIGNED = true };
-
-using BusValue = std::vector<State>;
 
 BusValue               operator+(const BusValue& a, const BusValue& b);
 [[nodiscard]] BusValue twosComplement(const BusValue& n);

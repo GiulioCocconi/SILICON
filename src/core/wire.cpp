@@ -135,11 +135,6 @@ bool busWillChangeToValue(const Bus& bus, const BusValue& value)
   return bus.getCurrentValue() != normalizeBusValue(value, bus.size());
 }
 
-bool isKnownBinary(const State state)
-{
-  return state == State::LOW || state == State::HIGH;
-}
-
 bool mayBe(const State actual, const State expected)
 {
   return actual == expected || !isKnownBinary(actual);
@@ -273,12 +268,11 @@ BusValue operator+(const BusValue& a, const BusValue& b)
 
 BusValue twosComplement(const BusValue& n)
 {
-  BusValue res = n | std::views::transform([](const State s) { return !s; })
-                 | std::ranges::to<BusValue>();
+  BusValue res = !n;
 
   State carry = State::HIGH;
 
-  for (State& s : res) {
+  for (auto s : res) {
     const State currentBit = s;
 
     s     = currentBit ^ carry;
@@ -291,12 +285,7 @@ BusValue twosComplement(const BusValue& n)
 std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
                               const Signedness signedness)
 {
-  const auto isError = [](const BusValue& value) {
-    return std::ranges::any_of(value,
-                               [](const State state) { return state == State::ERROR; });
-  };
-
-  if (isError(lhs) || isError(rhs) || lhs.empty() || rhs.empty())
+  if (lhs.hasErrors() || rhs.hasErrors() || lhs.empty() || rhs.empty())
     return std::partial_ordering::unordered;
 
   // Helper: if the value contains unknowns then the value can express a range of states
@@ -404,9 +393,7 @@ BusValue multiply(const BusValue& a, const BusValue& b, const Signedness signedn
       continue;
 
     // The partial sum bit is 1 iff both operands bit are 1 (follow and semantics)
-    const auto intermediateResult =
-        aExtended | std::views::transform([s](const State bit) { return bit && s; })
-        | std::ranges::to<BusValue>();
+    const auto intermediateResult = aExtended & s;
 
     // Calculate the partial sum
     auto partial = shift(intermediateResult, -index);
@@ -432,14 +419,10 @@ std::pair<BusValue, BusValue> divide(const BusValue& a, const BusValue& b,
     throw std::invalid_argument("BusValue division by 0");
   }
 
-  const auto hasState = [](const BusValue& v, const State s) {
-    return std::ranges::contains(v, s);
-  };
-
-  if (hasState(a, State::ERROR) || hasState(b, State::ERROR))
+  if (a.hasErrors() || b.hasErrors())
     return {BusValue(a.size(), State::ERROR), BusValue(b.size(), State::ERROR)};
 
-  if (hasState(a, State::UNKNOWN) || hasState(b, State::UNKNOWN))
+  if (a.hasUnknowns() || b.hasUnknowns())
     return {BusValue(a.size(), State::UNKNOWN), BusValue(b.size(), State::UNKNOWN)};
 
   const BigInt dividend = integerFromBusValue(a, signedness);
