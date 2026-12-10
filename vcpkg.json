@@ -71,6 +71,9 @@
       "name": "boost-uuid"
     },
     {
+      "name": "boost-stl-interfaces"
+    },
+    {
       "name": "ogdf"
     },
     {

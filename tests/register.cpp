@@ -359,6 +359,46 @@ TEST(RegisterTest, ParallelInSerialOutLoadsThenShiftsLsbFirst)
   EXPECT_EQ(serialOut[0]->getCurrentState(), State::HIGH);
 }
 
+TEST(RegisterTest, WideParallelLoadAndSerialShiftCrossPackedWordBoundaries)
+{
+  constexpr unsigned short width = 65;
+  Bus                      data(width), serialOut(1);
+  auto                     clock  = std::make_shared<Wire>(State::LOW);
+  auto                     enable = std::make_shared<Wire>(State::HIGH);
+  auto                     clear  = std::make_shared<Wire>(State::LOW);
+  auto reg = std::make_shared<Register>(data, clock, enable, clear, serialOut);
+  reg->setProperty("size", static_cast<int>(width));
+  reg->setProperty("inputType", std::string("Parallel"));
+  reg->setProperty("outputType", std::string("Serial"));
+  const auto load =
+      reg->getInputs()[static_cast<unsigned int>(Register::Inputs::Load)][0];
+
+  auto      circuit = std::make_shared<Circuit>(Component_set{reg});
+  Simulator simulator(circuit);
+  resetRegister(simulator, clear);
+
+  const State        pattern[]{State::HIGH, State::LOW, State::UNKNOWN, State::ERROR};
+  BusValue           value;
+  std::vector<State> expected;
+  for (std::size_t bit = 0; bit < width; ++bit) {
+    const State input = pattern[bit % 4];
+    value.push_back(input);
+    expected.push_back(input == State::ERROR ? State::UNKNOWN : input);
+  }
+  ASSERT_EQ(simulator.setBus(data, value), Simulator::RunResult::Completed);
+  ASSERT_EQ(simulator.setBus(Bus{load}, BusValue{State::HIGH}),
+            Simulator::RunResult::Completed);
+  clockCycle(simulator, clock);
+  ASSERT_EQ(simulator.setBus(Bus{load}, BusValue{State::LOW}),
+            Simulator::RunResult::Completed);
+
+  for (std::size_t bit = 0; bit < width; ++bit) {
+    EXPECT_EQ(serialOut[0]->getCurrentState(), expected[bit]) << "Bit " << bit;
+    clockCycle(simulator, clock);
+  }
+  EXPECT_EQ(serialOut[0]->getCurrentState(), State::LOW);
+}
+
 TEST(RegisterTest, ParallelInSerialOutHonorsExplicitLoadControlPriority)
 {
   Bus  data(3);

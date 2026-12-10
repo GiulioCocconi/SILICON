@@ -245,7 +245,7 @@ void Register::simulate(SILICON::simulation::Simulator&     sim,
     driveOutput(sim);
     return;
   }
-  if (clear == State::UNKNOWN || clear == State::ERROR) {
+  if (!SILICON::wireUtils::isKnownBinary(clear)) {
     // assign() does not reallocate memory if the size remains the same
     state.assign(state.size(), State::UNKNOWN);
     driveOutput(sim);
@@ -253,7 +253,7 @@ void Register::simulate(SILICON::simulation::Simulator&     sim,
   }
 
   const State enable = inputState(Inputs::Enable);
-  if (enable == State::UNKNOWN || enable == State::ERROR) {
+  if (!SILICON::wireUtils::isKnownBinary(enable)) {
     state.assign(state.size(), State::UNKNOWN);
     driveOutput(sim);
     return;
@@ -275,7 +275,7 @@ void Register::simulate(SILICON::simulation::Simulator&     sim,
       } else {
         // PISO
         const State load = inputState(Inputs::Load);
-        if (load == State::UNKNOWN || load == State::ERROR) {
+        if (!SILICON::wireUtils::isKnownBinary(load)) {
           state.assign(state.size(), State::UNKNOWN);
         } else if (load == State::HIGH) {
           // Load Parallel Data directly into state

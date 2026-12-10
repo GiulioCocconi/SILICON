@@ -288,7 +288,7 @@ namespace {
               ? compactValueText(maxValueForBusWidth(busWidth), BusValueFormat::Hex)
               : QStringLiteral("0xFFFFFFFF…FFFFFFFF");
       const QString unknownBits(static_cast<int>(std::min<unsigned int>(busWidth, 8)),
-                                QLatin1Char(std::to_underlying(State::UNKNOWN)));
+                                QLatin1Char(stateToChar(State::UNKNOWN)));
 
       int maxAdvance = valueMetrics.horizontalAdvance(largestKnown);
       for (const QString& candidate :
@@ -1218,7 +1218,7 @@ void GraphicalBusOutput::resetSimulationState()
     shape->setBusWidth(width);
     shape->setDisplayState(State::UNKNOWN);
     shape->setValueText(
-        compactValueText(QString(width, QChar(std::to_underlying(State::UNKNOWN)))));
+        compactValueText(QString(width, QChar(stateToChar(State::UNKNOWN)))));
   }
 }
 

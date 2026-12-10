@@ -53,13 +53,6 @@ namespace SILICON::wireUtils {
                                         const core::BusValue& value);
 
 /**
- * @brief Tests whether a state is a concrete binary logic value.
- * @param state State to test.
- * @return True for LOW or HIGH, false for UNKNOWN or ERROR.
- */
-[[nodiscard]] bool isKnownBinary(core::State state);
-
-/**
  * @brief Tests whether an actual state could represent an expected binary state.
  * @param actual Observed state.
  * @param expected Expected concrete state.

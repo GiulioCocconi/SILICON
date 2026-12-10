@@ -31,17 +31,17 @@ using namespace SILICON::simulation;
 using namespace SILICON::waveform;
 
 namespace {
-void expectBusStates(const Bus& bus, const std::vector<State>& expected)
+void expectBusStates(const Bus& bus, const BusValue& expected)
 {
   ASSERT_EQ(bus.size(), expected.size());
   for (unsigned short bit = 0; bit < bus.size(); ++bit)
     EXPECT_EQ(bus[bit]->getCurrentState(), expected[bit]) << "bit=" << bit;
 }
 
-std::vector<State> oneHotStates(const size_t width, const size_t selected,
-                                const State selectedState = State::HIGH)
+BusValue oneHotStates(const size_t width, const size_t selected,
+                      const State selectedState = State::HIGH)
 {
-  std::vector<State> states(width, State::LOW);
+  BusValue states(width, State::LOW);
   states[selected] = selectedState;
   return states;
 }
@@ -234,7 +234,7 @@ TEST(MultiplexerTest, BusMuxSelectionPropagatesToEveryOutputBit)
     Simulator sim(circuit);
 
     sim.run(10);
-    expectBusStates(output, std::vector<State>(3, state));
+    expectBusStates(output, BusValue(3, state));
   }
 }
 
@@ -332,7 +332,7 @@ TEST(DemultiplexerTest, UnknownAndErrorSelectionPropagateToAllOutputs)
     selection[1]->forceSetCurrentState(state);
     sim.setBus(data, valueFor(data, 1));
     sim.run(10);
-    expectBusStates(output, std::vector<State>(4, state));
+    expectBusStates(output, BusValue(4, state));
   }
 }
 
@@ -405,9 +405,9 @@ TEST(DemultiplexerTest, BusDemuxRoutesInputBusToSelectedOutputBus)
   sim.setBus(selection, valueFor(selection, 3));
   sim.run(10);
 
-  expectBusStates(outputs[0], std::vector<State>(4, State::LOW));
-  expectBusStates(outputs[1], std::vector<State>(4, State::LOW));
-  expectBusStates(outputs[2], std::vector<State>(4, State::LOW));
+  expectBusStates(outputs[0], BusValue(4, State::LOW));
+  expectBusStates(outputs[1], BusValue(4, State::LOW));
+  expectBusStates(outputs[2], BusValue(4, State::LOW));
   expectBusStates(outputs[3], {State::HIGH, State::HIGH, State::LOW, State::HIGH});
 }
 
@@ -429,7 +429,7 @@ TEST(DemultiplexerTest, BusDemuxSelectionPropagatesToEveryOutputBit)
 
     sim.run(10);
     for (const auto& output : outputs)
-      expectBusStates(output, std::vector<State>(3, state));
+      expectBusStates(output, BusValue(3, state));
   }
 }
 
@@ -453,10 +453,10 @@ TEST(DemultiplexerTest, BusDemuxDataPropagatesOnlyToSelectedOutputBus)
     sim.setBus(selection, valueFor(selection, 2));
     sim.run(10);
 
-    expectBusStates(outputs[0], std::vector<State>(3, State::LOW));
-    expectBusStates(outputs[1], std::vector<State>(3, State::LOW));
+    expectBusStates(outputs[0], BusValue(3, State::LOW));
+    expectBusStates(outputs[1], BusValue(3, State::LOW));
     expectBusStates(outputs[2], {State::LOW, state, State::LOW});
-    expectBusStates(outputs[3], std::vector<State>(3, State::LOW));
+    expectBusStates(outputs[3], BusValue(3, State::LOW));
   }
 }
 
@@ -568,7 +568,7 @@ TEST(DecoderTest, DisabledDecoderDrivesAllOutputsLow)
   sim.setBus(enable, valueFor(enable, 0));
   sim.setBus(selection, valueFor(selection, 3));
   sim.run(10);
-  expectBusStates(output, std::vector<State>(4, State::LOW));
+  expectBusStates(output, BusValue(4, State::LOW));
 }
 
 TEST(DecoderTest, UnknownAndErrorEnablePropagateToAllOutputs)
@@ -585,7 +585,7 @@ TEST(DecoderTest, UnknownAndErrorEnablePropagateToAllOutputs)
     enable[0]->forceSetCurrentState(state);
     sim.setBus(selection, valueFor(selection, 1));
     sim.run(10);
-    expectBusStates(output, std::vector<State>(4, state));
+    expectBusStates(output, BusValue(4, state));
   }
 }
 
@@ -604,7 +604,7 @@ TEST(DecoderTest, UnknownAndErrorSelectionPropagateToAllOutputs)
     selection[1]->forceSetCurrentState(state);
     sim.setBus(enable, valueFor(enable, 1));
     sim.run(10);
-    expectBusStates(output, std::vector<State>(4, state));
+    expectBusStates(output, BusValue(4, state));
   }
 }
 
