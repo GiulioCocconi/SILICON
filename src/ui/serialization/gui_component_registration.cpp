@@ -66,6 +66,8 @@ void registerAllGUIComponents(GUIComponentFactory& factory)
       [](QGraphicsItem* p) { return std::make_unique<GraphicalOr>(p); });
   reg(std::string(NotGate::Type),
       [](QGraphicsItem* p) { return std::make_unique<GraphicalNot>(p); });
+  reg(std::string(TriBuffer::Type),
+      [](QGraphicsItem* p) { return std::make_unique<GraphicalTriBuffer>(p); });
   reg(std::string(NandGate::Type),
       [](QGraphicsItem* p) { return std::make_unique<GraphicalNand>(p); });
   reg(std::string(NorGate::Type),

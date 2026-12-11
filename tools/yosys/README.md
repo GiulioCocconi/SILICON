@@ -25,7 +25,7 @@ canonical type once; a second invocation leaves those cells unchanged.
 
 ## Canonical cells
 
-The importer accepts `$and`, `$or`, `$xor`, `$not`, `$_NAND_`, `$_NOR_`,
+The importer accepts `$and`, `$or`, `$xor`, `$not`, `$tribuf`, `$_NAND_`, `$_NOR_`,
 `$pos`, `$add`, `$sub`, `$neg`, `$mux`, `$bmux`, `$demux`, scalar zero-reset
 `$adffe`, declared module instances, and the existing
 `SILICON_*` technology cells listed in `cells.hpp`, including `SILICON_MEMORY`.
@@ -61,6 +61,9 @@ are required, and connected ports retain width and driver-ownership validation.
 
 Additional expression contracts:
 
+- `$tribuf`: `WIDTH` equals the width of `A` and `Y`; `EN` is one active-high
+  enable bit. It maps to `TriBufferGate`, with zero default delay and high-impedance
+  output while disabled.
 - `SILICON_LOGIC`: `MODE` 0/1/2 means AND/OR/NOT of whole-operand truth
   values. `A_WIDTH` and, for binary modes, `B_WIDTH` equal port widths. `Y`
   is one bit. Wider raw results are zero-filled by RTLIL connections.

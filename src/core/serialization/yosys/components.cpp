@@ -303,6 +303,20 @@ void NotGate::serializeYosys(SerializationContext& context) const
             context.bits(input), context.bits(output));
 }
 
+void TriBuffer::serializeYosys(SerializationContext& context) const
+{
+  requireBusCounts(*this, 2, 1);
+  const auto& input  = requireBus(*this, true, 0);
+  const auto& enable = requireScalarBus(*this, true, 1);
+  const auto& output = requireBusWidth(*this, false, 0, input.size());
+  context.addCell("tribuf", "$tribuf",
+                  Json{{"WIDTH", SerializationContext::parameter(input.size())}},
+                  directions({{"A", "input"}, {"EN", "input"}, {"Y", "output"}}),
+                  Json{{"A", context.bits(input)},
+                       {"EN", context.bits(enable)},
+                       {"Y", context.bits(output)}});
+}
+
 void NandGate::serializeYosys(SerializationContext& context) const
 {
   if (emitReductionGate(context, *this, "$reduce_and", true))

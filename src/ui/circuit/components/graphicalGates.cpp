@@ -72,4 +72,14 @@ GraphicalNot::GraphicalNot(QGraphicsItem* parent)
   setPorts({PortPair{{}, QPoint(-20, 20)}}, {PortPair{{}, QPoint(80, 20)}});
 }
 
+GraphicalTriBuffer::GraphicalTriBuffer(QGraphicsItem* parent)
+  : GraphicalLogicComponent(std::make_shared<TriBuffer>(nullptr, nullptr, nullptr),
+                            new ThemedSvgItem(":/gates/TRI_BUF.svg"), parent, true)
+{
+  isEditable     = false;
+  printPortNames = false;
+  setPorts({PortPair{{}, QPoint(-20, 20)}, PortPair{{}, QPoint(20, 50)}},
+           {PortPair{{}, QPoint(80, 20)}});
+}
+
 }  // namespace SILICON::ui

@@ -2,6 +2,7 @@
 #include "tests.hpp"
 
 #include <core/circuitDocument.hpp>
+#include <core/gates.hpp>
 #include <core/io.hpp>
 #include <core/serialization/component_registration.hpp>
 #include <core/simulationSession.hpp>
@@ -79,6 +80,81 @@ TEST(HighImpedance, ScalarLogicUsesUnknownSemantics)
     EXPECT_EQ(Z ^ state, X ^ state);
     EXPECT_EQ(state ^ Z, state ^ X);
   }
+}
+
+TEST(HighImpedance, TriBufferHandlesEveryDataAndEnableStateWithoutDelay)
+{
+  auto input  = std::make_shared<Wire>();
+  auto enable = std::make_shared<Wire>();
+  auto output = std::make_shared<Wire>();
+  auto gate   = std::make_shared<TriBuffer>(input, enable, output);
+  EXPECT_EQ(gate->getPropertyValue<int>("delay"), 0);
+  EXPECT_EQ(gate->propertyDeclaration("delay").defaultValue, PropertyValue(0));
+  auto      circuit = std::make_shared<Circuit>(Component_set{gate}, false);
+  Simulator sim(circuit);
+  for (const auto data : states)
+    for (const auto enabled : states) {
+      SCOPED_TRACE((std::string{stateToChar(data), stateToChar(enabled)}));
+      input->forceSetCurrentState(data);
+      enable->forceSetCurrentState(enabled);
+      gate->simulate(sim);
+      const auto expected = enabled == L ? Z : enabled == H ? data : enabled == E ? E : X;
+      EXPECT_EQ(output->getCurrentState(), expected);
+      EXPECT_EQ(sim.getCurrentTime(), 0);
+    }
+}
+
+TEST(HighImpedance, TriBuffersReleaseSharedBusAndRecoverFromContention)
+{
+  auto a = std::make_shared<TriBuffer>(std::make_shared<Wire>(), std::make_shared<Wire>(),
+                                       std::make_shared<Wire>());
+  auto b = std::make_shared<TriBuffer>(std::make_shared<Wire>(), std::make_shared<Wire>(),
+                                       std::make_shared<Wire>());
+  a->setProperty("size", 3);
+  b->setProperty("size", 3);
+  const Bus net = a->outputBuses()[0];
+  b->setOutputs({net});
+  ASSERT_EQ(a->inputBuses()[1].size(), 1);
+  auto      circuit = std::make_shared<Circuit>(Component_set{a, b}, false);
+  Simulator sim(circuit);
+  sim.setBus(a->inputBuses()[0], BusValue{H, L, X});
+  sim.setBus(b->inputBuses()[0], BusValue{L, L, H});
+  sim.setBus(a->inputBuses()[1], BusValue{L});
+  sim.setBus(b->inputBuses()[1], BusValue{L});
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(net.getCurrentValue(), (BusValue{Z, Z, Z}));
+  sim.setBus(a->inputBuses()[1], BusValue{H});
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(net.getCurrentValue(), (BusValue{H, L, X}));
+  sim.setBus(b->inputBuses()[1], BusValue{H});
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(net.getCurrentValue(), (BusValue{X, L, X}));
+  sim.setBus(a->inputBuses()[1], BusValue{L});
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(net.getCurrentValue(), (BusValue{L, L, H}));
+  sim.setBus(b->inputBuses()[1], BusValue{L});
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(net.getCurrentValue(), (BusValue{Z, Z, Z}));
+}
+
+TEST(HighImpedance, TriBufferHonorsConfiguredDelay)
+{
+  auto input  = std::make_shared<Wire>();
+  auto enable = std::make_shared<Wire>();
+  auto output = std::make_shared<Wire>();
+  input->forceSetCurrentState(H);
+  enable->forceSetCurrentState(H);
+  auto gate = std::make_shared<TriBuffer>(input, enable, output);
+  gate->setProperty("delay", 4);
+  auto      circuit = std::make_shared<Circuit>(Component_set{gate}, false);
+  Simulator sim(circuit);
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(output->getCurrentState(), H);
+  EXPECT_EQ(sim.getCurrentTime(), 4);
+  sim.setBus(gate->inputBuses()[1], BusValue{L});
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(output->getCurrentState(), Z);
+  EXPECT_EQ(sim.getCurrentTime(), 8);
 }
 
 TEST(HighImpedance, ResolvesAllPairsAndTriplesInEitherOrder)

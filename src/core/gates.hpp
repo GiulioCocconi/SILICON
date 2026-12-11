@@ -140,6 +140,31 @@ public:
   void serializeYosys(SILICON::yosys::SerializationContext& context) const override;
 };
 
+class TriBuffer : public Gate {
+private:
+  void initializeTriBufferProperties();
+
+public:
+  static constexpr std::string_view Type = "TriBuffer";
+  std::string_view                  typeName() const override { return Type; }
+  ComponentMetadata                 metadata() const override
+  {
+    return {.displayName = "Tri-State Buffer",
+            .description = "Passes the input while enabled; otherwise releases the "
+                           "output to high impedance.",
+            .category    = ComponentCategory::Gates,
+            .configurationProperties = {"size"}};
+  }
+
+  TriBuffer();
+  TriBuffer(Wire_ptr input, Wire_ptr enable, Wire_ptr output);
+  [[nodiscard]] std::vector<PortDescription> portDescriptions() const override;
+  [[nodiscard]] std::vector<DocumentationConfiguration>
+       documentationConfigurations() const override;
+  void simulate(SILICON::simulation::Simulator& sim) override;
+  void serializeYosys(SILICON::yosys::SerializationContext& context) const override;
+};
+
 class NandGate : public Gate {
 public:
   static constexpr std::string_view Type = "NandGate";

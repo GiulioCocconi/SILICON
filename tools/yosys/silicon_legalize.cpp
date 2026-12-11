@@ -228,7 +228,7 @@ bool supported(RTLIL::IdString type)
 {
   // clang-format off
   static const pool<RTLIL::IdString> types = {
-    ID($and), ID($or), ID($xor), ID($not), ID($_NAND_), ID($_NOR_),
+    ID($and), ID($or), ID($xor), ID($not), ID($tribuf), ID($_NAND_), ID($_NOR_),
     ID($pos), ID($add), ID($sub), ID($neg), ID($mux), ID($bmux), ID($demux),
     ID($adffe),
     id("SILICON_MEMORY"), id("SILICON_LOGIC"), id("SILICON_COMPARE"),

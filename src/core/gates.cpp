@@ -289,6 +289,81 @@ void NotGate::simulate(SILICON::simulation::Simulator& sim)
   }
 }
 
+TriBuffer::TriBuffer() : Gate(false)
+{
+  initializeTriBufferProperties();
+}
+
+TriBuffer::TriBuffer(Wire_ptr input, Wire_ptr enable, Wire_ptr output)
+  : Gate({input, enable}, output, false)
+{
+  initializeTriBufferProperties();
+}
+
+void TriBuffer::initializeTriBufferProperties()
+{
+  static const auto delayDefinition =
+      propertyDefinition("delay", 0, PropagationDelayDescription, {.minimum = 0});
+  defineProperty<delayDefinition>();
+  static const auto sizeDefinition = propertyDefinition(
+      "size", 1, "Width of the data input and output; enable remains one bit.",
+      {.minimum = 1, .maximum = MaxBusWidth});
+  defineProperty<sizeDefinition>();
+  setPropertyCallback("size", [this](const PropertyValue& value) {
+    if (!inputs.empty() && !outputs.empty()) {
+      auto       newInputs  = getInputs();
+      auto       newOutputs = getOutputs();
+      const auto width      = static_cast<unsigned short>(std::get<int>(value));
+      newInputs[0].setSize(width);
+      newOutputs[0].setSize(width);
+      setInputs(newInputs);
+      setOutputs(newOutputs);
+    }
+    return value;
+  });
+}
+
+std::vector<PortDescription> TriBuffer::portDescriptions() const
+{
+  const auto width = static_cast<unsigned int>(getPropertyValue<int>("size").value_or(1));
+  return {
+      {"i", PortDirection::Input, 0, width, "Data passed to the output when enabled."},
+      {"en", PortDirection::Input, 1, 1,
+       "Active-HIGH enable; LOW releases the output, UNKNOWN or high impedance "
+       "produces UNKNOWN, and ERROR propagates to the output."},
+      {"o", PortDirection::Output, 0, width,
+       "Buffered data when enabled, or high impedance when disabled."}};
+}
+
+std::vector<DocumentationConfiguration> TriBuffer::documentationConfigurations() const
+{
+  return {{"bus",
+           "Tri-state bus",
+           "One enable controls every bit of the data bus.",
+           {{"size", 4}}}};
+}
+
+void TriBuffer::simulate(SILICON::simulation::Simulator& sim)
+{
+  if (inputs.size() != 2 || outputs.size() != 1 || inputs[1].size() != 1
+      || inputs[0].size() != outputs[0].size())
+    throw std::logic_error(
+        "Tri-state buffer requires matching data widths and one enable bit");
+
+  const auto enable = Wire::safeGetCurrentState(inputs[1][0]);
+  const auto delay  = gateDelay(*this);
+  for (unsigned short bit = 0; bit < outputs[0].size(); ++bit) {
+    State result = State::UNKNOWN;
+    switch (enable) {
+      case State::LOW: result = State::HIGH_IMPEDANCE; break;
+      case State::HIGH: result = Wire::safeGetCurrentState(inputs[0][bit]); break;
+      case State::ERROR: result = State::ERROR; break;
+      default: break;
+    }
+    sim.updateWire(outputs[0][bit], result, delay, weak_from_this());
+  }
+}
+
 NandGate::NandGate(const std::vector<Wire_ptr>& inputs, Wire_ptr output)
   : Gate(inputs, output)
 {

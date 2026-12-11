@@ -114,6 +114,7 @@ enum SiliconTypes {
   TEXT,
   MEMORY_COMPONENT,
   CLOCK_COMPONENT,
+  TRI_BUFFER_GATE,
   SILICON_END,
 };
 

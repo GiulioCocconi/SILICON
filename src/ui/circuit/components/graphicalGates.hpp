@@ -72,6 +72,13 @@ public:
   int type() const override { return SiliconTypes::NOT_GATE; }
 };
 
+class GraphicalTriBuffer : public GraphicalLogicComponent {
+  Q_OBJECT
+public:
+  explicit GraphicalTriBuffer(QGraphicsItem* parent = nullptr);
+  int type() const override { return SiliconTypes::TRI_BUFFER_GATE; }
+};
+
 class GraphicalNand : public GraphicalGate {
   Q_OBJECT
 public:

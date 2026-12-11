@@ -1038,6 +1038,19 @@ namespace {
       addWithZeroDelay(std::move(gate));
     }
 
+    void importTriBuffer(const Cell& cell)
+    {
+      cell.requireSchema(std::to_array<std::string_view>({"WIDTH"}),
+                         std::to_array<std::string_view>({"A", "EN", "Y"}));
+      const auto width  = cell.width("WIDTH");
+      const Bus  input  = cell.consumer("A", width);
+      const Bus  enable = cell.consumer("EN", 1);
+      const Bus  output = cell.driver("Y", width);
+      auto       gate   = std::make_shared<TriBuffer>();
+      gate->setProperty("size", static_cast<int>(width));
+      connectAndAdd(std::move(gate), {input, enable}, {output});
+    }
+
     void importSiliconLogic(const Cell& cell)
     {
       const auto mode = parseUnsigned(cell.parameter("MODE"), cell.where());
@@ -1598,6 +1611,7 @@ namespace {
               {"$or", &Importer::importBinaryGate<OrGate>},
               {"$xor", &Importer::importBinaryGate<XorGate>},
               {"$not", &Importer::importNot},
+              {"$tribuf", &Importer::importTriBuffer},
               {cells::LOGIC, &Importer::importSiliconLogic},
               {cells::GATE, &Importer::importSiliconGate},
               {cells::MUX, &Importer::importSiliconMux},
