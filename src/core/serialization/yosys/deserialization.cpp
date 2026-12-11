@@ -168,7 +168,7 @@ namespace {
     }
 
   private:
-    enum class ConnectionRole { Driver, Consumer };
+    enum class ConnectionRole { Driver, TriStateDriver, Consumer };
 
     class Cell {
     public:
@@ -312,6 +312,12 @@ namespace {
         return bus(port, ConnectionRole::Driver, expectedWidth);
       }
 
+      [[nodiscard]] Bus triStateDriver(const std::string_view port,
+                                       const std::size_t      width) const
+      {
+        return bus(port, ConnectionRole::TriStateDriver, width);
+      }
+
       [[nodiscard]] Bus optionalDriver(const std::string_view port,
                                        const std::size_t      width) const
       {
@@ -376,6 +382,7 @@ namespace {
     std::map<State, Wire_ptr>         constants;
     std::map<BusValue, Bus>           constantBuses;
     std::set<std::uint64_t>           drivenSignals;
+    std::set<std::uint64_t>           triStateDrivenSignals;
     std::vector<Component_ptr>        components;
 
     using BusKey = std::vector<Wire_ptr>;
@@ -720,12 +727,21 @@ namespace {
         const auto  bitContext = std::format("{}[{}]", context, index);
         if (bit.is_number_integer() || bit.is_number_unsigned()) {
           const auto signal = parseUnsigned(bit, bitContext);
-          if (role == ConnectionRole::Driver && !drivenSignals.insert(signal).second)
-            fail(bitContext, std::format("signal {} has more than one driver", signal));
+          // Only tri-state outputs may share a net. Keep their ownership separate
+          // so an ordinary driver conflicts regardless of the cell import order.
+          if (role == ConnectionRole::Driver) {
+            if (triStateDrivenSignals.contains(signal)
+                || !drivenSignals.insert(signal).second)
+              fail(bitContext, std::format("signal {} has more than one driver", signal));
+          } else if (role == ConnectionRole::TriStateDriver) {
+            if (drivenSignals.contains(signal))
+              fail(bitContext, std::format("signal {} has more than one driver", signal));
+            triStateDrivenSignals.insert(signal);
+          }
           wires.push_back(numericWire(signal));
           continue;
         }
-        if (role == ConnectionRole::Driver || !bit.is_string())
+        if (role != ConnectionRole::Consumer || !bit.is_string())
           fail(bitContext, role == ConnectionRole::Consumer
                                ? "expected a signal number or literal"
                                : "expected a numeric signal");
@@ -1045,7 +1061,7 @@ namespace {
       const auto width  = cell.width("WIDTH");
       const Bus  input  = cell.consumer("A", width);
       const Bus  enable = cell.consumer("EN", 1);
-      const Bus  output = cell.driver("Y", width);
+      const Bus  output = cell.triStateDriver("Y", width);
       auto       gate   = std::make_shared<TriBuffer>();
       gate->setProperty("size", static_cast<int>(width));
       connectAndAdd(std::move(gate), {input, enable}, {output});

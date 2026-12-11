@@ -365,6 +365,19 @@ TEST(YosysTest, ConnectionReaderEnforcesRolesWidthsAndDriverOwnership)
                        {"second", notCell(Json::array({"1"}), Json::array({2}))}});
   EXPECT_THROW((void)SILICON::yosys::deserialize(duplicateDriver.dump()),
                std::runtime_error);
+
+  const Json triBuffer{{"type", "$tribuf"},
+                       {"parameters", {{"WIDTH", SerializationContext::parameter(1)}}},
+                       {"connections", {{"A", {3}}, {"EN", {4}}, {"Y", {2}}}}};
+  const auto ordinaryDriver = notCell(Json::array({"0"}), Json::array({2}));
+  // Both import orders must reject an ordinary driver sharing a tri-state net.
+  for (const bool triStateFirst : {false, true}) {
+    const auto mixedDrivers =
+        designWithCells({{"first", triStateFirst ? triBuffer : ordinaryDriver},
+                         {"second", triStateFirst ? ordinaryDriver : triBuffer}});
+    EXPECT_THROW((void)SILICON::yosys::deserialize(mixedDrivers.dump()),
+                 std::runtime_error);
+  }
 }
 
 TEST(YosysTest, ImportsEveryCellShapeEmittedBySilicon)

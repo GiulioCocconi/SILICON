@@ -356,6 +356,69 @@ TEST(YosysTest, TriBufferRoundTripsWithItsWidthAndEnable)
 #endif
 }
 
+TEST(YosysTest, ImportsTriBuffersWithDistinctInputsAndSharedOutput)
+{
+  auto first  = std::make_shared<TriBuffer>();
+  auto second = std::make_shared<TriBuffer>();
+  first->setProperty("size", 4);
+  second->setProperty("size", 4);
+  first->setInputs({Bus(4), Bus(1)});
+  second->setInputs({Bus(4), Bus(1)});
+  first->setOutputs({Bus(4)});
+  second->setOutputs(first->outputBuses());
+  Circuit circuit(
+      Component_set{
+          first, second,
+          std::make_shared<DummyBusInputComponent>(first->inputBuses()[0], "a"),
+          std::make_shared<DummyBusInputComponent>(second->inputBuses()[0], "b"),
+          std::make_shared<DummyInputComponent>(first->inputBuses()[1], "en_a"),
+          std::make_shared<DummyInputComponent>(second->inputBuses()[1], "en_b"),
+          std::make_shared<DummyBusOutputComponent>(first->outputBuses()[0], "y")},
+      false);
+  const auto exported = SILICON::yosys::serialize(circuit, "top");
+  auto       imported = std::make_shared<Circuit>(SILICON::yosys::deserialize(exported));
+  EXPECT_EQ(componentTypes(*imported).count("TriBuffer"), 2);
+
+  const auto a   = findNamedComponent<DummyBusInputComponent>(*imported, "a");
+  const auto b   = findNamedComponent<DummyBusInputComponent>(*imported, "b");
+  const auto enA = findNamedComponent<DummyInputComponent>(*imported, "en_a");
+  const auto enB = findNamedComponent<DummyInputComponent>(*imported, "en_b");
+  const auto y   = findNamedComponent<DummyBusOutputComponent>(*imported, "y");
+  ASSERT_TRUE(a);
+  ASSERT_TRUE(b);
+  ASSERT_TRUE(enA);
+  ASSERT_TRUE(enB);
+  ASSERT_TRUE(y);
+  for (const auto& component : componentsIn(*imported)) {
+    if (const auto buffer = std::dynamic_pointer_cast<TriBuffer>(component)) {
+      EXPECT_EQ(buffer->outputBuses()[0], y->inputBuses()[0]);
+      const bool isFirst = buffer->inputBuses()[0] == a->outputBuses()[0];
+      EXPECT_EQ(buffer->inputBuses()[0],
+                isFirst ? a->outputBuses()[0] : b->outputBuses()[0]);
+      EXPECT_EQ(buffer->inputBuses()[1],
+                isFirst ? enA->outputBuses()[0] : enB->outputBuses()[0]);
+    }
+  }
+
+  Simulator simulator(imported);
+  simulator.setBus(a->outputBuses()[0], valueFor(4, 5), a);
+  simulator.setBus(b->outputBuses()[0], valueFor(4, 10), b);
+  for (const auto& [enableA, enableB, expected] :
+       std::array<std::tuple<State, State, std::string_view>, 5>{
+           {{State::LOW, State::LOW, "zzzz"},
+            {State::HIGH, State::LOW, "0101"},
+            {State::HIGH, State::HIGH, "xxxx"},
+            {State::LOW, State::HIGH, "1010"},
+            {State::LOW, State::LOW, "zzzz"}}}) {
+    simulator.setBus(enA->outputBuses()[0], BusValue{enableA}, enA);
+    simulator.setBus(enB->outputBuses()[0], BusValue{enableB}, enB);
+    ASSERT_EQ(simulator.runUntilIdle(), Simulator::RunResult::Completed);
+    EXPECT_EQ(y->inputBuses()[0].getCurrentValue(), busValueFromBits(expected));
+  }
+  EXPECT_NO_THROW(
+      (void)SILICON::yosys::deserialize(SILICON::yosys::serialize(*imported, "top")));
+}
+
 TEST(YosysTest, ExtenderLowersToPosAndRoundTripsWithItsModeAndWidths)
 {
   auto extender =
