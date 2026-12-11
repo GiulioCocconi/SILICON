@@ -154,6 +154,77 @@ TEST(YosysToolTest, RejectsImplicitNets)
             std::string::npos);
 }
 
+TEST(YosysToolTest, LegalizesZSelectedMuxesFromJsonAndVerilogAsSharedTriBuffers)
+{
+  #ifndef SILICON_TEST_YOSYS_PLUGIN_AVAILABLE
+  GTEST_SKIP() << "The SILICON Yosys plugin is unavailable";
+  #else
+  constexpr std::string_view RAW_JSON = R"({
+    "modules": {
+      "top": {
+        "ports": {
+          "a": {"direction": "input", "bits": [2, 3, 4, 5]},
+          "b": {"direction": "input", "bits": [6, 7, 8, 9]},
+          "en_a": {"direction": "input", "bits": [10]},
+          "en_b": {"direction": "input", "bits": [11]},
+          "y": {"direction": "output", "bits": [12, 13, 14, 15]}
+        },
+        "cells": {
+          "first": {
+            "type": "$mux", "parameters": {"WIDTH": 4},
+            "connections": {"A": ["z", "z", "z", "z"], "B": [2, 3, 4, 5],
+                            "S": [10], "Y": [12, 13, 14, 15]}
+          },
+          "second": {
+            "type": "$mux", "parameters": {"WIDTH": 4},
+            "connections": {"A": [6, 7, 8, 9], "B": ["z", "z", "z", "z"],
+                            "S": [11], "Y": [12, 13, 14, 15]}
+          }
+        },
+        "netnames": {}
+      }
+    }
+  })";
+  constexpr std::string_view SOURCE = R"(
+    module top(input [3:0] a, b, input en_a, en_b, output [3:0] y);
+      assign y = en_a ? a : 4'bzzzz;
+      assign y = en_b ? 4'bzzzz : b;
+    endmodule
+  )";
+  const std::array inputs{std::string(RAW_JSON), SILICON::yosys::readVerilog(SOURCE)};
+  for (const auto& json : inputs) {
+    const auto  legalized = SILICON::yosys::elaborateHierarchy(json);
+    const auto  design    = nlohmann::json::parse(legalized);
+    const auto& module    = design.at("modules").at("top");
+    EXPECT_EQ(cellTypes(module),
+              (std::multiset<std::string>{"$tribuf", "$tribuf", "$not"}));
+    const auto&                              ports = module.at("ports");
+    std::map<nlohmann::json, nlohmann::json> enablesByData;
+    nlohmann::json                           invertedEnable;
+    for (const auto& cell : module.at("cells")) {
+      if (cell.at("type") == "$not") {
+        EXPECT_EQ(cell.at("connections").at("A"), ports.at("en_b").at("bits"));
+        invertedEnable = cell.at("connections").at("Y");
+      }
+      if (cell.at("type") != "$tribuf")
+        continue;
+      EXPECT_EQ(cell.at("parameters").at("WIDTH"),
+                SILICON::yosys::SerializationContext::parameter(4));
+      const auto& connections = cell.at("connections");
+      EXPECT_EQ(connections.at("A").size(), 4);
+      EXPECT_EQ(connections.at("EN").size(), 1);
+      EXPECT_EQ(connections.at("Y"), ports.at("y").at("bits"));
+      enablesByData.emplace(connections.at("A"), connections.at("EN"));
+    }
+    EXPECT_EQ(enablesByData, (std::map<nlohmann::json, nlohmann::json>{
+                                 {ports.at("a").at("bits"), ports.at("en_a").at("bits")},
+                                 {ports.at("b").at("bits"), invertedEnable}}));
+    const auto imported = SILICON::yosys::deserialize(legalized, "top");
+    EXPECT_EQ(componentTypes(imported).count("TriBuffer"), 2);
+  }
+  #endif
+}
+
 TEST(YosysToolTest, ResolvesTransitiveProjectIncludesWithoutParsingUnrelatedFiles)
 {
   using SILICON::verilog::SourceFile;
