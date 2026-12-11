@@ -9,7 +9,8 @@ raw Yosys cells and may need legalization before import.
 
 The ordered entry point runs:
 
-1. `silicon_pmux_bmux`, `silicon_eq_decoder`: recognize mux and decoder patterns.
+1. `tribuf`: infer separate tri-state buffers from z-selected muxes for all input sources.
+   `silicon_pmux_bmux`, `silicon_eq_decoder`: recognize mux and decoder patterns.
 2. `pmuxtree`, `delete t:$scopeinfo`, `opt -nosdff`, `memory_share -nosat -nowiden`,
    `memory_dff` for read-only memories: Yosys preparation.
 3. `silicon_memrd_address`, `silicon_memory_lower`: legalize ROMs and writable RAMs.

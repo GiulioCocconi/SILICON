@@ -287,6 +287,8 @@ struct SiliconLegalizePass : Pass {
   void execute(std::vector<std::string> args, RTLIL::Design* design) override {
     if (args.size() != 2)
       log_error("Usage: silicon_legalize <technology-map-path>\n");
+    // Infer separate tri-state drivers before mux optimizations require unique drivers.
+    Pass::call(design, "tribuf");
     Pass::call(design, "silicon_pmux_bmux");
     Pass::call(design, "silicon_eq_decoder");
     Pass::call(design, "pmuxtree");
