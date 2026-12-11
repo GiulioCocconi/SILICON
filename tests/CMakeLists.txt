@@ -20,7 +20,7 @@ set_target_properties(periodic_event_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AU
 target_link_libraries(periodic_event_tests PRIVATE GTest::gtest_main silicon_core)
 gtest_discover_tests(periodic_event_tests DISCOVERY_MODE PRE_TEST)
 add_executable(register_tests register.cpp)
-add_executable(memory_tests memory.cpp)
+add_executable(memory_tests memory.cpp memoryStorage.cpp)
 add_executable(arithmetic_tests arithmetic.cpp)
 add_executable(multiplexer_tests multiplexer.cpp)
 add_executable(utils_tests utils.cpp)

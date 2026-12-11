@@ -15,6 +15,7 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <core/memoryStorage.hpp>
 #include <core/wire.hpp>
 #include <gtest/gtest.h>
 
@@ -321,6 +322,49 @@ TEST(BusValueAllocationTest, ArithmeticAllocatesOnlyItsResultAndComparisonNeverA
         }
         EXPECT_EQ(allocated, width * 2 > 64 ? 1 : 0);
       }
+    }
+  }
+}
+
+TEST(MemoryStorageAllocationTest, OneBackingAllocationRegardlessOfDepthOrWidth)
+{
+  for (std::size_t width : {1, 8, 64, 65, 129}) {
+    for (std::size_t depth : {1, 3, 1024}) {
+      std::size_t count;
+      {
+        ArrayAllocations tracked;
+        MemoryStorage    storage(width, depth);
+        count = tracked.count();
+      }
+      EXPECT_EQ(count, width * depth > 64 ? 1 : 0);
+    }
+  }
+}
+
+TEST(MemoryStorageAllocationTest, WritesNeverAllocateAndReadsOnlyAllocateTheirResult)
+{
+  for (std::size_t width : {1, 8, 63, 64, 65, 129, 1024}) {
+    MemoryStorage  storage(width, 67);
+    const BusValue value(width, State::ERROR);
+    std::size_t    allocations;
+    {
+      ArrayAllocations tracked(true);
+      for (std::size_t address = 0; address < storage.size(); ++address)
+        storage.write(address, value);
+      allocations = tracked.count();
+    }
+    EXPECT_EQ(allocations, 0);
+    for (const std::size_t address : {0, 1, 66}) {
+      BusValue result;
+      {
+        ArrayAllocations tracked;
+        result      = storage.read(address);
+        allocations = tracked.count();
+      }
+      // A fresh wide result needs at most one block; optimized builds may
+      // elide that allocation entirely when the result does not escape.
+      EXPECT_LE(allocations, width > 64 ? 1 : 0);
+      EXPECT_EQ(result, value);
     }
   }
 }

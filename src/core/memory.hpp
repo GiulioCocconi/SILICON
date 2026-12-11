@@ -29,6 +29,7 @@
 
 #include <boost/dynamic_bitset.hpp>
 #include <core/component.hpp>
+#include <core/memoryStorage.hpp>
 
 namespace SILICON::core {
 
@@ -48,6 +49,8 @@ public:
   /** Encode raw bytes, zero-padding the final byte. */
   [[nodiscard]] std::vector<std::uint8_t> bytes() const;
   [[nodiscard]] BusValue                  word(std::size_t address) const;
+  /** Read into a reusable value, avoiding per-cell allocations during loading. */
+  void word(std::size_t address, BusValue& destination) const;
 
   [[nodiscard]] std::size_t knownBitCount() const noexcept { return knownBits; }
   [[nodiscard]] const Bits& bits() const noexcept { return data; }
@@ -71,7 +74,7 @@ public:
   static constexpr std::string_view Zero           = "Zero";
   static constexpr std::string_view BinaryDocument = "Binary document";
   static constexpr std::string_view Unknown        = "Unknown";
-  // Bound packed images and the per-word runtime representation before allocation.
+  // Bound packed images and runtime storage before allocation.
   static constexpr std::size_t MaxCapacityBits = 64 * 1024 * 1024;
   static constexpr std::size_t MaxDepth        = 1024 * 1024;
   static constexpr std::size_t MaxPortBits     = 1024 * 1024;
@@ -159,7 +162,7 @@ private:
   std::shared_ptr<const MemoryImage>               image;
 
   bool                                          shapedWritable = false;
-  std::vector<BusValue>                         words;
+  MemoryStorage                                 words;
   std::vector<std::pair<std::size_t, BusValue>> previousWords;
 
   void                   initializeWords();

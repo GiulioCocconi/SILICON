@@ -164,6 +164,64 @@ private:
       throw std::invalid_argument("BusValue logical operand widths must match");
   }
 
+  // Read at most 64 bits. Only touch the second word if the logical range
+  // crosses it, so even the final partial storage word needs no sentinel.
+  [[nodiscard]] static std::uint64_t packedChunk(const std::uint64_t* source,
+                                                 const std::size_t    offset,
+                                                 const std::size_t    length) noexcept
+  {
+    const auto shift = offset % 64;
+    auto       value = source[offset / 64] >> shift;
+    if (length > 64 - shift)
+      value |= source[offset / 64 + 1] << (64 - shift);
+    return value;
+  }
+
+  // Copy disjoint packed ranges without decoding states. Preserve the partial
+  // destination words and copy the interior in bulk. The unaligned interior
+  // uses a constant shift so the compiler can vectorize it. Callers check bounds.
+  void copyRangeTo(BusValue& destination, const std::size_t sourceOffset,
+                   const std::size_t destinationOffset,
+                   const std::size_t length) const noexcept
+  {
+    if (length == 0)
+      return;
+    const auto shift       = destinationOffset % 64;
+    const auto head        = shift == 0 ? 0 : std::min(length, 64 - shift);
+    const auto whole       = (length - head) / 64;
+    const auto tail        = (length - head) % 64;
+    const auto from        = sourceOffset + head;
+    const auto to          = destinationOffset + head;
+    const auto sourceShift = from % 64;
+    for (std::size_t p = 0; p < 3; ++p) {
+      const auto* source = plane(p);
+      auto*       target = destination.plane(p);
+      if (head != 0) {
+        const auto mask = tailMask(head) << shift;
+        auto&      word = target[destinationOffset / 64];
+        word =
+            (word & ~mask) | ((packedChunk(source, sourceOffset, head) << shift) & mask);
+      }
+      const auto* input  = source + from / 64;
+      auto*       output = target + to / 64;
+      if (sourceShift == 0) {
+        if (whole == 1)
+          *output = *input;
+        else
+          std::copy_n(input, whole, output);
+      } else {
+        for (std::size_t word = 0; word < whole; ++word)
+          output[word] =
+              (input[word] >> sourceShift) | (input[word + 1] << (64 - sourceShift));
+      }
+      if (tail != 0) {
+        const auto mask = tailMask(tail);
+        output[whole]   = (output[whole] & ~mask)
+                        | (packedChunk(source, from + whole * 64, tail) & mask);
+      }
+    }
+  }
+
   // Fill a newly exposed tail, preserving only the existing low bits. Entire
   // new words are overwritten, so this also works with uninitialized storage.
   void fillTail(const std::size_t first, const std::size_t last,
@@ -467,6 +525,40 @@ public:
     *this = std::move(previous);
   }
   friend void swap(BusValue& a, BusValue& b) noexcept { a.swap(b); }
+
+  /** Copy an LSB-first subrange, retaining all three encoding bits per state. */
+  [[nodiscard]] BusValue slice(const size_type offset, const size_type length) const
+  {
+    if (offset > count || length > count - offset)
+      throw std::out_of_range("BusValue slice out of range");
+    BusValue result;
+    if (length == 0)
+      return result;
+    result.reserve(length);
+    result.count = length;
+    if (length <= 64) {
+      for (size_type p = 0; p < 3; ++p)
+        result.plane(p)[0] = packedChunk(plane(p), offset, length) & tailMask(length);
+    } else {
+      // Interior words are overwritten in bulk. Initialize only the partial
+      // tail, whose high padding bits the range copy deliberately preserves.
+      if (length % 64 != 0)
+        for (size_type p = 0; p < 3; ++p)
+          result.plane(p)[result.usedWords() - 1] = 0;
+      copyRangeTo(result, offset, 0, length);
+    }
+    return result;
+  }
+
+  /** Replace a subrange without allocation or changing bits outside it. */
+  void replace(const size_type offset, const BusValue& value)
+  {
+    if (offset > count || value.size() > count - offset)
+      throw std::out_of_range("BusValue replacement out of range");
+    // The only valid self-replacement covers the whole value at offset zero.
+    if (this != &value)
+      value.copyRangeTo(*this, 0, offset, value.size());
+  }
 
   /** Elementwise four-state logic; binary operands must have equal widths.
    *  Compound operations reuse storage and support aliasing. Only the four
