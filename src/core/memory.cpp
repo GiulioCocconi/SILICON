@@ -162,14 +162,20 @@ std::vector<std::uint8_t> MemoryImage::bytes() const
 
 BusValue MemoryImage::word(const std::size_t address) const
 {
-  BusValue result(width, State::UNKNOWN);
+  BusValue result;
+  word(address, result);
+  return result;
+}
+
+void MemoryImage::word(const std::size_t address, BusValue& result) const
+{
+  result.assign(width, State::UNKNOWN);
   if (address < words)
     for (std::size_t bit = 0; bit < width; ++bit) {
       const auto index = address * width + bit;
       if (index < knownBits)
         result[bit] = data[index] ? State::HIGH : State::LOW;
     }
-  return result;
 }
 
 std::vector<DocumentationConfiguration> Memory::documentationConfigurations() const
@@ -538,7 +544,7 @@ void Memory::reshapeBuses()
   for (auto& output : newOutputs)
     output.setSize(width);
   // Release runtime storage too when switching a RAM back to ROM.
-  words         = std::vector<BusValue>();
+  words         = MemoryStorage();
   previousWords = std::vector<std::pair<std::size_t, BusValue>>();
   setInputs(newInputs);
   setOutputs(newOutputs);
@@ -548,17 +554,23 @@ void Memory::initializeWords()
 {
   if (!words.empty())
     return;
-  words.assign(memoryDepth(),
-               BusValue(static_cast<std::size_t>(configuredDataWidth()), State::UNKNOWN));
-  if (image)
-    for (std::size_t address = 0; address < words.size(); ++address)
-      words[address] = image->word(address);
+  const bool    zero = getPropertyValue<std::string>("initialization").value() == Zero;
+  MemoryStorage initialized(static_cast<std::size_t>(configuredDataWidth()),
+                            memoryDepth(), zero ? State::LOW : State::UNKNOWN);
+  if (image && !zero) {
+    BusValue value;
+    for (std::size_t address = 0; address < initialized.size(); ++address) {
+      image->word(address, value);
+      initialized.write(address, value);
+    }
+  }
+  words = std::move(initialized);
 }
 
 BusValue Memory::readWord(const std::size_t address) const
 {
   if (isWritable())
-    return words[address];
+    return words.read(address);
   if (image)
     return image->word(address);
   return BusValue(static_cast<std::size_t>(configuredDataWidth()), State::UNKNOWN);
@@ -618,8 +630,9 @@ void Memory::write(const BusValue& address, const BusValue& data, const BusValue
   for (auto word = first; word < end; ++word) {
     if (status != State::HIGH && !addressMatches(address, word))
       continue;
+    auto value = words.read(word);
     bool saved = false;
-    for (std::size_t bit = 0; bit < words[word].size(); ++bit) {
+    for (std::size_t bit = 0; bit < value.size(); ++bit) {
       if (mask[bit] == State::LOW)
         continue;
       auto enable = mask[bit] && clockEnable;
@@ -627,13 +640,15 @@ void Memory::write(const BusValue& address, const BusValue& data, const BusValue
         enable = State::ERROR;
       else if (status == State::UNKNOWN)
         enable = enable && State::UNKNOWN;
-      const auto next = mergeWrite(words[word][bit], data[bit], enable);
-      if (words[word][bit] != next && !saved) {
-        previousWords.emplace_back(word, words[word]);
+      const auto next = mergeWrite(value[bit], data[bit], enable);
+      if (value[bit] != next && !saved) {
+        previousWords.emplace_back(word, value);
         saved = true;
       }
-      words[word][bit] = next;
+      value[bit] = next;
     }
+    if (saved)
+      words.write(word, value);
   }
 }
 
@@ -666,7 +681,7 @@ void Memory::simulate(SILICON::simulation::Simulator&     sim,
           inputBuses()[writeInputIndex(WriteInputs::Enable)].getCurrentValue();
       if (sim.beginSequentialCapture(weak_from_this(), [this]() noexcept {
             for (auto& [address, value] : previousWords)
-              words[address].swap(value);
+              words.write(address, value);
             previousWords.clear();
           }))
         write(address, data, mask, enable);

@@ -706,6 +706,67 @@ struct RamFixture {
 
 }  // namespace
 
+TEST(RAMTest, PackedWideCellsPreserveImagesMasksAndAdjacentCells)
+{
+  for (const int width : {63, 65, 129}) {
+    // Leave the final cell partly UNKNOWN and exercise every cell boundary.
+    std::vector<std::uint8_t> bytes((width * 3 - 11) / 8, 0xA5);
+    RamFixture                f(width, 3, bytes);
+    f.ram->setProperty("padding", std::string(Memory::Unknown));
+    const auto image = f.ram->memoryImageSnapshot();
+    ASSERT_TRUE(image);
+    std::vector<BusValue> reference;
+    for (std::size_t address = 0; address < 3; ++address) {
+      reference.push_back(image->word(address));
+      f.set(0, address);
+      EXPECT_EQ(f.output().getCurrentValue(), reference.back());
+    }
+    BusValue             mask(width, State::HIGH), data(width);
+    constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+    for (std::size_t bit = 0; bit < data.size(); ++bit) {
+      mask[bit] = bit % 3 == 0 ? State::LOW : State::HIGH;
+      data[bit] = states[bit % states.size()];
+    }
+    f.set(Memory::WriteInputs::Enable, mask);
+    f.set(Memory::WriteInputs::Data, data);
+    for (std::size_t address = 0; address < 3; ++address) {
+      f.set(Memory::WriteInputs::Address, address);
+      f.pulse();
+      for (std::size_t bit = 0; bit < data.size(); ++bit)
+        if (mask[bit] == State::HIGH)
+          reference[address][bit] = data[bit];
+      for (std::size_t candidate = 0; candidate < 3; ++candidate) {
+        f.set(0, candidate);
+        EXPECT_EQ(f.output().getCurrentValue(), reference[candidate]);
+      }
+    }
+    // Initialization remains immutable after runtime writes.
+    EXPECT_EQ(image->bytes(), bytes);
+  }
+}
+
+TEST(MemoryImageTest, ReusableWordReadsPreserveBinaryPrefixAndUnknownTails)
+{
+  const std::vector<std::uint8_t> bytes{0xA5, 0x7E};
+  for (std::size_t width : {1, 63, 64, 65, 129}) {
+    const auto image = MemoryImage::fromBytes(bytes, width, 193, true);
+    BusValue   scratch;
+    scratch.reserve(4096);
+    for (std::size_t address = 0; address <= image.depth(); ++address) {
+      BusValue expected(width, State::UNKNOWN);
+      for (std::size_t bit = 0; bit < width; ++bit) {
+        const auto index = address * width + bit;
+        if (address < image.depth() && index < bytes.size() * 8)
+          expected[bit] =
+              (bytes[index / 8] >> (index % 8)) & 1 ? State::HIGH : State::LOW;
+      }
+      image.word(address, scratch);
+      EXPECT_EQ(scratch, expected);
+      EXPECT_EQ(image.word(address), expected);
+    }
+  }
+}
+
 TEST(RAMTest, ValidatesGeometryAndBinaryImages)
 {
   Memory ram;
@@ -1127,6 +1188,50 @@ public:
 };
 
 }  // namespace
+
+TEST(RAMTest, CancellationRestoresAllPlanesOfAnUnalignedWideCell)
+{
+  for (const int width : {65, 129}) {
+    auto ram = configuredRam();
+    ram->setGeometry(width, 2, 3);
+    ram->setProperty("initialization", std::string(Memory::Zero));
+    auto       observer = std::make_shared<MemoryReadObserver>(ram->outputBuses()[0]);
+    auto       circuit  = std::make_shared<Circuit>(Component_set{ram, observer}, false);
+    Simulator  sim(circuit);
+    const auto set = [&](std::size_t port, const BusValue& value) {
+      EXPECT_EQ(sim.setBus(ram->inputBuses()[port], value),
+                Simulator::RunResult::Completed);
+    };
+    set(0, valueFor(2, 1));
+    set(ram->writeInputIndex(Memory::WriteInputs::Address), valueFor(2, 1));
+    set(ram->writeInputIndex(Memory::WriteInputs::Enable), BusValue(width, State::LOW));
+    const auto clock = ram->writeInputIndex(Memory::WriteInputs::Clock);
+    set(clock, BusValue{State::LOW});
+    BusValue             mixed(width);
+    constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+    for (std::size_t bit = 0; bit < mixed.size(); ++bit)
+      mixed[bit] = states[bit % states.size()];
+    set(ram->writeInputIndex(Memory::WriteInputs::Data), mixed);
+    set(ram->writeInputIndex(Memory::WriteInputs::Enable), BusValue(width, State::HIGH));
+    set(clock, BusValue{State::HIGH});
+    EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), mixed);
+    set(clock, BusValue{State::LOW});
+    set(ram->writeInputIndex(Memory::WriteInputs::Data), BusValue(width, State::HIGH));
+    bool cancel      = false;
+    observer->cancel = &cancel;
+    EXPECT_EQ(sim.setBus(ram->inputBuses()[clock], BusValue{State::HIGH},
+                         [&] { return cancel; }),
+              Simulator::RunResult::Cancelled);
+    observer->cancel = nullptr;
+    EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), mixed);
+    set(clock, BusValue{State::LOW});
+    for (std::size_t address = 0; address < 3; ++address) {
+      set(0, valueFor(2, address));
+      EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(),
+                address == 1 ? mixed : BusValue(width, State::LOW));
+    }
+  }
+}
 
 TEST(RAMTest, StateCommitsOnlyReevaluateTheAffectedConeAndCancellationDiscardsWrites)
 {
