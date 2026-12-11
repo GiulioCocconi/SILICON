@@ -52,10 +52,6 @@ jobs:
         shell: bash
         run: sudo apt-get update && sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool jq zip
 
-      - name: Prepare vcpkg manifest for WASM
-        shell: bash
-        run: bash ./ci/wasm_remove_deps.sh
-
       - name: Set up vcpkg binary cache
         id: vcpkg
         uses: ./.github/actions/setup-vcpkg
@@ -83,7 +79,7 @@ jobs:
 
       - name: Build
         shell: bash
-        run: cmake --build build --parallel 2
+        run: cmake --build build
 
       - name: Package WASM artifact
         shell: bash

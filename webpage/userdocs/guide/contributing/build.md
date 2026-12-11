@@ -104,7 +104,6 @@ ports because the copied manifest lives in the build directory:
 ```bash
 mkdir -p build/wasm/manifest
 cp vcpkg.json build/wasm/manifest/vcpkg.json
-bash ci/wasm_remove_deps.sh build/wasm/manifest/vcpkg.json
 
 emcmake cmake \
   -S . -B build/wasm -G Ninja \
@@ -117,7 +116,7 @@ emcmake cmake \
   -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$PWD/build/wasm/bin" \
   -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$PWD/build/wasm/lib" \
   -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY="$PWD/build/wasm/lib"
-cmake --build build/wasm --parallel 2
+cmake --build build/wasm
 ```
 
 CMake bootstraps the pinned vcpkg checkout and builds WASM dependencies even on

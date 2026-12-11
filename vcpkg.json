@@ -1,10 +1,12 @@
 {
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "silicon",
   "version-semver": "0.1.0-beta.5",
   "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [
     {
-      "name": "gtest"
+      "name": "gtest",
+      "platform": "!emscripten" 
     },
     {
       "name": "qtbase",
@@ -27,12 +29,6 @@
     },
     {
       "name": "qtsvg"
-    },
-    {
-      "name": "qtbase",
-      "host": true,
-      "default-features": false,
-      "platform": "emscripten"
     },
     {
       "name": "jkqtplotter"
@@ -62,7 +58,8 @@
       "name": "boost-multiprecision"
     },
     {
-      "name": "boost-process"
+      "name": "boost-process",
+      "platform": "!emscripten"
     },
     {
       "name": "boost-scope-exit"
