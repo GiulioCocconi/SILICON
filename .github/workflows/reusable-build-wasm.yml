@@ -50,7 +50,7 @@ jobs:
 
       - name: Install build dependencies
         shell: bash
-        run: sudo apt-get update && sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool jq zip
+        run: sudo apt-get update && sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool libltdl-dev jq zip
 
       - name: Set up vcpkg binary cache
         id: vcpkg
