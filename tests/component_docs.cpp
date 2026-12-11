@@ -19,6 +19,7 @@
 
 #include <core/register.hpp>
 #include <core/serialization/component_registration.hpp>
+#include <ui/circuit/components/graphicalGates.hpp>
 #include <ui/circuit/components/graphicalRegister.hpp>
 #include <ui/serialization/gui_component_registration.hpp>
 #include <ui/shell/theme.hpp>
@@ -116,6 +117,28 @@ TEST_F(ComponentDocumentation, CoversCatalogAndFullSchemas)
   EXPECT_NE(adderPage.find("Editor label"), std::string::npos);
   EXPECT_NE(adderPage.find("<code v-pre>cout</code> | <code v-pre>co</code>"),
             std::string::npos);
+}
+
+TEST_F(ComponentDocumentation, TriBufferHasHiddenNamesAndSingleBitEnable)
+{
+  auto        graphical = factory.create(core::TriBuffer::Type);
+  const auto* buffer    = dynamic_cast<ui::GraphicalTriBuffer*>(graphical.get());
+  ASSERT_NE(buffer, nullptr);
+  const auto gate = buffer->getComponent();
+  ASSERT_NE(gate, nullptr);
+  EXPECT_EQ(gate->getPropertyValue<int>("delay"), 0);
+  graphical->applyProperty("size", 4);
+  ASSERT_EQ(graphical->getInputPorts().size(), 2);
+  ASSERT_EQ(graphical->getOutputPorts().size(), 1);
+  EXPECT_EQ(graphical->getInputPorts()[0]->getSize(), 4);
+  EXPECT_EQ(graphical->getInputPorts()[1]->getSize(), 1);
+  EXPECT_EQ(graphical->getOutputPorts()[0]->getSize(), 4);
+  for (const auto* port : graphical->getInputPorts())
+    EXPECT_EQ(port->toolTip(), port->getName());
+  EXPECT_EQ(graphical->getOutputPorts()[0]->toolTip(),
+            graphical->getOutputPorts()[0]->getName());
+  const auto& enableLine = graphical->getInputPorts()[1]->connectionLine();
+  EXPECT_LT(enableLine.p2().y(), 40);
 }
 
 TEST_F(ComponentDocumentation, CapturesEveryRegisterModeAndItsActualPins)

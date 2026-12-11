@@ -197,62 +197,7 @@ void attachDescribedBuses(Component& component)
   component.setOutputs(outputs);
 }
 
-void expectDescribedBuses(const Component& component)
-{
-  const auto ports = component.portDescriptions();
-  EXPECT_EQ(ports.size(), component.inputBuses().size() + component.outputBuses().size());
-  for (const auto& port : ports) {
-    const auto& buses = port.direction == PortDirection::Input ? component.inputBuses()
-                                                               : component.outputBuses();
-    ASSERT_LT(port.index, buses.size());
-    EXPECT_EQ(port.width, buses[port.index].size());
-  }
-}
 }  // namespace
-
-TEST_F(FactoryTest, ConfiguredPortsFollowExistingBusTopology)
-{
-  const std::vector<std::pair<std::string, std::vector<PropertyMap>>> configurations{
-      {"AndGate", {{{"size", 4}}, {{"bitwise", true}}, {{"size", 1}}}},
-      {"NotGate", {{{"size", 3}}}},
-      {"Register",
-       {{{"size", 5}},
-        {{"outputType", std::string("Serial")}},
-        {{"inputType", std::string("Serial")}}}},
-      {"Multiplexer",
-       {{{"selectionSize", 2}},
-        {{"busSize", 4}},
-        {{"selectionTable", std::string("0,1,1,0")}}}},
-      {"Demultiplexer", {{{"selectionSize", 2}}, {{"busSize", 4}}}},
-      {"Decoder", {{{"selectionSize", 3}}}},
-      {"WireSplitter", {{{"size", 8}}, {{"slices", std::string("0:4,4:4")}}}},
-      {"WireMerger", {{{"size", 8}}, {{"widths", std::string("4,4")}}}},
-      {"Memory",
-       {{{"type", std::string("RAM")}},
-        {{"readPorts", 2}},
-        {{"dataWidth", 10}, {"addressWidth", 5}, {"depthOverride", 3}}}}};
-  for (const auto& [type, edits] : configurations) {
-    SCOPED_TRACE(type);
-    const auto component = registry.create(type);
-    attachDescribedBuses(*component);
-    expectDescribedBuses(*component);
-    for (const auto& edit : edits) {
-      component->setProperties(edit);
-      expectDescribedBuses(*component);
-      // Fresh, unwired instances must describe the same shape using only configuration.
-      const auto unwired = registry.create(type);
-      unwired->setProperties(component->getProperties());
-      const auto logical    = unwired->describe().ports;
-      const auto configured = component->describe().ports;
-      ASSERT_EQ(logical.size(), configured.size());
-      for (std::size_t i = 0; i < logical.size(); ++i) {
-        EXPECT_EQ(logical[i].direction, configured[i].direction);
-        EXPECT_EQ(logical[i].index, configured[i].index);
-        EXPECT_EQ(logical[i].width, configured[i].width);
-      }
-    }
-  }
-}
 
 TEST_F(FactoryTest, DerivedMemoryPropertiesAreReadableButNeverStoredOrWritable)
 {

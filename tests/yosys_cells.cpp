@@ -310,6 +310,52 @@ TEST(YosysTest, EncodesDeclaredUnconnectedInputDefault)
   EXPECT_NO_THROW((void)SILICON::yosys::deserialize(exported.dump()));
 }
 
+TEST(YosysTest, TriBufferRoundTripsWithItsWidthAndEnable)
+{
+  auto gate = std::make_shared<TriBuffer>(
+      std::make_shared<Wire>(), std::make_shared<Wire>(), std::make_shared<Wire>());
+  gate->setProperty("size", 4);
+  Circuit circuit(
+      Component_set{
+          gate, std::make_shared<DummyBusInputComponent>(gate->inputBuses()[0], "a"),
+          std::make_shared<DummyInputComponent>(gate->inputBuses()[1], "en"),
+          std::make_shared<DummyBusOutputComponent>(gate->outputBuses()[0], "y")},
+      false);
+  auto exported = nlohmann::json::parse(SILICON::yosys::serialize(circuit, "top"));
+  EXPECT_EQ(cellTypes(onlyModule(exported)), std::multiset<std::string>{"$tribuf"});
+  const auto& cell = onlyCell(exported);
+  EXPECT_EQ(cell.at("parameters").at("WIDTH"),
+            SILICON::yosys::SerializationContext::parameter(4));
+  EXPECT_EQ(cell.at("connections").at("A").size(), 4);
+  EXPECT_EQ(cell.at("connections").at("EN").size(), 1);
+  EXPECT_EQ(cell.at("connections").at("Y").size(), 4);
+  EXPECT_NO_THROW((void)legalizeExpressions(exported.dump(), "silicon_validate"));
+  const auto imported = SILICON::yosys::deserialize(exported.dump());
+  const auto restored = findComponent<TriBuffer>(imported);
+  ASSERT_TRUE(restored);
+  EXPECT_EQ(restored->getPropertyValue<int>("size"), 4);
+  EXPECT_EQ(restored->getPropertyValue<int>("delay"), 0);
+  ASSERT_EQ(restored->inputBuses().size(), 2);
+  EXPECT_EQ(restored->inputBuses()[0].size(), 4);
+  EXPECT_EQ(restored->inputBuses()[1].size(), 1);
+  EXPECT_EQ(restored->outputBuses()[0].size(), 4);
+
+  ComponentRegistry registry;
+  registerAllComponents(registry);
+  const auto saved = Circuit::deserialize(imported.serialize(), registry);
+  ASSERT_TRUE(findComponent<TriBuffer>(saved));
+  EXPECT_EQ(findComponent<TriBuffer>(saved)->getPropertyValue<int>("size"), 4);
+  EXPECT_NO_THROW(
+      (void)SILICON::yosys::deserialize(SILICON::yosys::serialize(saved, "top")));
+
+  auto malformed = exported;
+  onlyModule(malformed)["cells"].begin().value()["connections"]["EN"].push_back(99);
+  EXPECT_THROW((void)SILICON::yosys::deserialize(malformed.dump()), std::runtime_error);
+#ifdef SILICON_TEST_YOSYS_EXECUTABLE
+  EXPECT_EQ(validateWithYosys(saved, "tri_buffer"), 0);
+#endif
+}
+
 TEST(YosysTest, ExtenderLowersToPosAndRoundTripsWithItsModeAndWidths)
 {
   auto extender =

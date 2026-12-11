@@ -43,6 +43,7 @@ void registerAllComponents(ComponentRegistry& registry)
   registerComponent<AndGate>(registry);
   registerComponent<OrGate>(registry);
   registerComponent<NotGate>(registry);
+  registerComponent<TriBuffer>(registry);
   registerComponent<NandGate>(registry);
   registerComponent<NorGate>(registry);
   registerComponent<XorGate>(registry);
