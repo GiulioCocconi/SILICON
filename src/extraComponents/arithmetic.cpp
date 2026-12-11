@@ -409,7 +409,7 @@ void Shifter::simulate(SILICON::simulation::Simulator& sim)
   BusValue       result;
   if (std::ranges::find(amount, State::ERROR) != amount.end()) {
     result.assign(value.size(), State::ERROR);
-  } else if (std::ranges::find(amount, State::UNKNOWN) != amount.end()) {
+  } else if (amount.hasUnknowns()) {
     result.assign(value.size(), State::UNKNOWN);
   } else {
     // Saturate before conversion so even a very wide amount cannot overflow.

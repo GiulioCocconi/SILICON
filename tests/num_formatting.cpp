@@ -81,9 +81,9 @@ TEST(NumFormattingTest, RejectsInvalidInput)
 {
   EXPECT_EQ(valueFromStr("").format, BusValueFormat::Unknown);
   EXPECT_EQ(valueFromStr("0b102").format, BusValueFormat::Unknown);
-  EXPECT_EQ(valueFromStr("10Z1").format, BusValueFormat::Unknown);
+  EXPECT_EQ(valueFromStr("10Q1").format, BusValueFormat::Unknown);
   EXPECT_EQ(valueFromStr("-0x2a").format, BusValueFormat::Unknown);
-  EXPECT_THROW((void)busValueFromBits("10Z1"), std::invalid_argument);
+  EXPECT_THROW((void)busValueFromBits("10Q1"), std::invalid_argument);
 }
 
 TEST(NumFormattingTest, SignedUsesTwosComplementWidth)

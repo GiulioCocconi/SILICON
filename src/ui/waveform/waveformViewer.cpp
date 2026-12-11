@@ -108,6 +108,8 @@ namespace {
       return ThemeEngine::getColor(theme::ColorToken::Error);
     if (std::ranges::any_of(value, [](const auto s) { return s == State::UNKNOWN; }))
       return ThemeEngine::getColor(theme::ColorToken::Violet);
+    if (value.hasHighImpedance())
+      return ThemeEngine::getColor(theme::ColorToken::Grey);
     if (std::ranges::all_of(value, [](const auto s) { return s == State::LOW; }))
       return ThemeEngine::getColor(theme::ColorToken::Lorange);
     return ThemeEngine::getColor(theme::ColorToken::Orange);

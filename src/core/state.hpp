@@ -27,15 +27,15 @@ namespace SILICON::core {
  * @brief Three-bit logic encoding. Bit 2 marks non-binary states.
  *
  * UNKNOWN may be HIGH or LOW, so HIGH || UNKNOWN == HIGH. ERROR is reserved
- * for simulation failures and conflicting drivers. Encoding bits classify
+ * for structural and simulation failures. Encoding bits classify
  * states; logic operators retain their own state-specific semantics.
- * Encoding 101 is reserved for a future high-impedance state, without semantics.
  */
 enum class State : unsigned char {
-  LOW     = 0b000,
-  HIGH    = 0b001,
-  UNKNOWN = 0b110,
-  ERROR   = 0b100,
+  LOW            = 0b000,
+  HIGH           = 0b001,
+  UNKNOWN        = 0b110,
+  ERROR          = 0b100,
+  HIGH_IMPEDANCE = 0b101,
 };
 
 namespace detail {
@@ -59,6 +59,7 @@ std::string to_str(State s);
     case State::HIGH: return '1';
     case State::UNKNOWN: return 'X';
     case State::ERROR: return 'E';
+    case State::HIGH_IMPEDANCE: return 'Z';
   }
   throw std::invalid_argument("Invalid logic state");
 }
@@ -71,9 +72,11 @@ std::string to_str(State s);
     case '1': return State::HIGH;
     case 'x':
     case 'X': return State::UNKNOWN;
+    case 'z':
+    case 'Z': return State::HIGH_IMPEDANCE;
     case 'e':
     case 'E': return State::ERROR;
-    default: throw std::invalid_argument("Raw states must be 0, 1, X, or E");
+    default: throw std::invalid_argument("Raw states must be 0, 1, X, Z, or E");
   }
 }
 

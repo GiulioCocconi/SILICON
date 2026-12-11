@@ -114,7 +114,7 @@ namespace {
       const State selectionBit = inputStateForBit(bit);
       if (selectionBit == State::ERROR)
         return State::ERROR;
-      if (selectionBit == State::UNKNOWN)
+      if (selectionBit == State::UNKNOWN || selectionBit == State::HIGH_IMPEDANCE)
         return State::UNKNOWN;
       if (selectionBit == State::HIGH)
         selectedIndex |= std::size_t{1} << bit;
@@ -693,13 +693,13 @@ void Decoder::simulate(SILICON::simulation::Simulator& sim)
   const int   delay         = getPropertyValue<int>("delay").value_or(0);
   const State enable        = inputState(Inputs::Enable);
 
-  if (propagatesAsBusState(enable)) {
+  if (propagatesAsBusState(enable) || enable == State::HIGH_IMPEDANCE) {
     updateAllOutputs(
         outputBusSize(Outputs::Out),
         [this, &sim, delay](const unsigned short bit, const State state) {
           sim.updateWire(outputWire(Outputs::Out, bit), state, delay, weak_from_this());
         },
-        enable);
+        enable == State::HIGH_IMPEDANCE ? State::UNKNOWN : enable);
     return;
   }
 

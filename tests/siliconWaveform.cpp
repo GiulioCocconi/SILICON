@@ -85,11 +85,11 @@ TEST(SiliconWaveformTest, RebuildsAndAppliesEditIntervals)
   EXPECT_EQ(trace.samples[3].time, 10);
 }
 
-TEST(SiliconWaveformTest, PreservesFourStateValues)
+TEST(SiliconWaveformTest, PreservesFiveStateValues)
 {
   Trace trace;
-  resetTrace(trace, {{"in", 4}}, 1);
-  const auto value = busValueFromBits("10XE");
+  resetTrace(trace, {{"in", 5}}, 1);
+  const auto value = busValueFromBits("10XZE");
   appendSnapshot(trace, 0, {value});
   EXPECT_EQ(trace.samples.front().values.front(), value);
 }

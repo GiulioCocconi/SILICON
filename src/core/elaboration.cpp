@@ -203,21 +203,41 @@ namespace {
 
   [[nodiscard]] WirePtrMap seedRootWireMap(const Circuit& circuit)
   {
+    struct InputDrive {
+      Wire_ptr          wire;
+      State             state;
+      Component_weakPtr source;
+    };
+    std::vector<InputDrive> externalInputs;
+    for (const auto& [_component, vertex] : circuit.getComponentToVertex()) {
+      const auto component = circuit.getComponentByVertexId(vertex);
+      if (!std::dynamic_pointer_cast<DummyInputComponent>(component)
+          && !std::dynamic_pointer_cast<DummyBusInputComponent>(component))
+        continue;
+      for (const auto& bus : component->outputBuses())
+        for (const auto& wire : bus)
+          if (wire) {
+            if (const auto state = wire->getDriverState(component))
+              externalInputs.push_back({wire, *state, component});
+          }
+    }
     WirePtrMap wireMap;
     for (const auto& [component, _vertex] : circuit.getComponentToVertex()) {
       if (!component)
         continue;
 
-      auto seedBus = [&wireMap](const Bus& bus) {
+      auto seedBus = [&wireMap, &externalInputs](const Bus& bus) {
         for (const auto& wire : bus) {
           if (!wire || wireMap.contains(wire.get()))
             continue;
 
-          // Root source wires intentionally become runtime wires so UI/test handles
-          // continue to drive and observe them. Any source-side driver authorization
-          // would reject the newly cloned runtime component, so reset it at this
-          // source-to-runtime ownership boundary.
-          wire->clearAuthorizedComponent();
+          if (const auto state = wire->getDriverState({}))
+            externalInputs.push_back({wire, *state, {}});
+
+          // Root wires remain visible to the UI. Retire drives from the previous
+          // runtime, retaining explicit initialization seeds until initial evaluation.
+          if (wire->hasDrivers())
+            wire->clearDrivers();
           wireMap.emplace(wire.get(), wire);
         }
       };
@@ -225,6 +245,8 @@ namespace {
       for (const auto& bus : component->allBuses())
         seedBus(bus);
     }
+    for (const auto& drive : externalInputs)
+      drive.wire->setCurrentState(drive.state, drive.source);
     return wireMap;
   }
 

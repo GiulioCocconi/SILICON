@@ -228,6 +228,9 @@ void ConstantComponent::serializeYosys(SerializationContext& context) const
       case State::LOW: bits.push_back("0"); break;
       case State::HIGH: bits.push_back("1"); break;
       case State::UNKNOWN: bits.push_back("x"); break;
+      case State::HIGH_IMPEDANCE:
+        throw std::runtime_error(
+            "Yosys export of high-impedance constants is not supported");
       case State::ERROR:
         throw std::runtime_error("Cannot export an ERROR constant to Yosys");
     }

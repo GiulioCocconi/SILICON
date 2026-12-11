@@ -21,7 +21,9 @@
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,8 +42,16 @@ private:
 
   /** @brief State shared between the simulation worker and UI readers. */
   std::atomic<State> currentState;
-  Component_weakPtr  authorizedComponent;
-  uint64_t           id;
+  struct Driver {
+    State             state;
+    Component_weakPtr source;
+  };
+  std::optional<Driver> firstDriver;
+  std::vector<Driver>   additionalDrivers;
+
+  void                updateDriver(State state, const Component_weakPtr& source);
+  [[nodiscard]] State resolvedState() const;
+  uint64_t            id;
 
 public:
   Wire();
@@ -49,7 +59,7 @@ public:
   Wire(uint64_t id, State s);
 
   /**
-   * @brief Copies a wire while preserving its existing identifier and authorization.
+   * @brief Copies a wire while preserving its existing identifier and drivers.
    *
    * Explicitly defined because std::atomic is not implicitly copyable.
    * @param other Wire to copy
@@ -57,7 +67,7 @@ public:
   Wire(const Wire& other);
 
   /**
-   * @brief Assigns state, authorization, and identifier from another wire.
+   * @brief Assigns state, drivers, and identifier from another wire.
    * @param other Wire to assign
    * @return This wire
    */
@@ -70,23 +80,24 @@ public:
   [[nodiscard]] State    getCurrentState() const;
   [[nodiscard]] uint64_t getId() const { return id; }
 
+  /** Administrative reset: clears all contributions and installs a seed value. */
   void forceSetCurrentState(State newState);
 
-  /**
-   * @brief Clears the component currently authorized to drive this wire.
-   *
-   * Runtime elaboration uses this when a source-level root wire is intentionally
-   * shared with newly cloned runtime components. The next runtime driver then claims
-   * authorization through the normal state-update path.
-   */
-  void clearAuthorizedComponent();
+  /** Clears every contribution and resolves the undriven wire to Z. */
+  void               clearDrivers();
+  [[nodiscard]] bool hasDrivers() const { return firstDriver.has_value(); }
+  [[nodiscard]] std::optional<State>
+  getDriverState(const Component_weakPtr& source) const;
 
-  /**
-   * @brief Forces the wire state without authorization check.
-   * @param newState The new state to set
-   * @param authorizedBy The component that authorized this change
-   */
-  void forceSetCurrentState(State newState, const Component_weakPtr& authorizedBy);
+  struct DriverUpdate {
+    State             state;
+    Component_weakPtr source;
+  };
+  /** Updates contributions and publishes the resolved state once. */
+  void applyDriverUpdates(std::span<const DriverUpdate> updates);
+
+  /** Updates only this source's contribution, retaining other drivers. */
+  void forceSetCurrentState(State newState, const Component_weakPtr& source);
   void setCurrentState(State newState, const Component_weakPtr& requestedBy);
 
   static void  safeSetCurrentState(const std::weak_ptr<Wire>& w, State newState,
@@ -112,9 +123,9 @@ public:
   bool forceSetCurrentValue(const BusValue& value);
 
   /**
-   * @brief Forces the bus value without authorization check.
+   * @brief Updates only the specified source's bus contribution.
    * @param value The value to set
-   * @param authorizedBy The component that authorized this change
+   * @param authorizedBy The source driving this value
    * @return Non-zero if value exceeds bus size (overflow), zero otherwise
    */
   [[nodiscard]] bool forceSetCurrentValue(const BusValue&          value,
@@ -125,6 +136,7 @@ public:
   [[nodiscard]] BusValue getCurrentValue() const;
   [[nodiscard]] bool     isInErrorState() const;
   [[nodiscard]] bool     hasUnknowns() const;
+  [[nodiscard]] bool     hasHighImpedance() const;
   [[nodiscard]] bool     sharesWireWith(const Bus& other) const;
 
   const Wire_ptr& operator[](const unsigned short index) const

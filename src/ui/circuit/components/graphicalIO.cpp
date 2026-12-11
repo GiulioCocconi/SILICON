@@ -309,6 +309,7 @@ namespace {
       switch (displayState) {
         case State::HIGH: return ThemeEngine::getColor(theme::ColorToken::Blue);
         case State::LOW: return ThemeEngine::getColor(theme::ColorToken::SignalLow);
+        case State::HIGH_IMPEDANCE: return ThemeEngine::getColor(theme::ColorToken::Grey);
         case State::UNKNOWN: return ThemeEngine::getColor(theme::ColorToken::Violet);
         case State::ERROR: return ThemeEngine::getColor(theme::ColorToken::Error);
       }
@@ -913,8 +914,10 @@ void GraphicalBusInput::installPropertyCallbacks()
         if (requestedValue.empty() || std::ranges::contains(requestedValue, State::ERROR))
           throw std::invalid_argument("Bus input values must not contain ERROR");
         const State extension =
-            requestedValue.size() == 1 && requestedValue.front() == State::UNKNOWN
-                ? State::UNKNOWN
+            requestedValue.size() == 1
+                    && (requestedValue.front() == State::UNKNOWN
+                        || requestedValue.front() == State::HIGH_IMPEDANCE)
+                ? requestedValue.front()
                 : State::LOW;
         const auto newValue =
             SILICON::wireUtils::normalizeBusValue(requestedValue, width, extension);
@@ -944,9 +947,12 @@ void GraphicalBusInput::setValue(const BusValue& value)
   const auto width = outputs[0].size();
   if (value.empty() || std::ranges::contains(value, State::ERROR))
     throw std::invalid_argument("Bus input values must not contain ERROR");
-  const State extension =
-      value.size() == 1 && value.front() == State::UNKNOWN ? State::UNKNOWN : State::LOW;
-  currentValue = SILICON::wireUtils::normalizeBusValue(value, width, extension);
+  const State extension = value.size() == 1
+                                  && (value.front() == State::UNKNOWN
+                                      || value.front() == State::HIGH_IMPEDANCE)
+                              ? value.front()
+                              : State::LOW;
+  currentValue          = SILICON::wireUtils::normalizeBusValue(value, width, extension);
 
   if (auto* shape = getBusIoShape(getItemShape(), "GraphicalBusInput::setValue")) {
     shape->setBusWidth(static_cast<unsigned int>(width));
@@ -1093,7 +1099,10 @@ void GraphicalOutputSingle::setState(State state)
   else if (state == State::UNKNOWN)
     shapePath = getUnknownShapePath();
 
+  if (state == State::HIGH_IMPEDANCE)
+    shapePath = ":/other_components/output_z.svg";
   setItemShape(new ThemedSvgItem(shapePath));
+  setToolTip(QString(QChar(stateToChar(state))));
 }
 
 void GraphicalOutputSingle::applyStartValue()
@@ -1182,7 +1191,9 @@ void GraphicalBusOutput::setBusState(const Bus& bus)
       shape->setDisplayState(State::ERROR);
       shape->setValueText("ERR");
     } else if (bus.hasUnknowns()) {
-      shape->setDisplayState(State::UNKNOWN);
+      shape->setDisplayState(std::ranges::contains(bus.getCurrentValue(), State::UNKNOWN)
+                                 ? State::UNKNOWN
+                                 : State::HIGH_IMPEDANCE);
       shape->setValueText(
           compactValueText(bus.getCurrentValue(), SILICON::core::BusValueFormat::Raw));
     } else {

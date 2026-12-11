@@ -377,13 +377,15 @@ TEST(RegisterTest, WideParallelLoadAndSerialShiftCrossPackedWordBoundaries)
   Simulator simulator(circuit);
   resetRegister(simulator, clear);
 
-  const State        pattern[]{State::HIGH, State::LOW, State::UNKNOWN, State::ERROR};
+  const State        pattern[]{State::HIGH, State::LOW, State::UNKNOWN, State::ERROR,
+                               State::HIGH_IMPEDANCE};
   BusValue           value;
   std::vector<State> expected;
   for (std::size_t bit = 0; bit < width; ++bit) {
-    const State input = pattern[bit % 4];
+    const State input = pattern[bit % std::size(pattern)];
     value.push_back(input);
-    expected.push_back(input == State::ERROR ? State::UNKNOWN : input);
+    expected.push_back(
+        input == State::ERROR || input == State::HIGH_IMPEDANCE ? State::UNKNOWN : input);
   }
   ASSERT_EQ(simulator.setBus(data, value), Simulator::RunResult::Completed);
   ASSERT_EQ(simulator.setBus(Bus{load}, BusValue{State::HIGH}),

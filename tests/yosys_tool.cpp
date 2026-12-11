@@ -383,9 +383,9 @@ TEST(YosysToolTest, ImportsLogicalNotAsOneGate)
   ASSERT_EQ(simulator.runUntilIdle(), Simulator::RunResult::Completed);
   EXPECT_EQ(output->inputBuses()[0].getCurrentValue(), valueFor(1, 1));
 
-  ASSERT_EQ(
-      simulator.setBus(input->outputBuses()[0], valueFor(input->outputBuses()[0], 2)),
-      Simulator::RunResult::Completed);
+  ASSERT_EQ(simulator.setBus(input->outputBuses()[0],
+                             valueFor(input->outputBuses()[0], 2), input),
+            Simulator::RunResult::Completed);
   EXPECT_EQ(output->inputBuses()[0].getCurrentValue(), valueFor(1, 0));
 }
 

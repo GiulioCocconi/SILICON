@@ -108,7 +108,7 @@ public:
   enum class EdgeType {
     RISE,     /**< LOW -> HIGH */
     FALL,     /**< HIGH -> LOW */
-    UNKNOWN,  /**< A changed transition involving UNKNOWN or ERROR state */
+    UNKNOWN,  /**< A changed transition involving UNKNOWN, HIGH_IMPEDANCE, or ERROR */
     NO_CHANGE /**< No captured change for this evaluation */
   };
 
@@ -223,7 +223,7 @@ public:
   void setFstTracingEnabled(bool enabled);
 
   /**
-   * @brief Forces a bus to a specific value and propagates the change through the
+   * @brief Updates the anonymous external bus driver and propagates changes through the
    * circuit.
    *
    * Optimized for pass-by-value buses (copies the bus).
@@ -237,16 +237,15 @@ public:
   RunResult setBus(Bus bus, BusValue value, CancellationCheck isCancelled = {});
 
   /**
-   * @brief Forces a bus to a specific value with a source component and propagates
+   * @brief Updates a source component's bus contribution and propagates
    * the change through the circuit.
    *
-   * Tracks the source component that authorized this state change for proper
-   * event propagation. Evaluates the cached forward execution steps affected by the
-   * bus.
+   * Resolves this contribution together with all other sources. Evaluates the cached
+   * forward execution steps affected by the bus.
    *
    * @param bus The bus to set
    * @param value The value to set
-   * @param source The component that authorized this change
+   * @param source The component driving this value
    * @param isCancelled Optional cooperative cancellation callback
    * @return Completion or cancellation outcome
    */
@@ -285,7 +284,7 @@ public:
    * @param bus The bus to update
    * @param value The new value
    * @param delay
-   * @param source The component that authorized this change
+   * @param source The component driving this value
    */
   void updateBus(const Bus& bus, const BusValue& value, uint64_t delay,
                  const Component_weakPtr& source);
@@ -346,11 +345,7 @@ private:
                                                PendingTransitionKeyHash>;
 
   struct StagedCyclicWire {
-    State             state = State::ERROR;
-    Component_weakPtr source;
-    Component_weakPtr conflictingSource;
-    bool              written  = false;
-    bool              conflict = false;
+    std::vector<Wire::DriverUpdate> updates;
   };
 
   struct CyclicStaging {
@@ -468,6 +463,10 @@ private:
 
   [[nodiscard]] std::vector<Bus> commitStagedSequentialTransitions(
       std::unordered_map<uint64_t, State>& previousWireStates);
+
+  [[nodiscard]] std::vector<Bus>
+  commitTransitions(const StagedTransitions&             transitions,
+                    std::unordered_map<uint64_t, State>& previousWireStates);
 
   void discardStagedSequentialTransitions();
 

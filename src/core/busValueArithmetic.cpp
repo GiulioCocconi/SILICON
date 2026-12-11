@@ -33,7 +33,7 @@ namespace {
   enum class Bound { lower, upper };
   struct NumericalBound {
     std::span<const Word> values;
-    std::span<const Word> special;
+    std::span<const Word> nonBinary;
     std::size_t           size;
     Signedness            signedness;
     Bound                 bound;
@@ -43,12 +43,13 @@ namespace {
       const auto extension = negative ? allBits : 0;
       if (index >= values.size())
         return extension;
-      auto bits = values[index];
+      const auto unknown = nonBinary[index];
+      auto       bits    = values[index] & ~unknown;
       if (bound == Bound::upper)
-        bits |= special[index];
+        bits |= unknown;
       if (index == values.size() - 1) {
         const auto signMask = Word{1} << ((size - 1) % wordBits);
-        if (signedness == Signedness::SIGNED && (special[index] & signMask) != 0)
+        if (signedness == Signedness::SIGNED && (unknown & signMask) != 0)
           bits = bound == Bound::upper ? bits & ~signMask : bits | signMask;
         bits |= extension & ~detail::tailMask(size);
       }
@@ -187,9 +188,11 @@ std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
     const auto  planes = BusValueAccess::planes(value);
     const bool  negative =
         signedness == Signedness::SIGNED
-        && (sign == State::HIGH || (sign == State::UNKNOWN && bound == Bound::lower));
-    return NumericalBound{planes.value, planes.special, value.size(),
-                          signedness,   bound,          negative};
+        && (sign == State::HIGH
+            || ((sign == State::UNKNOWN || sign == State::HIGH_IMPEDANCE)
+                && bound == Bound::lower));
+    return NumericalBound{planes.value, planes.nonBinary, value.size(), signedness,
+                          bound,        negative};
   };
   const auto lowerVsUpper =
       compareBounds(endpoint(lhs, Bound::lower), endpoint(rhs, Bound::upper), words);

@@ -90,7 +90,7 @@ TEST(UtilsTest, WireMergerInitializesEmptyInputWidths)
   }
 }
 
-TEST(UtilsTest, WireMergerDisconnectedInputsRemainUnknown)
+TEST(UtilsTest, WireMergerDistinguishesFloatingAndMissingInputs)
 {
   for (const bool clearWires : {false, true}) {
     auto merger = std::make_shared<WireMerger>(std::vector<Bus>{}, Bus());
@@ -106,7 +106,8 @@ TEST(UtilsTest, WireMergerDisconnectedInputsRemainUnknown)
     Simulator sim(circuit);
     sim.run(20);
 
-    EXPECT_EQ(output[0]->getCurrentState(), State::UNKNOWN);
+    EXPECT_EQ(output[0]->getCurrentState(),
+              clearWires ? State::UNKNOWN : State::HIGH_IMPEDANCE);
     EXPECT_EQ(output[1]->getCurrentState(), State::ERROR);
   }
 }

@@ -59,20 +59,6 @@ namespace {
     return isCancelled && isCancelled();
   }
 
-  void capturePreviousWireState(std::unordered_map<uint64_t, State>& previousWireStates,
-                                const Wire_ptr&                      wire)
-  {
-    if (wire)
-      previousWireStates.emplace(wire->getId(), wire->getCurrentState());
-  }
-
-  void capturePreviousBusStates(std::unordered_map<uint64_t, State>& previousWireStates,
-                                const Bus&                           bus)
-  {
-    for (const auto& wire : bus)
-      capturePreviousWireState(previousWireStates, wire);
-  }
-
 }  // namespace
 
 std::atomic<uint64_t> Simulator::maxSimulationSteps{100000};
@@ -374,7 +360,7 @@ void Simulator::scheduleDelayedWireUpdate(const Wire_ptr& target, const State ne
 {
   const auto key = pendingTransitionKey(target, source);
 
-  auto visibleState = target->getCurrentState();
+  auto visibleState = target->getDriverState(source);
   if (activeTimedTransitions) {
     const auto staged = activeTimedTransitions->find(key);
     if (staged != activeTimedTransitions->end())
@@ -412,7 +398,7 @@ void Simulator::stageSequentialWireUpdate(const Wire_ptr& target, const State ne
   const auto key = pendingTransitionKey(target, source);
   pendingTransitions.erase(key);
 
-  if (target->getCurrentState() == newState) {
+  if (target->getDriverState(source) == newState) {
     stagedSequentialTransitions.erase(key);
     return;
   }
@@ -437,49 +423,22 @@ void Simulator::stageCyclicWireUpdate(const Wire_ptr& target, const State newSta
     it = staging.indices.emplace(target->getId(), index).first;
   }
 
-  // Even a write equal to s_k remains marked, so another source cannot hide it.
-  auto& staged = staging.writes[it->second];
-  if (!staged.written) {
-    staged.written = true;
-    staged.source  = source;
-    staged.state   = newState;
+  auto& updates = staging.writes[it->second].updates;
+  if (updates.empty())
     staging.dirtyWires.push_back(it->second);
-    return;
+  for (auto& update : updates) {
+    if (!update.source.owner_before(source) && !source.owner_before(update.source)) {
+      update.state = newState;
+      return;
+    }
   }
-
-  if (staged.source.lock() == source.lock()) {
-    // Repeated writes by one source retain its last value, as the keyed map did.
-    staged.state = newState;
-    return;
-  }
-
-  // Keep the two lowest source addresses so even three or more drivers give
-  // an unowned wire the same owner regardless of evaluation order.
-  if (!staged.conflict) {
-    staged.conflictingSource = source;
-    staged.conflict          = true;
-  }
-
-  const auto before = std::less<const Component*>{};
-  if (before(source.lock().get(), staged.source.lock().get())) {
-    staged.conflictingSource = staged.source;
-    staged.source            = source;
-    return;
-  }
-
-  if (before(source.lock().get(), staged.conflictingSource.lock().get()))
-    staged.conflictingSource = source;
+  updates.push_back({newState, source});
 }
 
 void Simulator::discardStagedCyclicTransitions(CyclicStaging& staging)
 {
-  for (const auto index : staging.dirtyWires) {
-    auto& staged = staging.writes[index];
-    staged.source.reset();
-    staged.conflictingSource.reset();
-    staged.written  = false;
-    staged.conflict = false;
-  }
+  for (const auto index : staging.dirtyWires)
+    staging.writes[index].updates.clear();
   staging.dirtyWires.clear();
 }
 
@@ -487,51 +446,62 @@ bool Simulator::commitStagedCyclicTransitions(CyclicStaging& staging)
 {
   bool changed = false;
   for (const auto index : staging.dirtyWires) {
-    const auto& target = staging.wires[index];
-    auto&       staged = staging.writes[index];
-    // All writes were staged, so this is still the wire's state at cycle start.
-    const auto previous = target->getCurrentState();
-
-    if (!staged.conflict) {
-      if (previous != staged.state) {
-        if (activePreviousWireStates)
-          capturePreviousWireState(*activePreviousWireStates, target);
-        target->setCurrentState(staged.state, staged.source);
-      }
-    } else {
-      // Distinct sources claimed the same output in this delta-cycle. Both writes
-      // pass through Wire's ownership check. A fixed source order also makes the
-      // initial owner independent of the SCC's component evaluation order.
+    const auto& target   = staging.wires[index];
+    const auto  previous = target->getCurrentState();
+    target->applyDriverUpdates(staging.writes[index].updates);
+    if (target->getCurrentState() != previous) {
+      changed = true;
       if (activePreviousWireStates)
-        capturePreviousWireState(*activePreviousWireStates, target);
-      target->setCurrentState(State::ERROR, staged.source);
-      target->setCurrentState(State::ERROR, staged.conflictingSource);
+        activePreviousWireStates->try_emplace(target->getId(), previous);
     }
-
-    changed |= target->getCurrentState() != previous;
   }
   discardStagedCyclicTransitions(staging);
   return changed;
 }
 
+std::vector<Bus>
+Simulator::commitTransitions(const StagedTransitions&             transitions,
+                             std::unordered_map<uint64_t, State>& previousWireStates)
+{
+  std::vector<const StagedWireTransition*> ordered;
+  ordered.reserve(transitions.size());
+  for (const auto& [key, transition] : transitions)
+    if (transition.target)
+      ordered.push_back(&transition);
+  std::ranges::sort(ordered, {},
+                    [](const auto* transition) { return transition->target->getId(); });
+
+  std::vector<Bus>                changedBuses;
+  std::vector<Wire::DriverUpdate> updates;
+  for (std::size_t first = 0; first < ordered.size();) {
+    const auto& target = ordered[first]->target;
+    auto        last   = first + 1;
+    while (last < ordered.size() && ordered[last]->target == target)
+      ++last;
+    const auto previous = target->getCurrentState();
+    if (last == first + 1) {
+      target->setCurrentState(ordered[first]->state, ordered[first]->source);
+    } else {
+      updates.clear();
+      for (auto i = first; i < last; ++i)
+        updates.push_back({ordered[i]->state, ordered[i]->source});
+      target->applyDriverUpdates(updates);
+    }
+    if (target->getCurrentState() != previous) {
+      previousWireStates.try_emplace(target->getId(), previous);
+      changedBuses.push_back(Bus{target});
+    }
+    first = last;
+  }
+  return changedBuses;
+}
+
 std::vector<Bus> Simulator::commitStagedSequentialTransitions(
     std::unordered_map<uint64_t, State>& previousWireStates)
 {
-  std::vector<Bus> changedBuses;
-
   auto transitions = std::move(stagedSequentialTransitions);
   stagedSequentialTransitions.clear();
-
-  for (const auto& [_key, transition] : transitions) {
-    if (!transition.target || transition.target->getCurrentState() == transition.state)
-      continue;
-
-    capturePreviousWireState(previousWireStates, transition.target);
-    transition.target->setCurrentState(transition.state, transition.source);
-    changedBuses.push_back(Bus{transition.target});
-  }
-
-  return changedBuses;
+  return commitTransitions(transitions, previousWireStates);
 }
 
 bool Simulator::isDelayedEventPending(const TimedEvent& event) const
@@ -719,13 +689,13 @@ void Simulator::updateWire(const Wire_ptr& target, const State newState,
 
   pendingTransitions.erase(pendingTransitionKey(target, source));
 
-  if (target->getCurrentState() == newState)
+  if (target->getDriverState(source) == newState)
     return;
 
-  if (activePreviousWireStates)
-    capturePreviousWireState(*activePreviousWireStates, target);
-
+  const auto previous = target->getCurrentState();
   target->setCurrentState(newState, source);
+  if (activePreviousWireStates && target->getCurrentState() != previous)
+    activePreviousWireStates->try_emplace(target->getId(), previous);
 }
 
 void Simulator::updateBus(const Bus& bus, const BusValue& value, const uint64_t delay,
@@ -1013,30 +983,7 @@ Simulator::processNextEventBatch(const CancellationCheck& isCancelled)
     }
   }
 
-  // Group every claim before comparing values: equal values from distinct
-  // sources still conflict, including writes equal to the old wire state.
-  std::unordered_map<uint64_t, std::vector<const StagedWireTransition*>> writesByWire;
-  for (const auto& [key, transition] : transitions)
-    writesByWire[transition.target->getId()].push_back(&transition);
-  for (auto& [id, writes] : writesByWire) {
-    std::ranges::sort(writes, [](const auto* a, const auto* b) {
-      return std::less<const Component*>{}(a->source.lock().get(),
-                                           b->source.lock().get());
-    });
-    const auto& target   = writes.front()->target;
-    const auto  previous = target->getCurrentState();
-    capturePreviousWireState(previousWireStates, target);
-    // The transition map already coalesces repeated writes by one source.
-    if (writes.size() > 1) {
-      // Match cyclic staging's deterministic ownership and conflict handling.
-      target->setCurrentState(State::ERROR, writes[0]->source);
-      target->setCurrentState(State::ERROR, writes[1]->source);
-    } else if (previous != writes.front()->state) {
-      target->setCurrentState(writes.front()->state, writes.front()->source);
-    }
-    if (target->getCurrentState() != previous)
-      changedBuses.push_back(Bus{target});
-  }
+  changedBuses = commitTransitions(transitions, previousWireStates);
 
   if (changedBuses.empty()) {
     if (!wakeups.empty())
@@ -1097,26 +1044,33 @@ Simulator::applyWaveformInputSample(std::span<const BusValue>            values,
   if (cancellationRequested(isCancelled))
     return RunResult::Cancelled;
 
-  bool             inputsChanged = false;
-  const auto       inputCount    = std::min(values.size(), inputDrivers.size());
-  std::vector<Bus> changedBuses;
+  const auto        inputCount = std::min(values.size(), inputDrivers.size());
+  StagedTransitions transitions;
   std::unordered_map<uint64_t, State> previousWireStates;
   for (std::size_t i = 0; i < inputCount; ++i) {
-    const auto& driver     = inputDrivers[i];
-    auto        bus        = driver.bus;
-    const auto  normalized = SILICON::wireUtils::normalizeBusValue(values[i], bus.size());
-
-    if (bus.getCurrentValue() != normalized) {
-      inputsChanged = true;
-      changedBuses.push_back(bus);
-      capturePreviousBusStates(previousWireStates, bus);
+    const auto& driver = inputDrivers[i];
+    const auto  normalized =
+        SILICON::wireUtils::normalizeBusValue(values[i], driver.bus.size());
+    for (std::size_t bit = 0; bit < driver.bus.size(); ++bit) {
+      const auto& wire = driver.bus[bit];
+      if (!wire)
+        continue;
+      previousWireStates.try_emplace(wire->getId(), wire->getCurrentState());
+      const auto key = pendingTransitionKey(wire, driver.source);
+      pendingTransitions.erase(key);
+      transitions[key] = {wire, normalized[bit], driver.source};
     }
-    (void)bus.forceSetCurrentValue(normalized, driver.source);
   }
-
-  if (!inputsChanged)
+  if (commitTransitions(transitions, previousWireStates).empty())
     return RunResult::Completed;
-
+  std::vector<Bus> changedBuses;
+  for (std::size_t i = 0; i < inputCount; ++i) {
+    const auto& bus = inputDrivers[i].bus;
+    if (std::ranges::any_of(bus, [&](const auto& wire) {
+          return wire && previousWireStates.at(wire->getId()) != wire->getCurrentState();
+        }))
+      changedBuses.push_back(bus);
+  }
   return evaluateForwardConeAndTrace(changedBuses, std::move(previousWireStates),
                                      isCancelled);
 }
@@ -1156,19 +1110,22 @@ Simulator::RunResult Simulator::setBus(Bus bus, BusValue value,
 
   value = SILICON::wireUtils::normalizeBusValue(value, bus.size());
 
-  // Early return if bus current value == new value (only if the prev value is valid)
-  if (!bus.isInErrorState() && !bus.hasUnknowns()) {
-    BusValue currentVal = bus.getCurrentValue();
-    if (currentVal == value)
-      return RunResult::Completed;
-  }
-
-  std::vector<Bus>                    changedBuses{bus};
+  StagedTransitions                   transitions;
   std::unordered_map<uint64_t, State> previousWireStates;
-  capturePreviousBusStates(previousWireStates, bus);
-
-  (void)bus.forceSetCurrentValue(value, source);
-
+  for (std::size_t bit = 0; bit < bus.size(); ++bit) {
+    const auto& wire = bus[bit];
+    if (!wire)
+      continue;
+    previousWireStates.try_emplace(wire->getId(), wire->getCurrentState());
+    const auto key = pendingTransitionKey(wire, source);
+    pendingTransitions.erase(key);
+    if (wire->getDriverState(source) != value[bit])
+      transitions[key] = {wire, value[bit], source};
+  }
+  const auto changedWires = commitTransitions(transitions, previousWireStates);
+  if (changedWires.empty())
+    return RunResult::Completed;
+  const std::array changedBuses{bus};
   return evaluateForwardConeAndTrace(changedBuses, std::move(previousWireStates),
                                      isCancelled);
 }

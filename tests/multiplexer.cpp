@@ -219,7 +219,7 @@ TEST(MultiplexerTest, BusMuxSelectsMatchingInputBus)
 
 TEST(MultiplexerTest, BusMuxSelectionPropagatesToEveryOutputBit)
 {
-  for (const State state : {State::UNKNOWN, State::ERROR}) {
+  for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
     auto mux = std::make_shared<Multiplexer>(Bus(2), Bus(1), std::make_shared<Wire>());
     mux->setProperty("busSize", 3);
     mux->setProperty("selectionSize", 2);
@@ -234,7 +234,8 @@ TEST(MultiplexerTest, BusMuxSelectionPropagatesToEveryOutputBit)
     Simulator sim(circuit);
 
     sim.run(10);
-    expectBusStates(output, BusValue(3, state));
+    expectBusStates(output,
+                    BusValue(3, state == State::HIGH_IMPEDANCE ? State::UNKNOWN : state));
   }
 }
 
@@ -319,7 +320,7 @@ TEST(DemultiplexerTest, LargerSelectionRoutesDataToSelectedOutput)
 
 TEST(DemultiplexerTest, UnknownAndErrorSelectionPropagateToAllOutputs)
 {
-  for (const State state : {State::UNKNOWN, State::ERROR}) {
+  for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
     auto data      = Bus(1);
     auto selection = Bus(2);
     auto output    = Bus(4);
@@ -332,7 +333,8 @@ TEST(DemultiplexerTest, UnknownAndErrorSelectionPropagateToAllOutputs)
     selection[1]->forceSetCurrentState(state);
     sim.setBus(data, valueFor(data, 1));
     sim.run(10);
-    expectBusStates(output, BusValue(4, state));
+    expectBusStates(output,
+                    BusValue(4, state == State::HIGH_IMPEDANCE ? State::UNKNOWN : state));
   }
 }
 
@@ -413,7 +415,7 @@ TEST(DemultiplexerTest, BusDemuxRoutesInputBusToSelectedOutputBus)
 
 TEST(DemultiplexerTest, BusDemuxSelectionPropagatesToEveryOutputBit)
 {
-  for (const State state : {State::UNKNOWN, State::ERROR}) {
+  for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
     auto demux = std::make_shared<Demultiplexer>(Bus(1), Bus(1), Bus(2));
     demux->setProperty("busSize", 3);
     demux->setProperty("selectionSize", 2);
@@ -429,7 +431,8 @@ TEST(DemultiplexerTest, BusDemuxSelectionPropagatesToEveryOutputBit)
 
     sim.run(10);
     for (const auto& output : outputs)
-      expectBusStates(output, BusValue(3, state));
+      expectBusStates(
+          output, BusValue(3, state == State::HIGH_IMPEDANCE ? State::UNKNOWN : state));
   }
 }
 
@@ -573,7 +576,7 @@ TEST(DecoderTest, DisabledDecoderDrivesAllOutputsLow)
 
 TEST(DecoderTest, UnknownAndErrorEnablePropagateToAllOutputs)
 {
-  for (const State state : {State::UNKNOWN, State::ERROR}) {
+  for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
     auto enable    = Bus(1);
     auto selection = Bus(2);
     auto output    = Bus(4);
@@ -585,7 +588,8 @@ TEST(DecoderTest, UnknownAndErrorEnablePropagateToAllOutputs)
     enable[0]->forceSetCurrentState(state);
     sim.setBus(selection, valueFor(selection, 1));
     sim.run(10);
-    expectBusStates(output, BusValue(4, state));
+    expectBusStates(output,
+                    BusValue(4, state == State::HIGH_IMPEDANCE ? State::UNKNOWN : state));
   }
 }
 

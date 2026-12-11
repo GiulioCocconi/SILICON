@@ -72,7 +72,8 @@ TEST(LogicWordTest, ClassificationExcludesReservedEncodings)
                          stateFill(state, Plane::special),
                          stateFill(state, Plane::value)};
     EXPECT_EQ(word.errors(), state == State::ERROR ? allBits : 0);
-    EXPECT_EQ(word.unknowns(), state == State::UNKNOWN ? allBits : 0);
+    EXPECT_EQ(word.unknowns(),
+              (state == State::UNKNOWN || state == State::HIGH_IMPEDANCE) ? allBits : 0);
   }
 }
 

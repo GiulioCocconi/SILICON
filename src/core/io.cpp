@@ -42,13 +42,14 @@ namespace {
        .maximum       = MaxBusWidth,
        .description   = "Out-of-range sizes are clamped to the supported bus width.",
        .normalization = PropertyNormalization::Clamp});
-  const auto startValueDefinition = propertyDefinition(
-      "startValue", BusValue{State::LOW},
-      "Initial input value, normalized to the configured bus width.",
-      {.description =
-           "Nonempty LOW/HIGH/UNKNOWN bits; normalized to the port width. A scalar "
-           "UNKNOWN "
-           "fills the bus with UNKNOWN; other values are zero-extended or truncated."});
+  const auto startValueDefinition =
+      propertyDefinition("startValue", BusValue{State::LOW},
+                         "Initial input value, normalized to the configured bus width.",
+                         {.description = "Nonempty LOW/HIGH/UNKNOWN/HIGH_IMPEDANCE bits; "
+                                         "normalized to the port width. A scalar "
+                                         "UNKNOWN "
+                                         "or HIGH_IMPEDANCE fills the bus; other values "
+                                         "are zero-extended or truncated."});
 
   std::atomic<uint64_t> nextPortIdentity{1};
 
@@ -74,10 +75,11 @@ namespace {
     if (std::ranges::contains(value, State::ERROR))
       throw std::invalid_argument("State::ERROR cannot be used as an editable value");
 
-    const State extension =
-        fillScalarUnknown && value.size() == 1 && value.front() == State::UNKNOWN
-            ? State::UNKNOWN
-            : State::LOW;
+    const State extension = fillScalarUnknown && value.size() == 1
+                                    && (value.front() == State::UNKNOWN
+                                        || value.front() == State::HIGH_IMPEDANCE)
+                                ? value.front()
+                                : State::LOW;
     return SILICON::wireUtils::normalizeBusValue(value, width, extension);
   }
 
@@ -140,10 +142,11 @@ ConstantComponent::ConstantComponent()
   static const auto valueDefinition = propertyDefinition(
       "value", BusValue{State::LOW},
       "Logic value driven by the constant, least-significant bit first.",
-      {.description =
-           "Nonempty LOW/HIGH/UNKNOWN bits; truncated or zero-extended to the configured "
-           "width. A scalar UNKNOWN fills all bits. ERROR is reserved for simulation "
-           "failures."});
+      {.description = "Nonempty LOW/HIGH/UNKNOWN/HIGH_IMPEDANCE bits; truncated or "
+                      "zero-extended to the configured "
+                      "width. A scalar UNKNOWN or HIGH_IMPEDANCE fills all bits. ERROR "
+                      "is reserved for simulation "
+                      "failures."});
   defineProperty<valueDefinition>(
       [this](const PropertyValue& value) { return setValue(std::get<BusValue>(value)); });
 }

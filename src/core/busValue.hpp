@@ -355,8 +355,8 @@ public:
       value.copyRangeTo(*this, 0, offset, value.size());
   }
 
-  /** Elementwise four-state logic; binary operands must have equal widths.
-   *  Compound operations reuse storage and support aliasing. Only the four
+  /** Elementwise logic; binary operands must have equal widths.
+   *  Compound operations reuse storage and support aliasing. All five
    *  defined State encodings have logical semantics.
    */
   BusValue& operator&=(const BusValue& other)
@@ -369,8 +369,6 @@ public:
   /** Broadcast a state across the bus without constructing a mask value. */
   BusValue& operator&=(const State state) noexcept
   {
-    if (state == State::HIGH)
-      return *this;
     for (size_type word = 0; word < storage.usedWords(); ++word)
       writeLogicWord(word, readLogicWord(word).masked(state));
     storage.clearPadding();
@@ -459,6 +457,15 @@ public:
     const auto planes = readPlanes();
     for (size_type word = 0; word < planes.size(); ++word)
       if (planes[word].unknowns() != 0)
+        return true;
+    return false;
+  }
+
+  [[nodiscard]] bool hasHighImpedance() const noexcept
+  {
+    const auto planes = readPlanes();
+    for (size_type word = 0; word < planes.size(); ++word)
+      if (planes[word].highImpedance() != 0)
         return true;
     return false;
   }
