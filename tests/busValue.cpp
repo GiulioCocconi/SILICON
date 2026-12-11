@@ -36,12 +36,18 @@ namespace SILICON::core {
 struct BusValueStorageTestAccess {
   static std::span<const std::uint64_t> plane(const BusValue& value, std::size_t index)
   {
-    return {value.plane(index), value.wordCount(value.size())};
+    return {value.storage.plane(static_cast<detail::Plane>(index)),
+            value.storage.usedWords()};
   }
-  static bool        dynamic(const BusValue& value) { return value.isDynamic(); }
+  static std::span<const std::uint64_t> usedPlane(const BusValue& value,
+                                                  std::size_t     index)
+  {
+    return value.storage.usedPlane(static_cast<detail::Plane>(index));
+  }
+  static bool        dynamic(const BusValue& value) { return value.storage.isDynamic(); }
   static std::size_t capacityWords(const BusValue& value)
   {
-    return value.capacityWords();
+    return value.storage.capacityWords();
   }
 };
 
@@ -428,6 +434,35 @@ TEST(PackedBusValueTest, ClassificationHandlesLateStatesAndReservedEncoding)
     EXPECT_FALSE(actual.isBinary());
     EXPECT_FALSE(actual.hasUnknowns());
     EXPECT_FALSE(actual.hasErrors());
+  }
+}
+
+TEST(PackedBusValueTest, UsedPlaneTracksLogicalWordsNotReservedCapacity)
+{
+  BusValue value(65, H);
+  value.reserve(4096);
+  EXPECT_EQ(BusValueStorageTestAccess::usedPlane(value, 0).size(), 2);
+  EXPECT_GT(BusValueStorageTestAccess::capacityWords(value), 2);
+  value.resize(1, X);
+  EXPECT_EQ(BusValueStorageTestAccess::usedPlane(value, 2).size(), 1);
+  value.clear();
+  EXPECT_TRUE(BusValueStorageTestAccess::usedPlane(value, 1).empty());
+}
+
+TEST(PackedBusValueTest, IsZeroRequiresEveryStateLow)
+{
+  EXPECT_TRUE(BusValue{}.isZero());
+  for (const auto width : {std::size_t{1}, std::size_t{64}, std::size_t{65},
+                           std::size_t{129}, std::size_t{1024}}) {
+    BusValue value(width, L);
+    EXPECT_TRUE(value.isZero());
+    for (const auto raw : {0u, 1u, 2u, 4u, 5u, 6u, 7u}) {
+      value.front() = L;
+      value.back()  = L;
+      value.resize(width, L);
+      value[width / 2] = static_cast<State>(raw);
+      EXPECT_EQ(value.isZero(), raw == 0) << "width=" << width << " raw=" << raw;
+    }
   }
 }
 
