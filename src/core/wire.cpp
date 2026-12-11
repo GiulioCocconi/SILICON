@@ -247,111 +247,134 @@ State Wire::safeGetCurrentState(const std::weak_ptr<Wire>& w)
 
 BusValue operator+(const BusValue& a, const BusValue& b)
 {
-  // +1 safely accommodates the maximum possible carry-out bit
   const auto width = std::max(a.size(), b.size()) + 1;
+  BusValue   result(width);
+  State      carry = State::LOW;
 
-  BusValue       res  = wireUtils::normalizeBusValue(a, width);
-  const BusValue extB = wireUtils::normalizeBusValue(b, width);
+  for (std::size_t word = 0; word < result.usedWords(); ++word) {
+    if (carry == State::ERROR) {
+      result.nonBinaryPlane()[word] = ~std::uint64_t{0};
+      continue;
+    }
+    const auto leftNonBinary  = word < a.usedWords() ? a.nonBinaryPlane()[word] : 0;
+    const auto rightNonBinary = word < b.usedWords() ? b.nonBinaryPlane()[word] : 0;
+    if ((leftNonBinary | rightNonBinary) == 0 && carry != State::UNKNOWN) {
+      const auto left           = word < a.usedWords() ? a.valuePlane()[word] : 0;
+      const auto right          = word < b.usedWords() ? b.valuePlane()[word] : 0;
+      const auto sum            = left + right;
+      const auto withCarry      = sum + (carry == State::HIGH);
+      result.valuePlane()[word] = withCarry;
+      carry = sum < left || withCarry < sum ? State::HIGH : State::LOW;
+      continue;
+    }
 
-  auto carry = State::LOW;
-
-  for (auto&& [idx, s] : res | SILICON::views::enumerate) {
-    const State valA = s;
-    const State valB = extB[idx];
-
-    s     = valA ^ valB ^ carry;
-    carry = (valA && valB) || (carry && (valA ^ valB));
+    // Only words involving a non-binary state need scalar carry propagation.
+    const auto end = std::min(width, (word + 1) * 64);
+    for (std::size_t bit = word * 64; bit < end; ++bit) {
+      if (carry == State::ERROR) {
+        result.nonBinaryPlane()[word] |= ~std::uint64_t{0} << (bit % 64);
+        break;
+      }
+      const State left      = bit < a.size() ? a[bit] : State::LOW;
+      const State right     = bit < b.size() ? b[bit] : State::LOW;
+      const auto  propagate = left ^ right;
+      result[bit]           = propagate ^ carry;
+      carry                 = (left && right) || (carry && propagate);
+    }
   }
-
-  return res;
+  result.clearPadding();
+  return result;
 }
 
 BusValue twosComplement(const BusValue& n)
 {
-  BusValue res = !n;
-
-  State carry = State::HIGH;
-
-  for (auto s : res) {
-    const State currentBit = s;
-
-    s     = currentBit ^ carry;
-    carry = currentBit && carry;
+  BusValue result(n.size());
+  State    carry = State::HIGH;
+  for (std::size_t word = 0; word < n.usedWords(); ++word) {
+    if (carry == State::ERROR) {
+      result.nonBinaryPlane()[word] = ~std::uint64_t{0};
+      continue;
+    }
+    if (n.nonBinaryPlane()[word] == 0 && carry != State::UNKNOWN) {
+      const auto inverted       = ~n.valuePlane()[word];
+      const auto sum            = inverted + (carry == State::HIGH);
+      result.valuePlane()[word] = sum;
+      carry                     = sum < inverted ? State::HIGH : State::LOW;
+      continue;
+    }
+    const auto end = std::min(n.size(), (word + 1) * 64);
+    for (std::size_t bit = word * 64; bit < end; ++bit) {
+      if (carry == State::ERROR) {
+        result.nonBinaryPlane()[word] |= ~std::uint64_t{0} << (bit % 64);
+        break;
+      }
+      const auto inverted = !n[bit];
+      result[bit]         = inverted ^ carry;
+      carry               = inverted && carry;
+    }
   }
-
-  return res;
+  result.clearPadding();
+  return result;
 }
 
 std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
                               const Signedness signedness)
 {
-  if (lhs.hasErrors() || rhs.hasErrors() || lhs.empty() || rhs.empty())
+  if (lhs.empty() || rhs.empty() || lhs.hasErrors() || rhs.hasErrors())
     return std::partial_ordering::unordered;
 
-  // Helper: if the value contains unknowns then the value can express a range of states
-  const auto bounds = [signedness](const BusValue& value) {
-    BusValue min = value;
-    BusValue max = value;
-
-    for (std::size_t i = 0; i < value.size(); ++i) {
-      if (value[i] != State::UNKNOWN)
-        continue;
-
-      const bool isSignBit = signedness == Signedness::SIGNED && i == value.size() - 1;
-
-      min[i] = isSignBit ? State::HIGH : State::LOW;
-      max[i] = isSignBit ? State::LOW : State::HIGH;
-    }
-
-    return std::pair{std::move(min), std::move(max)};
+  const auto  width         = std::max(lhs.size(), rhs.size());
+  const auto  words         = BusValue::wordCount(width);
+  const State leftSign      = lhs.back();
+  const State rightSign     = rhs.back();
+  const auto  negativeBound = [signedness](State sign, bool upper) {
+    if (signedness == Signedness::UNSIGNED)
+      return false;
+    // An unknown sign is HIGH at the lower bound and LOW at the upper bound.
+    return sign == State::HIGH || (sign == State::UNKNOWN && !upper);
   };
-
-  // Helper: get the ordering for known values (no unknown state)
-  const auto compareKnown = [signedness](const BusValue& lhs, const BusValue& rhs) {
-    if (signedness == Signedness::SIGNED && lhs.back() != rhs.back()) {
-      return lhs.back() == State::HIGH ? std::partial_ordering::less
-                                       : std::partial_ordering::greater;
+  const auto boundWord = [signedness](const BusValue& value, std::size_t word, bool upper,
+                                      bool negative) {
+    const auto extension = negative ? ~std::uint64_t{0} : 0;
+    if (word >= value.usedWords())
+      return extension;
+    auto bits = value.valuePlane()[word];
+    if (upper)
+      bits |= value.specialPlane()[word];
+    if (word == value.usedWords() - 1) {
+      const auto signMask = std::uint64_t{1} << ((value.size() - 1) % 64);
+      if (signedness == Signedness::SIGNED
+          && (value.specialPlane()[word] & signMask) != 0) {
+        bits = upper ? bits & ~signMask : bits | signMask;
+      }
+      bits |= extension & ~BusValue::tailMask(value.size());
     }
-
-    for (std::size_t i = lhs.size(); i-- > 0;) {
-      if (lhs[i] == rhs[i])
-        continue;
-
-      return lhs[i] == State::HIGH ? std::partial_ordering::greater
-                                   : std::partial_ordering::less;
+    return bits;
+  };
+  const auto compareBounds = [&](bool leftUpper, bool rightUpper) {
+    const bool leftNegative  = negativeBound(leftSign, leftUpper);
+    const bool rightNegative = negativeBound(rightSign, rightUpper);
+    if (leftNegative != rightNegative)
+      return leftNegative ? std::partial_ordering::less : std::partial_ordering::greater;
+    for (std::size_t word = words; word-- > 0;) {
+      const auto left  = boundWord(lhs, word, leftUpper, leftNegative);
+      const auto right = boundWord(rhs, word, rightUpper, rightNegative);
+      if (left != right)
+        return left < right ? std::partial_ordering::less
+                            : std::partial_ordering::greater;
     }
-
     return std::partial_ordering::equivalent;
   };
 
-  auto [aMin, aMax] = bounds(lhs);
-  auto [bMin, bMax] = bounds(rhs);
-
-  const auto width = std::max(lhs.size(), rhs.size());
-
-  const auto extend = [signedness, width](const BusValue& value) {
-    const State extension = signedness == Signedness::SIGNED ? value.back() : State::LOW;
-
-    return wireUtils::normalizeBusValue(value, width, extension);
-  };
-
-  aMin = extend(aMin);
-  aMax = extend(aMax);
-  bMin = extend(bMin);
-  bMax = extend(bMax);
-
-  if (compareKnown(aMin, bMax) == std::partial_ordering::greater)
+  const auto lowerVsUpper = compareBounds(false, true);
+  if (lowerVsUpper == std::partial_ordering::greater)
     return std::partial_ordering::greater;
-
-  if (compareKnown(aMax, bMin) == std::partial_ordering::less)
+  const auto upperVsLower = compareBounds(true, false);
+  if (upperVsLower == std::partial_ordering::less)
     return std::partial_ordering::less;
-
-  // It should not happen but just to be sure...
-  [[unlikely]] if (aMin == aMax && bMin == bMax
-                   && compareKnown(aMin, bMin) == std::partial_ordering::equivalent) {
+  if (lowerVsUpper == std::partial_ordering::equivalent
+      && upperVsLower == std::partial_ordering::equivalent)
     return std::partial_ordering::equivalent;
-  }
-
   return std::partial_ordering::unordered;
 }
 
@@ -360,20 +383,49 @@ BusValue shift(const BusValue& v, const ptrdiff_t amount, const Signedness signe
   if (v.empty() || amount == 0)
     return v;
 
-  BusValue res = v;
-
   const State filler =
       amount > 0 && signedness == Signedness::SIGNED ? v.back() : State::LOW;
+  // Avoid negating PTRDIFF_MIN and adding a large signed offset to an index.
+  const auto distance = amount < 0 ? static_cast<std::size_t>(-(amount + 1)) + 1
+                                   : static_cast<std::size_t>(amount);
+  if (distance >= v.size())
+    return BusValue(v.size(), filler);
 
-  for (auto&& [index, value] : SILICON::views::enumerate(res)) {
-    const ptrdiff_t source = index + amount;
-
-    const bool sourceInBounds = source >= 0 && source < std::ssize(v);
-
-    value = sourceInBounds ? v[source] : filler;
-  }
-
-  return res;
+  BusValue   result(v.size());
+  const auto wordOffset = distance / 64;
+  const auto bitOffset  = distance % 64;
+  const auto words      = v.usedWords();
+  const auto shiftPlane = [&](const std::uint64_t* source, std::uint64_t* target,
+                              const bool fill) {
+    const auto extension = fill ? ~std::uint64_t{0} : 0;
+    if (amount > 0) {
+      const auto sourceWord = [&](const std::size_t word) {
+        if (word >= words)
+          return extension;
+        auto bits = source[word];
+        if (word == words - 1)
+          bits |= extension & ~BusValue::tailMask(v.size());
+        return bits;
+      };
+      for (std::size_t word = 0; word < words; ++word) {
+        target[word] = sourceWord(word + wordOffset) >> bitOffset;
+        if (bitOffset != 0)
+          target[word] |= sourceWord(word + wordOffset + 1) << (64 - bitOffset);
+      }
+    } else {
+      for (std::size_t word = wordOffset; word < words; ++word) {
+        target[word] = source[word - wordOffset] << bitOffset;
+        if (bitOffset != 0 && word > wordOffset)
+          target[word] |= source[word - wordOffset - 1] >> (64 - bitOffset);
+      }
+    }
+  };
+  const auto fillBits = std::to_underlying(filler);
+  shiftPlane(v.nonBinaryPlane(), result.nonBinaryPlane(), (fillBits & 0b100) != 0);
+  shiftPlane(v.specialPlane(), result.specialPlane(), (fillBits & 0b010) != 0);
+  shiftPlane(v.valuePlane(), result.valuePlane(), (fillBits & 0b001) != 0);
+  result.clearPadding();
+  return result;
 }
 
 BusValue multiply(const BusValue& a, const BusValue& b, const Signedness signedness)
@@ -381,7 +433,15 @@ BusValue multiply(const BusValue& a, const BusValue& b, const Signedness signedn
   if (a.empty() || b.empty())
     throw std::invalid_argument("BusValue multiplication arguments can't be empty");
 
-  const auto width      = a.size() + b.size();
+  if (a.size() > BusValue::max_size() - b.size())
+    throw std::length_error("BusValue product exceeds packed storage limit");
+  const auto width = a.size() + b.size();
+  if (a.isBinary() && b.isBinary()) {
+    const BigInt product =
+        integerFromBusValue(a, signedness) * integerFromBusValue(b, signedness);
+    return busValueFromInteger(product, width);
+  }
+
   const auto aExtension = (signedness == Signedness::SIGNED) ? a.back() : State::LOW;
   const auto aExtended  = wireUtils::normalizeBusValue(a, width, aExtension);
 
@@ -403,7 +463,8 @@ BusValue multiply(const BusValue& a, const BusValue& b, const Signedness signedn
     if (signedness == Signedness::SIGNED && isSignBit)
       partial = twosComplement(partial);
 
-    res = wireUtils::normalizeBusValue(res + partial, width);
+    res = res + partial;
+    res.resize(width);
   }
 
   return res;
@@ -415,7 +476,13 @@ std::pair<BusValue, BusValue> divide(const BusValue& a, const BusValue& b,
   if (a.empty() || b.empty())
     throw std::invalid_argument("BusValue division arguments can't be empty");
 
-  if (std::ranges::all_of(b, [](const auto s) { return s == State::LOW; })) {
+  bool divisorIsZero = true;
+  for (std::size_t word = 0; word < b.usedWords(); ++word)
+    if ((b.nonBinaryPlane()[word] | b.specialPlane()[word] | b.valuePlane()[word]) != 0) {
+      divisorIsZero = false;
+      break;
+    }
+  if (divisorIsZero) {
     throw std::invalid_argument("BusValue division by 0");
   }
 

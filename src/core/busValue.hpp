@@ -38,6 +38,8 @@
 
 namespace SILICON::core {
 
+enum class Signedness : bool;
+
 /**
  * @brief LSB-first logic value with non-binary, special and value bitplanes.
  *
@@ -628,6 +630,13 @@ public:
 
   // Storage is private; focused tests inspect its layout without exposing words as API.
   friend struct BusValueStorageTestAccess;
+  friend struct BusValueIntegerAccess;
+  friend BusValue              operator+(const BusValue&, const BusValue&);
+  friend BusValue              twosComplement(const BusValue&);
+  friend BusValue              shift(const BusValue&, std::ptrdiff_t, Signedness);
+  friend std::partial_ordering compare(const BusValue&, const BusValue&, Signedness);
+  friend std::pair<BusValue, BusValue> divide(const BusValue&, const BusValue&,
+                                              Signedness);
 };
 
 }  // namespace SILICON::core

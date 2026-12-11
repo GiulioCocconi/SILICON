@@ -26,6 +26,7 @@
 #include <iterator>
 #include <map>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -249,18 +250,23 @@ BusValue maxValueForBusWidth(const std::size_t width)
   return BusValue(width, State::HIGH);
 }
 
+// Only integer conversion needs direct access to the binary value plane.
+struct BusValueIntegerAccess {
+  static auto valueWords(auto& value) noexcept
+  {
+    return std::span(value.valuePlane(), value.usedWords());
+  }
+};
+
 BusValue busValueFromInteger(const BigInt& value, const std::size_t width)
 {
   BusValue result(width, State::LOW);
   if (width == 0)
     return result;
 
-  const BigInt               bitPattern = value & ((BigInt{1} << width) - 1);
-  std::vector<unsigned char> bits;
-  boost::multiprecision::export_bits(bitPattern, std::back_inserter(bits), 1, false);
-  std::ranges::transform(
-      bits | std::views::take(width), result.begin(),
-      [](const unsigned char bit) { return bit == 0 ? State::LOW : State::HIGH; });
+  const BigInt bitPattern = value & ((BigInt{1} << width) - 1);
+  const auto   words      = BusValueIntegerAccess::valueWords(result);
+  boost::multiprecision::export_bits(bitPattern, words.data(), 64, false);
   return result;
 }
 
@@ -272,14 +278,10 @@ BigInt integerFromBusValue(const BusValue& value, const Signedness signedness)
   if (!value.isBinary())
     throw std::invalid_argument("Bus values must contain only 0 or 1 to form an integer");
 
-  std::vector<unsigned char> bits;
-  bits.reserve(value.size());
-  std::ranges::transform(value, std::back_inserter(bits),
-                         [](const State state) { return state == State::HIGH; });
-
-  BigInt result;
-
-  boost::multiprecision::import_bits(result, bits.begin(), bits.end(), 1, false);
+  const auto words = BusValueIntegerAccess::valueWords(value);
+  BigInt     result;
+  boost::multiprecision::import_bits(result, words.data(), words.data() + words.size(),
+                                     64, false);
 
   if (signedness == Signedness::SIGNED && value.back() == State::HIGH)
     result -= BigInt{1} << value.size();
