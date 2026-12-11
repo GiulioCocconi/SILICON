@@ -14,7 +14,7 @@
 #  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 enable_testing()
 add_executable(logic_tests logic.cpp)
-add_executable(bus_value_tests busValue.cpp busValueAllocation.cpp)
+add_executable(bus_value_tests busValue.cpp busValueAllocation.cpp busValueArithmetic.cpp)
 add_executable(periodic_event_tests periodicEvents.cpp)
 set_target_properties(periodic_event_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_link_libraries(periodic_event_tests PRIVATE GTest::gtest_main silicon_core)

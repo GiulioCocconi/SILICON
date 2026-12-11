@@ -15,7 +15,7 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <core/busValue.hpp>
+#include <core/wire.hpp>
 #include <gtest/gtest.h>
 
 #include <array>
@@ -277,6 +277,50 @@ TEST(BusValueAllocationTest, LogicalValuesAllocateOnlyForResultAndReuseRvalues)
       }
       EXPECT_EQ(allocations, 0);
       EXPECT_EQ(result, expected);
+    }
+  }
+}
+
+TEST(BusValueAllocationTest, ArithmeticAllocatesOnlyItsResultAndComparisonNeverAllocates)
+{
+  for (const std::size_t width : {0, 1, 63, 64, 65, 129, 1024}) {
+    for (const State fill : {State::HIGH, State::UNKNOWN, State::ERROR}) {
+      const BusValue a(width, fill), b(width, State::HIGH);
+      BusValue       result;
+      std::size_t    allocated;
+      {
+        ArrayAllocations tracked;
+        result    = a + b;
+        allocated = tracked.count();
+      }
+      EXPECT_EQ(allocated, width + 1 > 64 ? 1 : 0);
+      {
+        ArrayAllocations tracked;
+        result    = twosComplement(a);
+        allocated = tracked.count();
+      }
+      EXPECT_EQ(allocated, width > 64 ? 1 : 0);
+      {
+        ArrayAllocations tracked;
+        result    = shift(a, 13, Signedness::SIGNED);
+        allocated = tracked.count();
+      }
+      EXPECT_EQ(allocated, width > 64 ? 1 : 0);
+      {
+        ArrayAllocations tracked(true);
+        (void)compare(a, b, Signedness::UNSIGNED);
+        (void)compare(a, b, Signedness::SIGNED);
+        allocated = tracked.count();
+      }
+      EXPECT_EQ(allocated, 0);
+      if (fill == State::HIGH && width != 0) {
+        {
+          ArrayAllocations tracked;
+          result    = multiply(a, b);
+          allocated = tracked.count();
+        }
+        EXPECT_EQ(allocated, width * 2 > 64 ? 1 : 0);
+      }
     }
   }
 }
