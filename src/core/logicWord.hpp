@@ -24,37 +24,43 @@ namespace SILICON::core::detail {
 // Parallel encoding words; storage preserves all reserved encodings.
 struct LogicWord {
   Word      nonBinary, special, value;
-  Word      unknowns() const noexcept { return nonBinary & special & ~value; }
+  Word      unknowns() const noexcept { return nonBinary & (special ^ value); }
+  Word      highImpedance() const noexcept { return nonBinary & ~special & value; }
   Word      errors() const noexcept { return nonBinary & ~special & ~value; }
-  Word      logicalErrors() const noexcept { return nonBinary & ~special; }
   Word      lows() const noexcept { return ~(nonBinary | value); }
+  Word      highs() const noexcept { return value & ~nonBinary; }
   LogicWord operator&(LogicWord other) const noexcept
   {
-    const auto errors   = logicalErrors() | other.logicalErrors();
-    const auto unknowns = (special | other.special) & ~(errors | lows() | other.lows());
-    return {errors | unknowns, unknowns, value & other.value};
+    const auto error = errors() | other.errors();
+    const auto unknown =
+        (unknowns() | other.unknowns()) & ~(error | lows() | other.lows());
+    return {error | unknown, unknown, highs() & other.highs() & ~error};
   }
   LogicWord operator|(LogicWord other) const noexcept
   {
-    const auto errors   = logicalErrors() | other.logicalErrors();
-    const auto highs    = (value | other.value) & ~errors;
-    const auto unknowns = (special | other.special) & ~(errors | highs);
-    return {errors | unknowns, unknowns, highs};
+    const auto error   = errors() | other.errors();
+    const auto high    = (highs() | other.highs()) & ~error;
+    const auto unknown = (unknowns() | other.unknowns()) & ~(error | high);
+    return {error | unknown, unknown, high};
   }
   LogicWord operator^(LogicWord other) const noexcept
   {
-    const auto errors   = logicalErrors() | other.logicalErrors();
-    const auto unknowns = (special | other.special) & ~errors;
-    const auto highs    = (value ^ other.value) & ~(nonBinary | other.nonBinary);
-    return {errors | unknowns, unknowns, highs};
+    const auto error   = errors() | other.errors();
+    const auto unknown = (unknowns() | other.unknowns()) & ~error;
+    const auto high    = (value ^ other.value) & ~(nonBinary | other.nonBinary);
+    return {error | unknown, unknown, high};
   }
   LogicWord masked(State state) const noexcept
   {
-    const auto errors   = (state == State::ERROR ? allBits : 0) | logicalErrors();
-    const auto unknowns = state == State::UNKNOWN ? (special | value) & ~errors : 0;
-    return {errors | unknowns, unknowns, 0};
+    const auto fill = [state](Plane plane) { return stateFill(state, plane); };
+    return *this
+           & LogicWord{fill(Plane::nonBinary), fill(Plane::special), fill(Plane::value)};
   }
-  LogicWord inverted() const noexcept { return {nonBinary, special, lows()}; }
+  LogicWord inverted() const noexcept
+  {
+    const auto unknown = unknowns();
+    return {errors() | unknown, unknown, lows()};
+  }
 };
 
 // Non-owning view over the three packed planes of one logical value.

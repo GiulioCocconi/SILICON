@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" id="svg1" width="40" height="40" version="1.1" viewBox="0 0 10.58333 10.58333">
+  <g id="layer1">
+    <path id="rect1" fill="#68717c" stroke="#292c31" d="M.39113.39113h9.80107v9.80107H.39113Z" data-silicon-fill="SILICON_GREY" data-silicon-stroke="SILICON_INK" style="fill:#68717c !important; fill-opacity: 1; stroke:#292c31 !important; stroke-width: 0.78226; stroke-dasharray: none; stroke-opacity: 1;" />
+    <path id="text2" d="M3.67453 8.40316v-.8128l2.15053-4.5974H3.67453v-.8128H6.9088v.8128l-2.15053 4.5974H6.9088v.8128z" aria-label="Z" style="font-weight: bold; font-size: 8.46666px; font-family: &quot;Iosevka Nerd Font&quot;; fill:#292c31 !important; stroke-width: 0.264583;" data-silicon-fill="SILICON_INK" fill="#292c31" />
+  </g>
+</svg>

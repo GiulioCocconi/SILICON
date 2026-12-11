@@ -259,7 +259,7 @@ TEST(PeriodicEvents, WaveformDataAtClockEdgeSettlesBeforeSequentialCapture)
   EXPECT_EQ(q->getCurrentState(), State::LOW);
 }
 
-TEST(PeriodicEvents, SimultaneousSourcesConflictEvenForEqualOrUnchangedWrites)
+TEST(PeriodicEvents, SimultaneousSourcesResolveEqualAndConflictingWrites)
 {
   for (const auto firstValue : {State::LOW, State::HIGH}) {
     for (const auto secondValue : {State::LOW, State::HIGH}) {
@@ -278,7 +278,8 @@ TEST(PeriodicEvents, SimultaneousSourcesConflictEvenForEqualOrUnchangedWrites)
       (void)sim.scheduleWakeup(a, 5);
       (void)sim.scheduleWakeup(b, 5);
       ASSERT_EQ(sim.run(5), Simulator::RunResult::Completed);
-      EXPECT_EQ(wire->getCurrentState(), State::ERROR);
+      EXPECT_EQ(wire->getCurrentState(),
+                firstValue == secondValue ? firstValue : State::UNKNOWN);
     }
   }
 }

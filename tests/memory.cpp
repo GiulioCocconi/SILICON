@@ -434,7 +434,7 @@ TEST(MemoryTest, ReadPortsPreservePackedPaddingAndFourStateAddressesInBothModes)
         EXPECT_EQ(memory->outputBuses()[port].getCurrentValue(), expected[port]);
 
       const auto& address = memory->inputBuses()[1];
-      for (const auto state : {State::UNKNOWN, State::ERROR}) {
+      for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
         auto value = valueFor(65, 0);
         value[0]   = state;
         ASSERT_EQ(sim.setBus(address, value), Simulator::RunResult::Completed);
@@ -1065,7 +1065,7 @@ TEST(RAMTest, IndependentReadPortsPublishWritesAndAddressChangesWhileClockIsHigh
   EXPECT_EQ(read1.getCurrentValue(), valueFor(8, 0x12));
   // Address-only evaluation must not replay the write edge or the reader captures.
   EXPECT_EQ(captured1.getCurrentValue(), valueFor(8, 0x34));
-  for (const auto state : {State::UNKNOWN, State::ERROR}) {
+  for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
     ASSERT_EQ(f.sim->setBus(address1, BusValue{state}), Simulator::RunResult::Completed);
     if (state == State::ERROR)
       expectState(read1, State::ERROR);
@@ -1303,6 +1303,8 @@ TEST(RAMTest, CombinationalFeedbackCannotReplaceTheFirstSccWriteSample)
   const auto& read   = f.ram->outputBuses()[0];
   const auto  data   = f.input(Memory::WriteInputs::Data);
   const auto  clock  = f.input(Memory::WriteInputs::Clock)[0];
+  // Release the fixture's external data drive before connecting feedback drivers.
+  f.set(Memory::WriteInputs::Data, BusValue(2, State::HIGH_IMPEDANCE));
   auto        invert = std::make_shared<NotGate>(read[0], data[0]);
   auto gate = std::make_shared<AndGate>(std::vector<Wire_ptr>{read[0], clock}, data[1]);
   invert->setProperty("delay", 0);

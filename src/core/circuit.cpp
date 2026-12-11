@@ -770,7 +770,7 @@ Circuit Circuit::deserialize(const std::string& jsonStr, const ComponentRegistry
         auto&      wire = wireMap[id];
 
         if (!wire)
-          wire = std::make_shared<Wire>(id, State::UNKNOWN);
+          wire = std::make_shared<Wire>(id, State::HIGH_IMPEDANCE);
 
         wires.push_back(wire);
       }

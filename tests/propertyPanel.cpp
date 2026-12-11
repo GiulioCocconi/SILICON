@@ -1,10 +1,13 @@
 #include <QApplication>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
+#include <QGraphicsSvgItem>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QUndoStack>
 #include <gtest/gtest.h>
+#include <ui/circuit/diagram/graphicalWire.hpp>
+#include <ui/shell/theme.hpp>
 
 #include <core/serialization/component_registration.hpp>
 #include <ui/circuit/components/graphicalIO.hpp>
@@ -77,4 +80,33 @@ TEST_F(PropertyPanelTest, MixedParameterCommitsExplicitMinimumAndNonminimumEdits
     EXPECT_EQ(a->propertyParameters()[0].value, 8);
     EXPECT_EQ(b->propertyParameters()[0].value, 12);
   }
+}
+
+TEST_F(PropertyPanelTest, HighImpedanceIndicatorsUseDistinctState)
+{
+  GraphicalWire wire(1);
+  EXPECT_EQ(wire.getBus().getCurrentValue(),
+            SILICON::core::BusValue{SILICON::core::State::HIGH_IMPEDANCE});
+  EXPECT_EQ(wire.getColor(), ThemeEngine::getColor(theme::ColorToken::Grey));
+  wire.getBus()[0]->forceSetCurrentState(SILICON::core::State::UNKNOWN);
+  EXPECT_EQ(wire.getColor(), ThemeEngine::getColor(theme::ColorToken::Violet));
+  wire.setConnectionError(QString("width mismatch"));
+  EXPECT_EQ(wire.getColor(), ThemeEngine::getColor(theme::ColorToken::Error));
+
+  class InspectableOutput : public GraphicalOutputSingle {
+  public:
+    using GraphicalOutputSingle::getItemShape;
+  } output;
+  output.setState(SILICON::core::State::HIGH_IMPEDANCE);
+  EXPECT_EQ(output.toolTip(), "Z");
+  auto* svg = dynamic_cast<QGraphicsSvgItem*>(output.getItemShape());
+  ASSERT_NE(svg, nullptr);
+  EXPECT_FALSE(svg->boundingRect().isEmpty());
+
+  GraphicalBusInput input;
+  input.applyProperty("size", 3);
+  input.applyProperty("startValue",
+                      SILICON::core::BusValue{SILICON::core::State::HIGH_IMPEDANCE});
+  EXPECT_EQ(input.getComponent()->getPropertyValue<SILICON::core::BusValue>("startValue"),
+            SILICON::core::BusValue(3, SILICON::core::State::HIGH_IMPEDANCE));
 }

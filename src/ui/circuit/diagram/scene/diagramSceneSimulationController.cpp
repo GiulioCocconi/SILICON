@@ -146,7 +146,7 @@ bool DiagramSceneSimulationController::enterSimulationMode()
   liveCredit    = 0;
   liveRate      = SimulationSpeedSettings::instance().unitsPerSecond();
 
-  // Initialize all wires to UNKNOWN state (will be overridden by connected inputs)
+  // Initialize all wires to undriven Z state (will be overridden by connected inputs)
   for (const auto& wire : scene.getWireManager().wires())
     wire->clearBusState();
 
@@ -341,6 +341,11 @@ void DiagramSceneSimulationController::refreshGraphicalOutputs()
       State s = State::UNKNOWN;
       if (bus.isInErrorState())
         s = State::ERROR;
+      else if (bus.size() == 1 && bus[0])
+        s = bus[0]->getCurrentState();
+      else if (bus.hasHighImpedance()
+               && !std::ranges::contains(bus.getCurrentValue(), State::UNKNOWN))
+        s = State::HIGH_IMPEDANCE;
       else if (!bus.hasUnknowns())
         s = std::ranges::any_of(bus.getCurrentValue(),
                                 [](const State st) { return st == State::HIGH; })

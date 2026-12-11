@@ -59,7 +59,8 @@ constexpr auto       L = State::LOW;
 constexpr auto       H = State::HIGH;
 constexpr auto       X = State::UNKNOWN;
 constexpr auto       E = State::ERROR;
-constexpr std::array states{L, H, X, E};
+constexpr auto       Z = State::HIGH_IMPEDANCE;
+constexpr std::array states{L, H, X, E, Z};
 
 static_assert(sizeof(State) == 1);
 static_assert(std::to_underlying(L) == 0b000);
@@ -94,7 +95,8 @@ void expectValue(const BusValue& actual, const std::vector<State>& expected)
 
   EXPECT_EQ(actual.isBinary(),
             std::ranges::all_of(expected, SILICON::wireUtils::isKnownBinary));
-  EXPECT_EQ(actual.hasUnknowns(), std::ranges::contains(expected, X));
+  EXPECT_EQ(actual.hasUnknowns(),
+            std::ranges::contains(expected, X) || std::ranges::contains(expected, Z));
   EXPECT_EQ(actual.hasErrors(), std::ranges::contains(expected, E));
 
   // Construct each plane from logical states, independently of the storage code.
@@ -103,8 +105,9 @@ void expectValue(const BusValue& actual, const std::vector<State>& expected)
   for (auto& plane : planes)
     plane.resize(used);
   for (std::size_t index = 0; index < expected.size(); ++index) {
-    const std::array bits{expected[index] == X || expected[index] == E,
-                          expected[index] == X, expected[index] == H};
+    const std::array bits{
+        expected[index] == X || expected[index] == E || expected[index] == Z,
+        expected[index] == X, expected[index] == H || expected[index] == Z};
     for (std::size_t p = 0; p < planes.size(); ++p)
       if (bits[p])
         planes[p][index / 64] |= std::uint64_t{1} << (index % 64);
@@ -118,7 +121,7 @@ void expectValue(const BusValue& actual, const std::vector<State>& expected)
 
 TEST(StateEncodingTest, CharactersAreIndependentOfNumericEncoding)
 {
-  constexpr std::array characters{'0', '1', 'X', 'E'};
+  constexpr std::array characters{'0', '1', 'X', 'E', 'Z'};
   for (std::size_t i = 0; i < states.size(); ++i) {
     EXPECT_EQ(stateToChar(states[i]), characters[i]);
     EXPECT_EQ(stateFromChar(characters[i]), states[i]);
@@ -132,13 +135,22 @@ TEST(StateEncodingTest, CharactersAreIndependentOfNumericEncoding)
 
 TEST(StateEncodingTest, PreservesEveryLogicTruthTableEntry)
 {
-  constexpr State conjunction[4][4] = {
-      {L, L, L, E}, {L, H, X, E}, {L, X, X, E}, {E, E, E, E}};
-  constexpr State disjunction[4][4] = {
-      {L, H, X, E}, {H, H, H, E}, {X, H, X, E}, {E, E, E, E}};
-  constexpr State exclusiveOr[4][4] = {
-      {L, H, X, E}, {H, L, X, E}, {X, X, X, E}, {E, E, E, E}};
-  constexpr std::array inverse{H, L, X, E};
+  constexpr State      conjunction[5][5] = {{L, L, L, E, L},
+                                            {L, H, X, E, X},
+                                            {L, X, X, E, X},
+                                            {E, E, E, E, E},
+                                            {L, X, X, E, X}};
+  constexpr State      disjunction[5][5] = {{L, H, X, E, X},
+                                            {H, H, H, E, H},
+                                            {X, H, X, E, X},
+                                            {E, E, E, E, E},
+                                            {X, H, X, E, X}};
+  constexpr State      exclusiveOr[5][5] = {{L, H, X, E, X},
+                                            {H, L, X, E, X},
+                                            {X, X, X, E, X},
+                                            {E, E, E, E, E},
+                                            {X, X, X, E, X}};
+  constexpr std::array inverse{H, L, X, E, X};
 
   for (std::size_t a = 0; a < states.size(); ++a) {
     EXPECT_EQ(!states[a], inverse[a]);
@@ -426,13 +438,13 @@ TEST(PackedBusValueTest, ClassificationHandlesLateStatesAndReservedEncoding)
     for (const State state : states) {
       actual.back() = state;
       EXPECT_EQ(actual.isBinary(), state == H || state == L);
-      EXPECT_EQ(actual.hasUnknowns(), state == X);
+      EXPECT_EQ(actual.hasUnknowns(), state == X || state == Z);
       EXPECT_EQ(actual.hasErrors(), state == E);
     }
-    // Reserving an encoding does not give it UNKNOWN or ERROR semantics.
-    actual.back() = static_cast<State>(0b101);
+    actual.back() = Z;
     EXPECT_FALSE(actual.isBinary());
-    EXPECT_FALSE(actual.hasUnknowns());
+    EXPECT_TRUE(actual.hasUnknowns());
+    EXPECT_TRUE(actual.hasHighImpedance());
     EXPECT_FALSE(actual.hasErrors());
   }
 }
@@ -617,7 +629,11 @@ void expectLogicalPrimitives(const BusValue& lhs, const BusValue& rhs)
   EXPECT_EQ(&actual.invert(), &actual);
   expectValue(actual, inverted);
   expectValue(!lhs, inverted);
-  EXPECT_EQ(!actual, lhs);
+  auto normalized = lhs;
+  for (auto&& state : normalized)
+    if (state == Z)
+      state = X;
+  EXPECT_EQ(!actual, normalized);
 
   auto conjunction = lhs;
   auto disjunction = lhs;

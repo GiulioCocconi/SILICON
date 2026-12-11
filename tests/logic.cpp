@@ -277,7 +277,7 @@ TEST(SimulatorTest, CancelledCyclicPassDiscardsStagedWrites)
   EXPECT_EQ(y->getCurrentState(), State::HIGH);
 }
 
-TEST(SimulatorTest, CyclicConflictingDriversLeaveWireInError)
+TEST(SimulatorTest, CyclicConflictingDriversResolveToUnknown)
 {
   auto x = std::make_shared<Wire>(State::LOW);
   auto y = std::make_shared<Wire>(State::LOW);
@@ -299,7 +299,7 @@ TEST(SimulatorTest, CyclicConflictingDriversLeaveWireInError)
   auto      circuit = std::make_shared<Circuit>(Component_set{first, second}, false);
   Simulator simulator(circuit);
 
-  EXPECT_EQ(x->getCurrentState(), State::ERROR);
+  EXPECT_EQ(x->getCurrentState(), State::UNKNOWN);
   EXPECT_EQ(y->getCurrentState(), State::HIGH);
 }
 
@@ -1940,7 +1940,7 @@ TEST(LogicTest, DisconnectedBusStateQueriesDoNotDereferenceNullWires)
   bus.setSize(2);
   EXPECT_TRUE(bus.isInErrorState());
   EXPECT_TRUE(bus.hasUnknowns());
-  EXPECT_EQ(formatValue(bus.getCurrentValue(), BusValueFormat::Raw), "XE");
+  EXPECT_EQ(formatValue(bus.getCurrentValue(), BusValueFormat::Raw), "ZE");
 }
 
 TEST(LogicTest, GateBitwiseDefaultsAndValidation)

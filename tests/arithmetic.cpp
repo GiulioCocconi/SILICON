@@ -99,6 +99,20 @@ TEST(ArithmeticTest, ShifterUsesBusValueShiftSemantics)
   EXPECT_EQ(output.getCurrentValue(), valueFor(output, 0));
 }
 
+TEST(ArithmeticTest, ShifterPreservesZDataAndTreatsZAmountAsUnknown)
+{
+  Bus       value(4), amount(2), output(4);
+  auto      shifter = std::make_shared<Shifter>(value, amount, output);
+  Simulator sim(std::make_shared<Circuit>(Component_set{shifter}));
+  sim.setBus(value, busValueFromBits("1Z01"));
+  sim.setBus(amount, valueFor(amount, 1));
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(output.getCurrentValue(), busValueFromBits("01Z0"));
+  sim.setBus(amount, busValueFromBits("0Z"));
+  ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
+  EXPECT_EQ(output.getCurrentValue(), BusValue(4, State::UNKNOWN));
+}
+
 TEST(ArithmeticTest, ShifterValidatesAndResizesBuses)
 {
   auto shifter = std::make_shared<Shifter>(Bus(4), Bus(3), Bus(4));
@@ -409,9 +423,9 @@ TEST(ArithmeticTest, MultiplierAndDividerApplyPropagationDelay)
   sim.setBus(a, valueFor(a, 7));
   sim.setBus(b, valueFor(b, 2));
   ASSERT_EQ(sim.run(4), Simulator::RunResult::Completed);
-  EXPECT_EQ(product.getCurrentValue(), BusValue(4, State::UNKNOWN));
-  EXPECT_EQ(quotient.getCurrentValue(), BusValue(4, State::UNKNOWN));
-  EXPECT_EQ(remainder.getCurrentValue(), BusValue(4, State::UNKNOWN));
+  EXPECT_EQ(product.getCurrentValue(), BusValue(4, State::HIGH_IMPEDANCE));
+  EXPECT_EQ(quotient.getCurrentValue(), BusValue(4, State::HIGH_IMPEDANCE));
+  EXPECT_EQ(remainder.getCurrentValue(), BusValue(4, State::HIGH_IMPEDANCE));
   ASSERT_EQ(sim.run(1), Simulator::RunResult::Completed);
   EXPECT_EQ(product.getCurrentValue(), valueFor(product, 14));
   EXPECT_EQ(quotient.getCurrentValue(), valueFor(quotient, 3));

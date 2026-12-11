@@ -44,7 +44,7 @@ namespace {
   };
 
   const std::map<BusValueFormat, std::string> formatAlphabet{
-      {BusValueFormat::Raw, "01XE"},
+      {BusValueFormat::Raw, "01XZE"},
       {BusValueFormat::Signed, "0123456789"},
       {BusValueFormat::Unsigned, "0123456789"},
       {BusValueFormat::Oct, "01234567"},
@@ -289,7 +289,7 @@ BusValue busValueFromBits(const std::string_view bits)
   const auto [format, DIGITS] = getFormat(bits);
   // Only valid formats are those which satisfy the raw alphabet
   if (format != BusValueFormat::Raw && !satisfiesAlphabet(DIGITS, BusValueFormat::Raw))
-    throw std::invalid_argument("Raw bus values may contain only 0, 1, X, or E");
+    throw std::invalid_argument("Raw bus values may contain only 0, 1, X, Z, or E");
 
   return DIGITS | std::views::reverse
          | std::views::transform([](const char digit) { return stateFromChar(digit); })
@@ -393,8 +393,9 @@ std::optional<BusValue> resizeParsedValue(const ParsedBusValue& parsed,
     return std::nullopt;
 
   const State extension = parsed.format == BusValueFormat::Raw && parsed.value.size() == 1
-                                  && parsed.value.front() == State::UNKNOWN
-                              ? State::UNKNOWN
+                                  && (parsed.value.front() == State::UNKNOWN
+                                      || parsed.value.front() == State::HIGH_IMPEDANCE)
+                              ? parsed.value.front()
                               : State::LOW;
   return SILICON::wireUtils::normalizeBusValue(parsed.value, width, extension);
 }

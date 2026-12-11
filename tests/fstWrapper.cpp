@@ -467,6 +467,8 @@ TEST(SiliconFstWriterTest, RegistersCircuitBusesAndEmitsSnapshots)
     o->forceSetCurrentState(State::ERROR);
 
     writer.emitSnapshot(5);
+    o->forceSetCurrentState(State::HIGH_IMPEDANCE);
+    writer.emitSnapshot(10);
   }
 
   Reader reader(filename);
@@ -494,8 +496,8 @@ TEST(SiliconFstWriterTest, RegistersCircuitBusesAndEmitsSnapshots)
   EXPECT_EQ((values[{0, h_output0}]), "x");
 
   EXPECT_EQ((values[{5, h_input0}]), "01");
-  EXPECT_EQ((values[{5, h_input1}]), "zx");
-  EXPECT_EQ((values[{5, h_output0}]), "z");
+  EXPECT_EQ((values[{5, h_input1}]), "xx");
+  EXPECT_EQ((values[{10, h_output0}]), "z");
 }
 
 TEST(SiliconFstWriterTest, SimulatorFstTraceUsesConfiguredBusNames)

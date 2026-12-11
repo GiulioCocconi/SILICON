@@ -43,7 +43,7 @@ State operator!(const State& a)
 {
   if (a == State::ERROR)
     return State::ERROR;
-  if (a == State::UNKNOWN)
+  if (a == State::UNKNOWN || a == State::HIGH_IMPEDANCE)
     return State::UNKNOWN;
   if (a == State::LOW)
     return State::HIGH;
@@ -54,7 +54,8 @@ State operator^(const State& a, const State& b)
 {
   if (a == State::ERROR || b == State::ERROR)
     return State::ERROR;
-  if (a == State::UNKNOWN || b == State::UNKNOWN)
+  if (a == State::UNKNOWN || a == State::HIGH_IMPEDANCE || b == State::UNKNOWN
+      || b == State::HIGH_IMPEDANCE)
     return State::UNKNOWN;
   if (a != b)
     return State::HIGH;
@@ -68,6 +69,7 @@ std::string to_str(State s)
     case State::LOW: return "LOW";
     case State::UNKNOWN: return "UNKNOWN";
     case State::ERROR: return "ERROR";
+    case State::HIGH_IMPEDANCE: return "HIGH_IMPEDANCE";
   }
   throw std::logic_error("Unhandled State enum value");
 }

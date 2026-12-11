@@ -82,7 +82,7 @@ void GraphicalWire::clearBusState()
 {
   for (const auto& wire : bus)
     if (wire)
-      wire->forceSetCurrentState(State::UNKNOWN);
+      wire->clearDrivers();
 }
 
 void GraphicalWire::setConnectionError(std::optional<QString> reason)
@@ -107,6 +107,7 @@ QColor GraphicalWire::getColor() const
     switch (bus[0]->getCurrentState()) {
       case State::HIGH: return ThemeEngine::getColor(theme::ColorToken::Orange);
       case State::LOW: return ThemeEngine::getColor(theme::ColorToken::Lorange);
+      case State::HIGH_IMPEDANCE: return ThemeEngine::getColor(theme::ColorToken::Grey);
       case State::UNKNOWN: return ThemeEngine::getColor(theme::ColorToken::Violet);
       default:
         qWarning() << "Unhandled wire status in getColor()";

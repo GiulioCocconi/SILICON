@@ -58,9 +58,9 @@ struct ParsedBusValue {
 parseInteger(std::string_view text, BusValueFormat format, std::size_t bitWidth);
 
 /**
- * @brief Parse user-facing decimal, hexadecimal, octal, binary, or four-state text.
+ * @brief Parse user-facing decimal, hexadecimal, octal, binary, or raw logic-state text.
  *
- * Unprefixed binary/four-state text is interpreted as an MSB-first raw value; other
+ * Unprefixed raw logic-state text is interpreted as an MSB-first raw value; other
  * unprefixed digits are unsigned decimal. A leading + or - selects signed decimal.
  * Invalid text returns BusValueFormat::Unknown.
  */
@@ -87,12 +87,13 @@ parseInteger(std::string_view text, BusValueFormat format, std::size_t bitWidth)
 
 /**
  * @brief Decodes an LSB-first BusValue as an unsigned arbitrary-precision integer.
- * Empty values yield zero. UNKNOWN or ERROR bits throw std::invalid_argument.
+ * Empty values yield zero. UNKNOWN, HIGH_IMPEDANCE, or ERROR bits throw
+ * std::invalid_argument.
  */
 [[nodiscard]] BigInt integerFromBusValue(const BusValue& value,
                                          Signedness signedness = Signedness::UNSIGNED);
 
-/** @brief Strictly decodes an MSB-first raw string containing 0, 1, X, or E. */
+/** @brief Strictly decodes an MSB-first raw string containing 0, 1, X, Z, or E. */
 [[nodiscard]] BusValue busValueFromBits(std::string_view bits);
 
 }  // namespace SILICON::core

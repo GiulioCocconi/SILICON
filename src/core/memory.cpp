@@ -95,7 +95,7 @@ namespace {
       const auto state = address[bit];
       if (state == State::ERROR)
         return State::ERROR;
-      if (state == State::UNKNOWN)
+      if (state == State::UNKNOWN || state == State::HIGH_IMPEDANCE)
         result = State::UNKNOWN;
       if (state == State::HIGH) {
         if (bit >= std::numeric_limits<std::size_t>::digits)
@@ -593,7 +593,7 @@ BusValue Memory::read(const BusValue& address) const
   auto        last        = index;
   std::size_t unknownMask = 0;
   for (std::size_t bit = 0; bit < address.size(); ++bit) {
-    if (address[bit] != State::UNKNOWN)
+    if (address[bit] != State::UNKNOWN && address[bit] != State::HIGH_IMPEDANCE)
       continue;
     if (bit >= std::numeric_limits<std::size_t>::digits)
       return BusValue(width, State::UNKNOWN);
