@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <core/wire.hpp>
+#include <core/busValueArithmetic.hpp>
 
 #include <cstddef>
 #include <optional>

@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-#include <core/busValue.hpp>
+#include <core/busValueArithmetic.hpp>
 
 namespace SILICON::core {
 
@@ -95,24 +95,6 @@ public:
 };
 
 using Wire_ptr = std::shared_ptr<Wire>;
-
-enum class Signedness : bool { UNSIGNED = false, SIGNED = true };
-
-BusValue               operator+(const BusValue& a, const BusValue& b);
-[[nodiscard]] BusValue twosComplement(const BusValue& n);
-
-[[nodiscard]] std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
-                                            Signedness signedness = Signedness::UNSIGNED);
-
-[[nodiscard]] BusValue shift(const BusValue& v, ptrdiff_t amount,
-                             Signedness signedness = Signedness::UNSIGNED);
-
-[[nodiscard]] BusValue multiply(const BusValue& a, const BusValue& b,
-                                Signedness signedness = Signedness::UNSIGNED);
-
-[[nodiscard]] std::pair<BusValue, BusValue>
-divide(const BusValue& a, const BusValue& b,
-       Signedness signedness = Signedness::UNSIGNED);
 
 class Bus {
 private:

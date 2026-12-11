@@ -250,14 +250,6 @@ BusValue maxValueForBusWidth(const std::size_t width)
   return BusValue(width, State::HIGH);
 }
 
-// Only integer conversion needs direct access to the binary value plane.
-struct BusValueIntegerAccess {
-  static auto valueWords(auto& value) noexcept
-  {
-    return std::span(value.valuePlane(), value.usedWords());
-  }
-};
-
 BusValue busValueFromInteger(const BigInt& value, const std::size_t width)
 {
   BusValue result(width, State::LOW);
@@ -265,8 +257,8 @@ BusValue busValueFromInteger(const BigInt& value, const std::size_t width)
     return result;
 
   const BigInt bitPattern = value & ((BigInt{1} << width) - 1);
-  const auto   words      = BusValueIntegerAccess::valueWords(result);
-  boost::multiprecision::export_bits(bitPattern, words.data(), 64, false);
+  const auto   words      = detail::BusValueAccess::planes(result).value;
+  boost::multiprecision::export_bits(bitPattern, words.data(), detail::wordBits, false);
   return result;
 }
 
@@ -278,10 +270,10 @@ BigInt integerFromBusValue(const BusValue& value, const Signedness signedness)
   if (!value.isBinary())
     throw std::invalid_argument("Bus values must contain only 0 or 1 to form an integer");
 
-  const auto words = BusValueIntegerAccess::valueWords(value);
+  const auto words = detail::BusValueAccess::planes(value).value;
   BigInt     result;
   boost::multiprecision::import_bits(result, words.data(), words.data() + words.size(),
-                                     64, false);
+                                     detail::wordBits, false);
 
   if (signedness == Signedness::SIGNED && value.back() == State::HIGH)
     result -= BigInt{1} << value.size();

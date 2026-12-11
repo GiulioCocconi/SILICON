@@ -38,6 +38,12 @@ enum class State : unsigned char {
   ERROR   = 0b100,
 };
 
+namespace detail {
+  inline constexpr unsigned nonBinaryStateBit = 0b100;
+  inline constexpr unsigned specialStateBit   = 0b010;
+  inline constexpr unsigned valueStateBit     = 0b001;
+}  // namespace detail
+
 State operator&&(const State& a, const State& b);
 State operator||(const State& a, const State& b);
 State operator^(const State& a, const State& b);
@@ -78,7 +84,7 @@ namespace SILICON::wireUtils {
 /** @brief True when the encoding's non-binary bit is clear. */
 [[nodiscard]] constexpr bool isKnownBinary(const core::State state)
 {
-  return (std::to_underlying(state) & 0b100) == 0;
+  return (std::to_underlying(state) & core::detail::nonBinaryStateBit) == 0;
 }
 
 }  // namespace SILICON::wireUtils
