@@ -15,51 +15,56 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <core/logicWord.hpp>
 #include <core/state.hpp>
+
 namespace SILICON::core {
+namespace {
+  // Generate scalar tables from the packed logic at compile time, so scalar
+  // operators share its semantics without paying for word conversions at runtime.
+  constexpr std::size_t encodingCount = std::size_t{1} << detail::planeCount;
+
+  constexpr auto binaryTable(const auto operation)
+  {
+    std::array<std::array<State, encodingCount>, encodingCount> table{};
+    for (std::size_t a = 0; a < encodingCount; ++a)
+      for (std::size_t b = 0; b < encodingCount; ++b)
+        table[a][b] = operation(detail::LogicWord::fromState(static_cast<State>(a)),
+                                detail::LogicWord::fromState(static_cast<State>(b)))
+                          .stateAt(0);
+    return table;
+  }
+
+  constexpr auto andTable = binaryTable([](auto a, auto b) { return a & b; });
+  constexpr auto orTable  = binaryTable([](auto a, auto b) { return a | b; });
+  constexpr auto xorTable = binaryTable([](auto a, auto b) { return a ^ b; });
+  constexpr auto notTable = [] {
+    std::array<State, encodingCount> table{};
+    for (std::size_t a = 0; a < encodingCount; ++a)
+      table[a] =
+          detail::LogicWord::fromState(static_cast<State>(a)).inverted().stateAt(0);
+    return table;
+  }();
+}  // namespace
+
 State operator&&(const State& a, const State& b)
 {
-  if (a == State::HIGH && b == State::HIGH)
-    return State::HIGH;
-  if (a == State::ERROR || b == State::ERROR)
-    return State::ERROR;
-  if (a == State::LOW || b == State::LOW)
-    return State::LOW;
-  return State::UNKNOWN;
+  return andTable[std::to_underlying(a)][std::to_underlying(b)];
 }
 
 State operator||(const State& a, const State& b)
 {
-  if (a == State::LOW && b == State::LOW)
-    return State::LOW;
-  if (a == State::ERROR || b == State::ERROR)
-    return State::ERROR;
-  if (a == State::HIGH || b == State::HIGH)
-    return State::HIGH;
-  return State::UNKNOWN;
+  return orTable[std::to_underlying(a)][std::to_underlying(b)];
 }
 
 State operator!(const State& a)
 {
-  if (a == State::ERROR)
-    return State::ERROR;
-  if (a == State::UNKNOWN || a == State::HIGH_IMPEDANCE)
-    return State::UNKNOWN;
-  if (a == State::LOW)
-    return State::HIGH;
-  return State::LOW;
+  return notTable[std::to_underlying(a)];
 }
 
 State operator^(const State& a, const State& b)
 {
-  if (a == State::ERROR || b == State::ERROR)
-    return State::ERROR;
-  if (a == State::UNKNOWN || a == State::HIGH_IMPEDANCE || b == State::UNKNOWN
-      || b == State::HIGH_IMPEDANCE)
-    return State::UNKNOWN;
-  if (a != b)
-    return State::HIGH;
-  return State::LOW;
+  return xorTable[std::to_underlying(a)][std::to_underlying(b)];
 }
 
 std::string to_str(State s)

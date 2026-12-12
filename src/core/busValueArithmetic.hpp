@@ -25,20 +25,33 @@
 
 namespace SILICON::core {
 
+// Controls whether bus interpretations (extensions, comparisons, arithmetic)
+// treat the most-significant logical bit as a two's-complement sign bit.
 enum class Signedness : bool { UNSIGNED = false, SIGNED = true };
 
-BusValue               operator+(const BusValue& a, const BusValue& b);
+// Arbitrary-width ripple/block addition of two buses with carry-out extension.
+[[nodiscard]] BusValue operator+(const BusValue& a, const BusValue& b);
+
+// Computes the two's complement negation (-n = ~n + 1) across multi-state logic.
 [[nodiscard]] BusValue twosComplement(const BusValue& n);
 
+// Compares two buses under three-valued interval semantics.
+// Returns std::partial_ordering::unordered when unknown/floating bits make relative order
+// ambiguous.
 [[nodiscard]] std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
                                             Signedness signedness = Signedness::UNSIGNED);
 
+// Shifts the bus left (amount < 0) or right (amount > 0).
+// For right shifts, sign-extends if signedness is SIGNED; otherwise zero-fills.
 [[nodiscard]] BusValue shift(const BusValue& v, ptrdiff_t amount,
                              Signedness signedness = Signedness::UNSIGNED);
 
+// Multi-state multiplication supporting arbitrary widths and Kleene uncertainty
+// propagation.
 [[nodiscard]] BusValue multiply(const BusValue& a, const BusValue& b,
                                 Signedness signedness = Signedness::UNSIGNED);
 
+// Integer division producing {Quotient, Remainder}.
 [[nodiscard]] std::pair<BusValue, BusValue>
 divide(const BusValue& a, const BusValue& b,
        Signedness signedness = Signedness::UNSIGNED);

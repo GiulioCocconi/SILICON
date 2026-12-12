@@ -17,11 +17,26 @@
 
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 namespace SILICON::core {
+
+namespace detail {
+  enum class Plane : std::size_t { nonBinary, special, value };
+
+  inline constexpr std::array  planes{Plane::nonBinary, Plane::special, Plane::value};
+  inline constexpr std::size_t planeCount = planes.size();
+
+  constexpr unsigned planeMask(const Plane plane) noexcept
+  {
+    // Storage orders planes from the most significant encoding bit to the least.
+    return 1u << (planeCount - 1 - std::to_underlying(plane));
+  }
+}  // namespace detail
 
 /**
  * @brief Three-bit logic encoding. Bit 2 marks non-binary states.
@@ -37,12 +52,6 @@ enum class State : unsigned char {
   ERROR          = 0b100,
   HIGH_IMPEDANCE = 0b101,
 };
-
-namespace detail {
-  inline constexpr unsigned nonBinaryStateBit = 0b100;
-  inline constexpr unsigned specialStateBit   = 0b010;
-  inline constexpr unsigned valueStateBit     = 0b001;
-}  // namespace detail
 
 State operator&&(const State& a, const State& b);
 State operator||(const State& a, const State& b);
@@ -87,7 +96,8 @@ namespace SILICON::wireUtils {
 /** @brief True when the encoding's non-binary bit is clear. */
 [[nodiscard]] constexpr bool isKnownBinary(const core::State state)
 {
-  return (std::to_underlying(state) & core::detail::nonBinaryStateBit) == 0;
+  constexpr auto mask = core::detail::planeMask(core::detail::Plane::nonBinary);
+  return (std::to_underlying(state) & mask) == 0;
 }
 
 }  // namespace SILICON::wireUtils

@@ -16,160 +16,271 @@
  */
 
 #pragma once
+
 #include <algorithm>
-#include <array>
-#include <core/state.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <span>
 #include <utility>
+
+#include <core/state.hpp>
+
 namespace SILICON::core::detail {
-using Word                              = std::uint64_t;
-inline constexpr std::size_t wordBits   = std::numeric_limits<Word>::digits;
-inline constexpr std::size_t planeCount = 3;
-inline constexpr Word        allBits    = ~Word{0};
-enum class Plane : std::size_t { nonBinary, special, value };
-inline constexpr std::array planes{Plane::nonBinary, Plane::special, Plane::value};
-inline constexpr std::array statePlaneMasks{Word{nonBinaryStateBit},
-                                            Word{specialStateBit}, Word{valueStateBit}};
 
-constexpr Word planeMask(const Plane plane) noexcept
+using Word                            = std::uint64_t;
+inline constexpr std::size_t wordBits = std::numeric_limits<Word>::digits;
+inline constexpr Word        allBits  = ~Word{0};
+
+/** @brief Broadcasts a state's bit in the given plane across a storage word. */
+[[nodiscard]] constexpr Word stateFill(const State state, const Plane plane) noexcept
 {
-  return statePlaneMasks[std::to_underlying(plane)];
-}
-constexpr Word stateFill(const State state, const Plane plane) noexcept
-{
-  return (std::to_underlying(state) & planeMask(plane)) ? allBits : 0;
-}
-constexpr State decodeState(const Word nonBinary, const Word special, const Word value,
-                            const std::size_t bit) noexcept
-{
-  return static_cast<State>(((nonBinary >> bit) & 1) * planeMask(Plane::nonBinary)
-                            | ((special >> bit) & 1) * planeMask(Plane::special)
-                            | ((value >> bit) & 1) * planeMask(Plane::value));
-}
-[[nodiscard]] inline Word tailMask(const std::size_t size) noexcept
-{
-  return size % wordBits == 0 ? ~Word{0} : (Word{1} << (size % wordBits)) - 1;
+  return (std::to_underlying(state) & planeMask(plane)) ? allBits : Word{0};
 }
 
-// Number of storage words required for a logical bit width.
+/**
+ * @brief Reconstructs a state at a bit position across the three storage planes.
+ * @pre bit is less than wordBits.
+ */
+[[nodiscard]] constexpr State decodeState(const Word nonBinary, const Word special,
+                                          const Word        value,
+                                          const std::size_t bit) noexcept
+{
+  const auto bitAt = [bit](const Word word, const Plane plane) noexcept -> unsigned {
+    return static_cast<unsigned>((word >> bit) & 1) * planeMask(plane);
+  };
+
+  return static_cast<State>(bitAt(nonBinary, Plane::nonBinary)
+                            | bitAt(special, Plane::special)
+                            | bitAt(value, Plane::value));
+}
+
+/**
+ * @brief Masks the valid bits in the final word of a bit vector.
+ * @return All bits set when size is a multiple of wordBits.
+ */
+[[nodiscard]] constexpr Word tailMask(const std::size_t size) noexcept
+{
+  const auto remainder = size % wordBits;
+  return remainder == 0 ? allBits : (Word{1} << remainder) - 1;
+}
+
+/** @brief Returns the minimum number of storage words for size logical bits. */
 [[nodiscard]] constexpr std::size_t wordsForBits(const std::size_t size) noexcept
 {
-  return size / wordBits + (size % wordBits != 0);
+  return (size / wordBits) + static_cast<std::size_t>(size % wordBits != 0);
 }
 
-// Read at most wordBits bits. Only touch the second word if the logical range
-// crosses it, so even the final partial storage word needs no sentinel.
-[[nodiscard]] inline Word extract(const std::span<const Word> source,
-                                  const std::size_t           offset,
-                                  const std::size_t           length) noexcept
+/**
+ * @brief Extracts a bit window, including windows crossing a word boundary.
+ * @pre The window is within source and 1 <= length <= wordBits.
+ * @return The window in the low bits; unused high bits are unspecified.
+ */
+[[nodiscard]] constexpr Word extract(const std::span<const Word> source,
+                                     const std::size_t           offset,
+                                     const std::size_t           length) noexcept
 {
-  const auto shift = offset % wordBits;
-  auto       value = source[offset / wordBits] >> shift;
-  if (length > wordBits - shift)
-    value |= source[offset / wordBits + 1] << (wordBits - shift);
+  const auto wordIndex = offset / wordBits;
+  const auto bitShift  = offset % wordBits;
+
+  // Read the primary word aligned to the right.
+  auto value = source[wordIndex] >> bitShift;
+
+  // If the requested window extends past the current word, pull in the remaining bits
+  // from the next word to form an unbroken bit stream.
+  if (length > wordBits - bitShift) {
+    value |= source[wordIndex + 1] << (wordBits - bitShift);
+  }
   return value;
 }
 
-// Source and destination ranges must be disjoint and within their spans.
-inline void copyRange(std::span<const Word> source, std::span<Word> target,
-                      std::size_t sourceOffset, std::size_t destinationOffset,
-                      std::size_t length) noexcept
+/**
+ * @brief Copies a bit slice while preserving bits outside the destination range.
+ * @param source Source storage words.
+ * @param target Destination storage words.
+ * @param sourceOffset First source bit.
+ * @param destinationOffset First destination bit.
+ * @param length Number of bits to copy.
+ * @pre The ranges are disjoint and within their respective spans.
+ */
+inline void copyRange(const std::span<const Word> source, std::span<Word> target,
+                      const std::size_t sourceOffset, const std::size_t destinationOffset,
+                      const std::size_t length) noexcept
 {
-  if (length == 0)
+  if (length == 0) {
     return;
-  const auto shift       = destinationOffset % wordBits;
-  const auto head        = shift == 0 ? 0 : std::min(length, wordBits - shift);
-  const auto whole       = (length - head) / wordBits;
-  const auto tail        = (length - head) % wordBits;
-  const auto from        = sourceOffset + head;
-  const auto to          = destinationOffset + head;
-  const auto sourceShift = from % wordBits;
+  }
 
-  if (head != 0) {
-    const auto mask = tailMask(head) << shift;
-    auto&      word = target[destinationOffset / wordBits];
-    word = (word & ~mask) | ((extract(source, sourceOffset, head) << shift) & mask);
+  // Phase 1: Sub-word Head
+  // If destinationOffset is not word-aligned, write only enough bits to advance
+  // the destination pointer to the start of the next full word boundary.
+  const auto dstShift   = destinationOffset % wordBits;
+  const auto headBits   = dstShift == 0 ? 0 : std::min(length, wordBits - dstShift);
+  const auto wholeWords = (length - headBits) / wordBits;
+  const auto tailBits   = (length - headBits) % wordBits;
+
+  const auto fromBit  = sourceOffset + headBits;
+  const auto toBit    = destinationOffset + headBits;
+  const auto srcShift = fromBit % wordBits;
+
+  if (headBits != 0) {
+    const auto mask = tailMask(headBits) << dstShift;
+    auto&      dest = target[destinationOffset / wordBits];
+    const auto bits = (extract(source, sourceOffset, headBits) << dstShift) & mask;
+    dest            = (dest & ~mask) | bits;
   }
-  const auto* input  = source.data() + from / wordBits;
-  auto*       output = target.data() + to / wordBits;
-  if (sourceShift == 0) {
-    if (whole == 1)
-      *output = *input;
-    else
-      std::copy_n(input, whole, output);
+
+  const auto* input  = source.data() + (fromBit / wordBits);
+  auto*       output = target.data() + (toBit / wordBits);
+
+  // Phase 2: Whole Words Body
+  // If source and destination happen to share the same bit alignment, we can bypass
+  // bit-shifting entirely and use native word-aligned block copies.
+  if (srcShift == 0) {
+    std::copy_n(input, wholeWords, output);
   } else {
-    for (std::size_t word = 0; word < whole; ++word)
-      output[word] =
-          (input[word] >> sourceShift) | (input[word + 1] << (wordBits - sourceShift));
+    // Unaligned transfer: stitch adjacent source words together (funnel shift).
+    for (std::size_t i = 0; i < wholeWords; ++i) {
+      output[i] = (input[i] >> srcShift) | (input[i + 1] << (wordBits - srcShift));
+    }
   }
-  if (tail != 0) {
-    const auto mask = tailMask(tail);
-    output[whole] =
-        (output[whole] & ~mask) | (extract(source, from + whole * wordBits, tail) & mask);
+
+  // Phase 3: Sub-word Tail
+  // Write the remaining fractional bits into the destination word without overwriting
+  // pre-existing bits that lie beyond the copy region.
+  if (tailBits != 0) {
+    const auto mask = tailMask(tailBits);
+    const auto bits = extract(source, fromBit + wholeWords * wordBits, tailBits) & mask;
+    output[wholeWords] = (output[wholeWords] & ~mask) | bits;
   }
 }
 
-// Initialize an exposed tail; only existing low bits are preserved.
-inline void fillTail(std::span<Word> target, std::size_t first, std::size_t last,
-                     Word fill) noexcept
+/**
+ * @brief Fills [first, last), preserving the prefix and clearing final-word padding.
+ * @param target Destination storage words.
+ * @param first First bit to fill.
+ * @param last One past the last logical bit.
+ * @param fill Broadcast fill pattern (zero or allBits).
+ * @pre The interval is within target.
+ */
+inline void fillTail(std::span<Word> target, const std::size_t first,
+                     const std::size_t last, const Word fill) noexcept
 {
-  if (first == last)
+  if (first >= last) {
     return;
+  }
+
   const auto firstWord = first / wordBits;
   const auto lastWord  = (last - 1) / wordBits;
-  const auto firstMask = ~Word{0} << (first % wordBits);
-  if (first % wordBits != 0)
-    target[firstWord] = (target[firstWord] & ~firstMask) | (fill & firstMask);
-  else
+  const auto headMask  = allBits << (first % wordBits);
+
+  // Apply fill pattern to the beginning word, protecting lower existing bits.
+  if (first % wordBits != 0) {
+    target[firstWord] = (target[firstWord] & ~headMask) | (fill & headMask);
+  } else {
     target[firstWord] = fill;
-  if (firstWord != lastWord)
+  }
+
+  // Fill all complete words lying between boundary words.
+  if (firstWord != lastWord) {
     std::fill(target.data() + firstWord + 1, target.data() + lastWord + 1, fill);
+  }
+
+  // Mask off any padding bits extending past `last`.
   target[lastWord] &= tailMask(last);
 }
 
-// Source and target expose the three planes of one logical value. The caller
-// initializes the result and clears its padding after the shift.
+/**
+ * @brief Shifts all storage planes, copying the source when amount is zero.
+ * @param source Source planes.
+ * @param target Destination planes, initialized by the caller.
+ * @param amount Positive for right shifts; negative for left shifts.
+ * @param filler State shifted into the high bits during a right shift.
+ * @param size Logical bit width shared by source and target.
+ * @pre Each plane contains wordsForBits(size) words.
+ * @note Left shifts leave whole vacated words untouched and zero-fill vacated
+ * bits within shifted words. The caller must clear destination padding afterward.
+ */
 template <typename SourcePlanes, typename TargetPlanes>
 void shiftPlanes(const SourcePlanes& source, TargetPlanes& target,
                  const std::ptrdiff_t amount, const State filler,
                  const std::size_t size) noexcept
 {
+  if (size == 0) {
+    return;
+  }
+
+  // Safe magnitude computation avoiding undefined signed integer overflow on PTRDIFF_MIN.
   const auto distance   = amount < 0 ? static_cast<std::size_t>(-(amount + 1)) + 1
                                      : static_cast<std::size_t>(amount);
   const auto wordOffset = distance / wordBits;
   const auto bitOffset  = distance % wordBits;
-  const auto shiftOne   = [&](const Word* sourcePlane, Word* targetPlane,
-                            const std::size_t words, const Word extension) {
-    if (amount > 0) {
-      const auto sourceWord = [&](const std::size_t word) {
-        if (word >= words)
-          return extension;
-        auto bits = sourcePlane[word];
-        if (word == words - 1)
-          bits |= extension & ~tailMask(size);
-        return bits;
-      };
-      for (std::size_t word = 0; word < words; ++word) {
-        targetPlane[word] = sourceWord(word + wordOffset) >> bitOffset;
-        if (bitOffset != 0)
-          targetPlane[word] |= sourceWord(word + wordOffset + 1)
-                               << (wordBits - bitOffset);
+
+  // Performs a right shift on a single plane.
+  // Data shifts from higher indices into lower indices.
+  auto shiftRight = [&](std::span<const Word> src, std::span<Word> dst,
+                        const Word extension) {
+    const auto words = src.size();
+
+    // Source accessor:
+    // 1. Replaces out-of-bounds reads with the plane's state extension pattern.
+    // 2. Erases uninitialized padding in the source's most-significant word with
+    //    `extension` bits before those bits shift downward into visible positions.
+    auto readSourcePadded = [&](const std::size_t idx) -> Word {
+      if (idx >= words) {
+        return extension;
       }
-    } else {
-      for (std::size_t word = wordOffset; word < words; ++word) {
-        targetPlane[word] = sourcePlane[word - wordOffset] << bitOffset;
-        if (bitOffset != 0 && word > wordOffset)
-          targetPlane[word] |=
-              sourcePlane[word - wordOffset - 1] >> (wordBits - bitOffset);
+      auto word = src[idx];
+      if (idx == words - 1) {
+        word |= (extension & ~tailMask(size));
       }
+      return word;
+    };
+
+    // Funnel shift adjacent source words down into the target.
+    for (std::size_t w = 0; w < words; ++w) {
+      Word val = readSourcePadded(w + wordOffset) >> bitOffset;
+      if (bitOffset != 0) {
+        val |= readSourcePadded(w + wordOffset + 1) << (wordBits - bitOffset);
+      }
+      dst[w] = val;
     }
   };
-  [&]<std::size_t... Index>(std::index_sequence<Index...>) {
-    (shiftOne(source[planes[Index]].data(), target[planes[Index]].data(),
-              source[planes[Index]].size(), stateFill(filler, planes[Index])),
-     ...);
+
+  // Performs a left shift on a single plane.
+  // Data shifts from lower indices into higher indices.
+  // Destination words below `wordOffset` are untouched, assuming the caller has
+  // initialized them to zero or filler.
+  auto shiftLeft = [&](std::span<const Word> src, std::span<Word> dst) {
+    const auto words = src.size();
+
+    for (std::size_t w = wordOffset; w < words; ++w) {
+      Word val = src[w - wordOffset] << bitOffset;
+      if (bitOffset != 0 && w > wordOffset) {
+        val |= src[w - wordOffset - 1] >> (wordBits - bitOffset);
+      }
+      dst[w] = val;
+    }
+  };
+
+  // Iterate over all planes defined for the logical representation.
+  [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    auto applyOnePlane = [&](auto idxConstant) {
+      constexpr std::size_t index = idxConstant;
+      constexpr Plane       plane = planes[index];
+
+      const std::span<const Word> src{source[plane].data(), source[plane].size()};
+      const std::span<Word>       dst{target[plane].data(), target[plane].size()};
+
+      if (amount > 0) {
+        shiftRight(src, dst, stateFill(filler, plane));
+      } else {
+        shiftLeft(src, dst);
+      }
+    };
+
+    (applyOnePlane(std::integral_constant<std::size_t, Is>{}), ...);
   }(std::make_index_sequence<planes.size()>{});
 }
+
 }  // namespace SILICON::core::detail

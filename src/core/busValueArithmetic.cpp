@@ -18,19 +18,28 @@
 #include <core/busValueArithmetic.hpp>
 
 #include <algorithm>
+#include <ranges>
 #include <span>
 #include <utility>
 
 #include <utils/num_formatting.hpp>
-#include <utils/ranges_wrapper.hpp>
 
 namespace SILICON::core {
 namespace {
+
   using detail::allBits;
   using detail::BusValueAccess;
   using detail::Word;
   using detail::wordBits;
+
   enum class Bound { lower, upper };
+
+  // When a bus vector contains unknown (X) or high-impedance (Z) bits, it does not
+  // represent a single scalar quantity; it represents a set or range of possible numeric
+  // values:
+  //   Value in [LowerBound, UpperBound]
+  // NumericalBound synthesizes either the lowest or highest possible binary integer
+  // that a partially unknown vector could evaluate to.
   struct NumericalBound {
     std::span<const Word> values;
     std::span<const Word> nonBinary;
@@ -38,76 +47,123 @@ namespace {
     Signedness            signedness;
     Bound                 bound;
     bool                  negative;
-    Word                  word(std::size_t index) const noexcept
+
+    // Materializes the 64-bit slice at `index` corresponding to the chosen extremal
+    // bound.
+    [[nodiscard]] Word word(const std::size_t index) const noexcept
     {
-      const auto extension = negative ? allBits : 0;
-      if (index >= values.size())
+      const auto extension = negative ? allBits : Word{0};
+      if (index >= values.size()) {
         return extension;
+      }
+
       const auto unknown = nonBinary[index];
-      auto       bits    = values[index] & ~unknown;
-      if (bound == Bound::upper)
+      // Start with known bits, zeroing out all positions with unknown values.
+      auto bits = values[index] & ~unknown;
+
+      // To maximize the value (Upper Bound), assume all unknown bits resolve to logic 1.
+      // To minimize the value (Lower Bound), unknown bits remain logic 0.
+      if (bound == Bound::upper) {
         bits |= unknown;
+      }
+
+      // Handle the most-significant word containing the logical sign bit.
       if (index == values.size() - 1) {
         const auto signMask = Word{1} << ((size - 1) % wordBits);
-        if (signedness == Signedness::SIGNED && (unknown & signMask) != 0)
-          bits = bound == Bound::upper ? bits & ~signMask : bits | signMask;
-        bits |= extension & ~detail::tailMask(size);
+
+        // In two's complement, the sign bit carries negative weight (-2^(N-1)):
+        //   - Setting the sign bit to 1 makes the number negative (minimizing it -> Lower
+        //   Bound).
+        //   - Setting the sign bit to 0 makes the number positive (maximizing it -> Upper
+        //   Bound).
+        // If the sign bit is unknown, we invert the standard bound assignment.
+        if (signedness == Signedness::SIGNED && (unknown & signMask) != 0) {
+          bits = (bound == Bound::upper) ? (bits & ~signMask) : (bits | signMask);
+        }
+
+        // Apply sign/zero extension to fill the unused storage padding.
+        bits |= (extension & ~detail::tailMask(size));
       }
       return bits;
     }
   };
-  std::partial_ordering compareBounds(const NumericalBound& left,
-                                      const NumericalBound& right, std::size_t words)
+
+  // Compares two bounds lexicographically from most-significant word to least-significant
+  // word.
+  [[nodiscard]] std::partial_ordering compareBounds(const NumericalBound& left,
+                                                    const NumericalBound& right,
+                                                    const std::size_t     words) noexcept
   {
-    if (left.negative != right.negative)
+    if (left.negative != right.negative) {
       return left.negative ? std::partial_ordering::less : std::partial_ordering::greater;
+    }
+
     for (std::size_t word = words; word-- > 0;) {
-      const auto a = left.word(word), b = right.word(word);
-      if (a != b)
+      const auto a = left.word(word);
+      const auto b = right.word(word);
+      if (a != b) {
         return a < b ? std::partial_ordering::less : std::partial_ordering::greater;
+      }
     }
     return std::partial_ordering::equivalent;
   }
+
   struct WordSum {
     Word  value;
     State carry;
   };
-  WordSum addBinaryWord(Word left, Word right, State carry) noexcept
+
+  // Hardware acceleration fast-path: computes 64 bits of pure binary addition with carry
+  // using native CPU integer arithmetic, avoiding single-bit simulation loops.
+  [[nodiscard]] WordSum addBinaryWord(const Word left, const Word right,
+                                      const State carry) noexcept
   {
     const auto sum       = left + right;
-    const auto withCarry = sum + (carry == State::HIGH);
-    return {withCarry, sum < left || withCarry < sum ? State::HIGH : State::LOW};
+    const auto withCarry = sum + (carry == State::HIGH ? 1 : 0);
+    const bool overflow  = (sum < left) || (withCarry < sum);
+    return {withCarry, overflow ? State::HIGH : State::LOW};
   }
-  WordSum negateBinaryWord(Word value, State carry) noexcept
+
+  // Fast-path 64-bit binary two's complement inversion: ~value + carry.
+  [[nodiscard]] WordSum negateBinaryWord(const Word value, const State carry) noexcept
   {
     const auto inverted = ~value;
-    const auto sum      = inverted + (carry == State::HIGH);
+    const auto sum      = inverted + (carry == State::HIGH ? 1 : 0);
     return {sum, sum < inverted ? State::HIGH : State::LOW};
   }
+
+  // Fallback bit-by-bit full-adder loop for 64-bit slices containing meta-states (X, Z,
+  // E). Applies standard full-adder logic over Kleene multi-valued logic:
+  //   Sum   = A ^ B ^ Carry
+  //   Carry = (A & B) | (Carry & (A ^ B))
   State addScalarWord(const BusValue& a, const BusValue& b, BusValue& result,
-                      std::size_t word, State carry, Word& errorBits)
+                      const std::size_t word, State carry, Word& errorBits)
   {
     const auto end = std::min(result.size(), (word + 1) * wordBits);
     for (std::size_t bit = word * wordBits; bit < end; ++bit) {
+      // Structural error states poison the rest of the ripple chain.
       if (carry == State::ERROR) {
-        errorBits |= allBits << (bit % wordBits);
+        errorBits |= (allBits << (bit % wordBits));
         break;
       }
       const State left      = bit < a.size() ? a[bit] : State::LOW;
       const State right     = bit < b.size() ? b[bit] : State::LOW;
       const auto  propagate = left ^ right;
-      result[bit]           = propagate ^ carry;
-      carry                 = (left && right) || (carry && propagate);
+
+      result[bit] = propagate ^ carry;
+      carry       = (left && right) || (carry && propagate);
     }
     return carry;
   }
-  State negateScalarWord(const BusValue& n, BusValue& result, std::size_t word,
+
+  // Fallback bit-by-bit two's complement negation loop for slices containing meta-states.
+  State negateScalarWord(const BusValue& n, BusValue& result, const std::size_t word,
                          State carry, Word& errorBits)
   {
     const auto end = std::min(n.size(), (word + 1) * wordBits);
     for (std::size_t bit = word * wordBits; bit < end; ++bit) {
       if (carry == State::ERROR) {
-        errorBits |= allBits << (bit % wordBits);
+        errorBits |= (allBits << (bit % wordBits));
         break;
       }
       const auto inverted = !n[bit];
@@ -116,10 +172,12 @@ namespace {
     }
     return carry;
   }
+
 }  // namespace
 
 BusValue operator+(const BusValue& a, const BusValue& b)
 {
+  // Allocate width + 1 to hold the eventual carry-out without loss of precision.
   const auto width = std::max(a.size(), b.size()) + 1;
   BusValue   result(width);
   State      carry = State::LOW;
@@ -128,16 +186,21 @@ BusValue operator+(const BusValue& a, const BusValue& b)
   const auto aPlanes      = BusValueAccess::planes(a);
   const auto bPlanes      = BusValueAccess::planes(b);
 
+  // Hybrid Word/Bit Ripple Addition:
+  // Words with purely binary inputs (0 or 1) execute via native 64-bit integer addition.
+  // Words contaminated by X, Z, or E fall back to 3-valued bit-level simulation.
   for (std::size_t word = 0; word < resultPlanes.size(); ++word) {
     if (carry == State::ERROR) {
       resultPlanes.nonBinary[word] = allBits;
       continue;
     }
-    const auto leftNonBinary  = word < aPlanes.size() ? aPlanes.nonBinary[word] : 0;
-    const auto rightNonBinary = word < bPlanes.size() ? bPlanes.nonBinary[word] : 0;
+
+    const auto leftNonBinary  = word < aPlanes.size() ? aPlanes.nonBinary[word] : Word{0};
+    const auto rightNonBinary = word < bPlanes.size() ? bPlanes.nonBinary[word] : Word{0};
+
     if ((leftNonBinary | rightNonBinary) == 0 && carry != State::UNKNOWN) {
-      const auto left          = word < aPlanes.size() ? aPlanes.value[word] : 0;
-      const auto right         = word < bPlanes.size() ? bPlanes.value[word] : 0;
+      const auto left          = word < aPlanes.size() ? aPlanes.value[word] : Word{0};
+      const auto right         = word < bPlanes.size() ? bPlanes.value[word] : Word{0};
       const auto sum           = addBinaryWord(left, right, carry);
       resultPlanes.value[word] = sum.value;
       carry                    = sum.carry;
@@ -146,6 +209,7 @@ BusValue operator+(const BusValue& a, const BusValue& b)
 
     carry = addScalarWord(a, b, result, word, carry, resultPlanes.nonBinary[word]);
   }
+
   BusValueAccess::clearPadding(result);
   return result;
 }
@@ -153,7 +217,8 @@ BusValue operator+(const BusValue& a, const BusValue& b)
 BusValue twosComplement(const BusValue& n)
 {
   BusValue result(n.size());
-  State    carry = State::HIGH;
+  // Initial carry-in is 1, satisfying -n = ~n + 1.
+  State carry = State::HIGH;
 
   const auto nPlanes      = BusValueAccess::planes(n);
   auto       resultPlanes = BusValueAccess::planes(result);
@@ -163,14 +228,18 @@ BusValue twosComplement(const BusValue& n)
       resultPlanes.nonBinary[word] = allBits;
       continue;
     }
+
+    // Fast-path: negate pure binary words directly with ALU operations.
     if (nPlanes.nonBinary[word] == 0 && carry != State::UNKNOWN) {
       const auto sum           = negateBinaryWord(nPlanes.value[word], carry);
       resultPlanes.value[word] = sum.value;
       carry                    = sum.carry;
       continue;
     }
+
     carry = negateScalarWord(n, result, word, carry, resultPlanes.nonBinary[word]);
   }
+
   BusValueAccess::clearPadding(result);
   return result;
 }
@@ -178,48 +247,72 @@ BusValue twosComplement(const BusValue& n)
 std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
                               const Signedness signedness)
 {
-  if (lhs.empty() || rhs.empty() || lhs.hasErrors() || rhs.hasErrors())
+  // A structural error in either bus destroys total ordering immediately.
+  if (lhs.empty() || rhs.empty() || lhs.hasErrors() || rhs.hasErrors()) {
     return std::partial_ordering::unordered;
+  }
 
-  const auto width    = std::max(lhs.size(), rhs.size());
-  const auto words    = detail::wordsForBits(width);
-  const auto endpoint = [signedness](const BusValue& value, Bound bound) {
+  const auto width = std::max(lhs.size(), rhs.size());
+  const auto words = detail::wordsForBits(width);
+
+  // Helper resolving a bus to its scalar numeric bounds: [min, max].
+  const auto endpoint = [signedness](const BusValue& value, const Bound bound) {
     const State sign   = value.back();
     const auto  planes = BusValueAccess::planes(value);
-    const bool  negative =
+
+    // If the sign bit is unknown, the minimum bound treats it as negative (1),
+    // and the maximum bound treats it as positive (0).
+    const bool negative =
         signedness == Signedness::SIGNED
         && (sign == State::HIGH
             || ((sign == State::UNKNOWN || sign == State::HIGH_IMPEDANCE)
                 && bound == Bound::lower));
+
     return NumericalBound{planes.value, planes.nonBinary, value.size(), signedness,
                           bound,        negative};
   };
+
+  // Interval Order Test:
+  // 1. If lhs.min > rhs.max, then lhs > rhs for all possible resolutions.
   const auto lowerVsUpper =
       compareBounds(endpoint(lhs, Bound::lower), endpoint(rhs, Bound::upper), words);
-  if (lowerVsUpper == std::partial_ordering::greater)
+  if (lowerVsUpper == std::partial_ordering::greater) {
     return std::partial_ordering::greater;
+  }
+
+  // 2. If lhs.max < rhs.min, then lhs < rhs for all possible resolutions.
   const auto upperVsLower =
       compareBounds(endpoint(lhs, Bound::upper), endpoint(rhs, Bound::lower), words);
-  if (upperVsLower == std::partial_ordering::less)
+  if (upperVsLower == std::partial_ordering::less) {
     return std::partial_ordering::less;
+  }
+
+  // 3. If both endpoints match exactly, the two intervals have collapsed to identical
+  // scalars.
   if (lowerVsUpper == std::partial_ordering::equivalent
-      && upperVsLower == std::partial_ordering::equivalent)
+      && upperVsLower == std::partial_ordering::equivalent) {
     return std::partial_ordering::equivalent;
+  }
+
+  // 4. Otherwise, the intervals overlap: ordering is indeterminate.
   return std::partial_ordering::unordered;
 }
 
 BusValue shift(const BusValue& v, const ptrdiff_t amount, const Signedness signedness)
 {
-  if (v.empty() || amount == 0)
+  if (v.empty() || amount == 0) {
     return v;
+  }
 
+  // Arithmetic right shift reproduces the sign bit; logical shifts fill with 0.
   const State filler =
-      amount > 0 && signedness == Signedness::SIGNED ? v.back() : State::LOW;
-  // Avoid negating PTRDIFF_MIN and adding a large signed offset to an index.
+      (amount > 0 && signedness == Signedness::SIGNED) ? v.back() : State::LOW;
+
   const auto distance = amount < 0 ? static_cast<std::size_t>(-(amount + 1)) + 1
                                    : static_cast<std::size_t>(amount);
-  if (distance >= v.size())
+  if (distance >= v.size()) {
     return BusValue(v.size(), filler);
+  }
 
   BusValue result(v.size());
   auto     resultPlanes = BusValueAccess::planes(result);
@@ -230,62 +323,80 @@ BusValue shift(const BusValue& v, const ptrdiff_t amount, const Signedness signe
 
 BusValue multiply(const BusValue& a, const BusValue& b, const Signedness signedness)
 {
-  if (a.empty() || b.empty())
-    throw std::invalid_argument("BusValue multiplication arguments can't be empty");
+  if (a.empty() || b.empty()) {
+    throw std::invalid_argument("Multiplication operands cannot be empty");
+  }
 
-  if (a.size() > BusValue::max_size() - b.size())
-    throw std::length_error("BusValue product exceeds packed storage limit");
+  if (a.size() > BusValue::max_size() - b.size()) {
+    throw std::length_error("Product width exceeds storage capacity");
+  }
+
   const auto width = a.size() + b.size();
+
+  // Fast-path: When all wires are deterministic binary, bypass gate simulation
+  // and evaluate via arbitrary-precision binary integer arithmetic.
   if (a.isBinary() && b.isBinary()) {
     const BigInt product =
         integerFromBusValue(a, signedness) * integerFromBusValue(b, signedness);
     return busValueFromInteger(product, width);
   }
 
+  // Multi-state Shift-and-Add (Baugh-Wooley structure):
+  // Accumulates partial products while maintaining multi-valued Kleene logic.
   const auto aExtension = (signedness == Signedness::SIGNED) ? a.back() : State::LOW;
   auto       aExtended  = a;
   aExtended.resize(width, aExtension);
 
-  BusValue res(width, State::LOW);
+  BusValue accumulator(width, State::LOW);
 
-  for (auto [index, s] : b | SILICON::views::enumerate) {
-    // If s is LOW then the partial sum would be 0 and can be ignored
-    if (s == State::LOW)
+  for (auto [index, bitState] : std::views::enumerate(b)) {
+    // 0 is the annihilator for AND: partial product is strictly 0 and contributes
+    // nothing.
+    if (bitState == State::LOW) {
       continue;
+    }
 
-    // The partial sum bit is 1 iff both operands bit are 1 (follow and semantics)
-    const auto intermediateResult = aExtended & s;
+    // Gating: computes partial product word (aExtended & bitState).
+    // If bitState is UNKNOWN, the entire partial product degrades to UNKNOWN.
+    const auto intermediate = aExtended & bitState;
+    auto       partial      = shift(intermediate, -static_cast<ptrdiff_t>(index));
 
-    // Calculate the partial sum
-    auto partial = shift(intermediateResult, -index);
-
-    // In two's complement, the sign bit has negative weight.
-    const bool isSignBit = index == static_cast<long>(b.size() - 1);
-    if (signedness == Signedness::SIGNED && isSignBit)
+    // Two's complement correction: the sign bit has negative numeric weight (-2^(N-1)).
+    // Therefore, the final partial product must be subtracted (added via two's
+    // complement).
+    const bool isSignBit = (index == static_cast<std::ptrdiff_t>(b.size() - 1));
+    if (signedness == Signedness::SIGNED && isSignBit) {
       partial = twosComplement(partial);
+    }
 
-    res = res + partial;
-    res.resize(width);
+    accumulator = accumulator + partial;
+    accumulator.resize(width);
   }
 
-  return res;
+  return accumulator;
 }
 
 std::pair<BusValue, BusValue> divide(const BusValue& a, const BusValue& b,
-                                     Signedness signedness)
+                                     const Signedness signedness)
 {
-  if (a.empty() || b.empty())
-    throw std::invalid_argument("BusValue division arguments can't be empty");
+  if (a.empty() || b.empty()) {
+    throw std::invalid_argument("Division operands cannot be empty");
+  }
 
-  if (b.isZero())
-    throw std::invalid_argument("BusValue division by 0");
+  if (b.isZero()) {
+    throw std::invalid_argument("Division by zero in BusValue arithmetic");
+  }
 
-  if (a.hasErrors() || b.hasErrors())
+  // Errors and unknowns poison the entire quotient/remainder.
+  if (a.hasErrors() || b.hasErrors()) {
     return {BusValue(a.size(), State::ERROR), BusValue(b.size(), State::ERROR)};
+  }
 
-  if (a.hasUnknowns() || b.hasUnknowns())
+  if (a.hasUnknowns() || b.hasUnknowns()) {
     return {BusValue(a.size(), State::UNKNOWN), BusValue(b.size(), State::UNKNOWN)};
+  }
 
+  // Binary fast path.
   const BigInt dividend = integerFromBusValue(a, signedness);
   const BigInt divisor  = integerFromBusValue(b, signedness);
 

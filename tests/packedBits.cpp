@@ -77,16 +77,72 @@ TEST(LogicWordTest, ClassificationExcludesReservedEncodings)
   }
 }
 
+TEST(LogicWordTest, ScalarAndPackedOperatorsMatchTruthTables)
+{
+  using enum State;
+  constexpr std::array states{LOW, HIGH, UNKNOWN, ERROR, HIGH_IMPEDANCE};
+  constexpr State      andTable[5][5] = {{LOW, LOW, LOW, ERROR, LOW},
+                                         {LOW, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {LOW, UNKNOWN, UNKNOWN, ERROR, UNKNOWN},
+                                         {ERROR, ERROR, ERROR, ERROR, ERROR},
+                                         {LOW, UNKNOWN, UNKNOWN, ERROR, UNKNOWN}};
+  constexpr State      orTable[5][5]  = {{LOW, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {HIGH, HIGH, HIGH, ERROR, HIGH},
+                                         {UNKNOWN, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {ERROR, ERROR, ERROR, ERROR, ERROR},
+                                         {UNKNOWN, HIGH, UNKNOWN, ERROR, UNKNOWN}};
+  constexpr State      xorTable[5][5] = {{LOW, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {HIGH, LOW, UNKNOWN, ERROR, UNKNOWN},
+                                         {UNKNOWN, UNKNOWN, UNKNOWN, ERROR, UNKNOWN},
+                                         {ERROR, ERROR, ERROR, ERROR, ERROR},
+                                         {UNKNOWN, UNKNOWN, UNKNOWN, ERROR, UNKNOWN}};
+  constexpr std::array notTable{HIGH, LOW, UNKNOWN, ERROR, UNKNOWN};
+
+  LogicWord a{}, b{};
+  for (std::size_t bit = 0; bit < wordBits; ++bit) {
+    const auto i     = (bit / states.size()) % states.size();
+    const auto j     = bit % states.size();
+    const auto mask  = Word{1} << bit;
+    const auto left  = LogicWord::fromState(states[i]);
+    const auto right = LogicWord::fromState(states[j]);
+    EXPECT_EQ(left.stateAt(bit), states[i]);
+    a.nonBinary |= left.nonBinary & mask;
+    a.special |= left.special & mask;
+    a.value |= left.value & mask;
+    b.nonBinary |= right.nonBinary & mask;
+    b.special |= right.special & mask;
+    b.value |= right.value & mask;
+
+    EXPECT_EQ(states[i] && states[j], andTable[i][j]);
+    EXPECT_EQ(states[i] || states[j], orTable[i][j]);
+    EXPECT_EQ(states[i] ^ states[j], xorTable[i][j]);
+    EXPECT_EQ(!states[i], notTable[i]);
+  }
+
+  const auto andResult = a & b;
+  const auto orResult  = a | b;
+  const auto xorResult = a ^ b;
+  const auto notResult = a.inverted();
+  for (std::size_t bit = 0; bit < wordBits; ++bit) {
+    const auto i = (bit / states.size()) % states.size();
+    const auto j = bit % states.size();
+    EXPECT_EQ(andResult.stateAt(bit), andTable[i][j]);
+    EXPECT_EQ(orResult.stateAt(bit), orTable[i][j]);
+    EXPECT_EQ(xorResult.stateAt(bit), xorTable[i][j]);
+    EXPECT_EQ(notResult.stateAt(bit), notTable[i]);
+  }
+}
+
 TEST(PackedBitsTest, WordCountRoundsUpPartialWords)
 {
-  for (const auto [size, words] : {std::pair{std::size_t{0}, std::size_t{0}},
-                                   std::pair{std::size_t{1}, std::size_t{1}},
-                                   std::pair{std::size_t{63}, std::size_t{1}},
-                                   std::pair{std::size_t{64}, std::size_t{1}},
-                                   std::pair{std::size_t{65}, std::size_t{2}},
-                                   std::pair{std::size_t{128}, std::size_t{2}},
-                                   std::pair{std::size_t{129}, std::size_t{3}},
-                                   std::pair{std::size_t{1024}, std::size_t{16}}})
+  for (const auto& [size, words] : {std::pair{std::size_t{0}, std::size_t{0}},
+                                    std::pair{std::size_t{1}, std::size_t{1}},
+                                    std::pair{std::size_t{63}, std::size_t{1}},
+                                    std::pair{std::size_t{64}, std::size_t{1}},
+                                    std::pair{std::size_t{65}, std::size_t{2}},
+                                    std::pair{std::size_t{128}, std::size_t{2}},
+                                    std::pair{std::size_t{129}, std::size_t{3}},
+                                    std::pair{std::size_t{1024}, std::size_t{16}}})
     EXPECT_EQ(wordsForBits(size), words);
 }
 

@@ -16,9 +16,11 @@
  */
 
 #pragma once
-#include <core/packedBits.hpp>
 #include <memory>
 #include <stdexcept>
+
+#include <core/packedBits.hpp>
+
 namespace SILICON::core::detail {
 // Owns one allocation shared by three planes, or one inline word per plane.
 // Size and the active union member travel together to preserve the 32-byte layout.
