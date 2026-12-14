@@ -370,7 +370,7 @@ public:
   BusValue& operator&=(const State state) noexcept
   {
     for (size_type word = 0; word < storage.usedWords(); ++word)
-      writeLogicWord(word, readLogicWord(word).masked(state));
+      writeLogicWord(word, (readLogicWord(word) & detail::LogicWord::fromState(state)));
     storage.clearPadding();
     return *this;
   }
@@ -437,7 +437,7 @@ public:
   {
     const auto planes = readPlanes();
     for (size_type word = 0; word < planes.size(); ++word)
-      if (planes.nonBinary[word] != 0)
+      if (planes[detail::Plane::nonBinary][word] != 0)
         return false;
     return true;
   }
@@ -447,7 +447,9 @@ public:
   {
     const auto planes = readPlanes();
     for (size_type word = 0; word < planes.size(); ++word)
-      if ((planes.nonBinary[word] | planes.special[word] | planes.value[word]) != 0)
+      if ((planes[detail::Plane::nonBinary][word] | planes[detail::Plane::special][word]
+           | planes[detail::Plane::value][word])
+          != 0)
         return false;
     return true;
   }
@@ -456,7 +458,7 @@ public:
   {
     const auto planes = readPlanes();
     for (size_type word = 0; word < planes.size(); ++word)
-      if (planes[word].unknowns() != 0)
+      if (planes[word].unknownOrFloating() != 0)
         return true;
     return false;
   }

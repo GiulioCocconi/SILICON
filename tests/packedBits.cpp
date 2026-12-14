@@ -15,9 +15,11 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <concepts>
-#include <core/logicWord.hpp>
+#include <core/busValueArithmetic.hpp>
 #include <core/packedBits.hpp>
+#include <functional>
 #include <gtest/gtest.h>
 #include <random>
 
@@ -28,14 +30,12 @@ TEST(PackedBitsTest, RangeCopyPreservesSurroundingBitsAtEveryAlignment)
 {
   std::mt19937_64     random(230);
   std::array<Word, 6> source;
-  for (auto& word : source)
-    word = random();
+  std::ranges::generate(source, std::ref(random));
   for (std::size_t from = 0; from < wordBits; ++from)
     for (std::size_t to = 0; to < wordBits; ++to)
       for (std::size_t length : {0, 1, 63, 64, 65, 129}) {
         std::array<Word, 6> target;
-        for (auto& word : target)
-          word = random();
+        std::ranges::generate(target, std::ref(random));
         auto expected = target;
         for (std::size_t bit = 0; bit < length; ++bit) {
           const auto mask = Word{1} << ((to + bit) % wordBits);
@@ -72,21 +72,77 @@ TEST(LogicWordTest, ClassificationExcludesReservedEncodings)
                          stateFill(state, Plane::special),
                          stateFill(state, Plane::value)};
     EXPECT_EQ(word.errors(), state == State::ERROR ? allBits : 0);
-    EXPECT_EQ(word.unknowns(),
+    EXPECT_EQ(word.unknownOrFloating(),
               (state == State::UNKNOWN || state == State::HIGH_IMPEDANCE) ? allBits : 0);
+  }
+}
+
+TEST(LogicWordTest, ScalarAndPackedOperatorsMatchTruthTables)
+{
+  using enum State;
+  constexpr std::array states{LOW, HIGH, UNKNOWN, ERROR, HIGH_IMPEDANCE};
+  constexpr State      andTable[5][5] = {{LOW, LOW, LOW, ERROR, LOW},
+                                         {LOW, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {LOW, UNKNOWN, UNKNOWN, ERROR, UNKNOWN},
+                                         {ERROR, ERROR, ERROR, ERROR, ERROR},
+                                         {LOW, UNKNOWN, UNKNOWN, ERROR, UNKNOWN}};
+  constexpr State      orTable[5][5]  = {{LOW, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {HIGH, HIGH, HIGH, ERROR, HIGH},
+                                         {UNKNOWN, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {ERROR, ERROR, ERROR, ERROR, ERROR},
+                                         {UNKNOWN, HIGH, UNKNOWN, ERROR, UNKNOWN}};
+  constexpr State      xorTable[5][5] = {{LOW, HIGH, UNKNOWN, ERROR, UNKNOWN},
+                                         {HIGH, LOW, UNKNOWN, ERROR, UNKNOWN},
+                                         {UNKNOWN, UNKNOWN, UNKNOWN, ERROR, UNKNOWN},
+                                         {ERROR, ERROR, ERROR, ERROR, ERROR},
+                                         {UNKNOWN, UNKNOWN, UNKNOWN, ERROR, UNKNOWN}};
+  constexpr std::array notTable{HIGH, LOW, UNKNOWN, ERROR, UNKNOWN};
+
+  LogicWord a{}, b{};
+  for (std::size_t bit = 0; bit < wordBits; ++bit) {
+    const auto i     = (bit / states.size()) % states.size();
+    const auto j     = bit % states.size();
+    const auto mask  = Word{1} << bit;
+    const auto left  = LogicWord::fromState(states[i]);
+    const auto right = LogicWord::fromState(states[j]);
+    EXPECT_EQ(left.stateAt(bit), states[i]);
+    a.nonBinary |= left.nonBinary & mask;
+    a.special |= left.special & mask;
+    a.value |= left.value & mask;
+    b.nonBinary |= right.nonBinary & mask;
+    b.special |= right.special & mask;
+    b.value |= right.value & mask;
+
+    EXPECT_EQ(states[i] && states[j], andTable[i][j]);
+    EXPECT_EQ(states[i] || states[j], orTable[i][j]);
+    EXPECT_EQ(states[i] ^ states[j], xorTable[i][j]);
+    EXPECT_EQ(!states[i], notTable[i]);
+  }
+
+  const auto andResult = a & b;
+  const auto orResult  = a | b;
+  const auto xorResult = a ^ b;
+  const auto notResult = a.inverted();
+  for (std::size_t bit = 0; bit < wordBits; ++bit) {
+    const auto i = (bit / states.size()) % states.size();
+    const auto j = bit % states.size();
+    EXPECT_EQ(andResult.stateAt(bit), andTable[i][j]);
+    EXPECT_EQ(orResult.stateAt(bit), orTable[i][j]);
+    EXPECT_EQ(xorResult.stateAt(bit), xorTable[i][j]);
+    EXPECT_EQ(notResult.stateAt(bit), notTable[i]);
   }
 }
 
 TEST(PackedBitsTest, WordCountRoundsUpPartialWords)
 {
-  for (const auto [size, words] : {std::pair{std::size_t{0}, std::size_t{0}},
-                                   std::pair{std::size_t{1}, std::size_t{1}},
-                                   std::pair{std::size_t{63}, std::size_t{1}},
-                                   std::pair{std::size_t{64}, std::size_t{1}},
-                                   std::pair{std::size_t{65}, std::size_t{2}},
-                                   std::pair{std::size_t{128}, std::size_t{2}},
-                                   std::pair{std::size_t{129}, std::size_t{3}},
-                                   std::pair{std::size_t{1024}, std::size_t{16}}})
+  for (const auto& [size, words] : {std::pair{std::size_t{0}, std::size_t{0}},
+                                    std::pair{std::size_t{1}, std::size_t{1}},
+                                    std::pair{std::size_t{63}, std::size_t{1}},
+                                    std::pair{std::size_t{64}, std::size_t{1}},
+                                    std::pair{std::size_t{65}, std::size_t{2}},
+                                    std::pair{std::size_t{128}, std::size_t{2}},
+                                    std::pair{std::size_t{129}, std::size_t{3}},
+                                    std::pair{std::size_t{1024}, std::size_t{16}}})
     EXPECT_EQ(wordsForBits(size), words);
 }
 
@@ -104,6 +160,16 @@ TEST(PackedBitsTest, ExtractReadsFinalPartialWordWithoutSentinel)
     }
 }
 
+template <class View>
+concept WritableLogicPlanes = requires(View view) { view.set(0, LogicWord{}); };
+
+static_assert(std::copyable<LogicPlanes>);
+static_assert(std::copyable<ConstLogicPlanes>);
+static_assert(std::convertible_to<LogicPlanes, ConstLogicPlanes>);
+static_assert(!std::convertible_to<ConstLogicPlanes, LogicPlanes>);
+static_assert(WritableLogicPlanes<LogicPlanes>);
+static_assert(!WritableLogicPlanes<ConstLogicPlanes>);
+
 TEST(LogicPlanesTest, ExposesWordsAndPropagatesConstness)
 {
   std::array<Word, 2> nonBinary{allBits, 0};
@@ -120,9 +186,11 @@ TEST(LogicPlanesTest, ExposesWordsAndPropagatesConstness)
   EXPECT_EQ(nonBinary[1], allBits);
   EXPECT_EQ(special[1], 0);
   EXPECT_EQ(value[1], allBits);
-  const ConstLogicPlanes constPlanes{nonBinary, special, value};
-  static_assert(std::same_as<decltype(constPlanes.nonBinary), std::span<const Word>>);
-  static_assert(std::same_as<decltype(planes.nonBinary), std::span<Word>>);
+  const auto             copied      = planes;
+  const ConstLogicPlanes constPlanes = copied;
+  static_assert(
+      std::same_as<decltype(constPlanes[Plane::nonBinary]), std::span<const Word>>);
+  static_assert(std::same_as<decltype(planes[Plane::nonBinary]), std::span<Word>>);
   const auto constSecond = constPlanes[std::size_t{1}];
   EXPECT_EQ(constSecond.nonBinary, allBits);
   EXPECT_EQ(constSecond.special, 0);
@@ -143,49 +211,29 @@ TEST(PackedBitsTest, DecodeStateInvertsEveryEncodingAtEveryBit)
   }
 }
 
-TEST(PackedBitsTest, ShiftPlanesMatchesPerBitReference)
+TEST(PackedBitsTest, ShiftsPreserveRawEncodingsAtEveryDistance)
 {
-  for (const auto sourceState : {State::LOW, State::HIGH, State::UNKNOWN, State::ERROR}) {
-    for (const auto size :
-         {std::size_t{1}, std::size_t{2}, std::size_t{63}, std::size_t{64},
-          std::size_t{65}, std::size_t{127}, std::size_t{128}}) {
-      std::array<std::array<Word, 2>, 3> source{};
-      for (std::size_t bit = 0; bit < size; ++bit) {
-        const auto state =
-            static_cast<State>((std::to_underlying(sourceState) + bit) % 8);
-        for (const auto plane : planes)
-          source[std::to_underlying(plane)][bit / wordBits] |=
-              stateFill(state, plane) & (Word{1} << (bit % wordBits));
-      }
-      const auto  words = wordsForBits(size);
-      LogicPlanes sourcePlanes{std::span{source[0]}.first(words),
-                               std::span{source[1]}.first(words),
-                               std::span{source[2]}.first(words)};
-      for (const auto filler : {State::LOW, State::HIGH, State::UNKNOWN, State::ERROR}) {
-        for (auto amount = -static_cast<std::ptrdiff_t>(size) + 1;
-             amount < static_cast<std::ptrdiff_t>(size); ++amount) {
-          std::array<std::array<Word, 2>, 3> target{};
-          LogicPlanes targetPlanes{std::span{target[0]}.first(words),
-                                   std::span{target[1]}.first(words),
-                                   std::span{target[2]}.first(words)};
-          shiftPlanes(sourcePlanes, targetPlanes, amount, filler, size);
-          for (std::size_t bit = 0; bit < size; ++bit) {
-            const auto sourceBit = static_cast<std::ptrdiff_t>(bit) + amount;
-            auto       expected  = amount > 0 ? filler : State::LOW;
-            if (sourceBit >= 0 && sourceBit < static_cast<std::ptrdiff_t>(size)) {
-              const auto index = static_cast<std::size_t>(sourceBit);
-              expected =
-                  decodeState(source[0][index / wordBits], source[1][index / wordBits],
-                              source[2][index / wordBits], index % wordBits);
-            }
-            const auto mask = Word{1} << (bit % wordBits);
-            for (const auto plane : planes)
-              ASSERT_EQ(target[std::to_underlying(plane)][bit / wordBits] & mask,
-                        stateFill(expected, plane) & mask)
-                  << "amount=" << amount << " bit=" << bit
-                  << " plane=" << std::to_underlying(plane);
-          }
+  for (const std::size_t size : {1, 2, 63, 64, 65, 127, 128, 129}) {
+    BusValue source(size);
+    for (std::size_t bit = 0; bit < size; ++bit)
+      source[bit] = static_cast<State>(bit % 8);
+    for (const auto filler :
+         {State::LOW, State::HIGH, State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
+      source.back() = filler;
+      for (auto amount = -static_cast<std::ptrdiff_t>(size) + 1;
+           amount < static_cast<std::ptrdiff_t>(size); ++amount) {
+        const auto result = shift(source, amount, Signedness::SIGNED);
+        for (std::size_t bit = 0; bit < size; ++bit) {
+          const auto  from     = static_cast<std::ptrdiff_t>(bit) + amount;
+          const State expected = from >= 0 && from < static_cast<std::ptrdiff_t>(size)
+                                     ? static_cast<State>(source[from])
+                                 : amount > 0 ? filler
+                                              : State::LOW;
+          ASSERT_EQ(result[bit], expected) << "amount=" << amount << " bit=" << bit;
         }
+        const auto view = BusValueAccess::planes(result);
+        for (const auto plane : planes)
+          EXPECT_EQ(view[plane].back() & ~tailMask(size), 0);
       }
     }
   }
