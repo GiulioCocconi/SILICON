@@ -26,7 +26,8 @@
 using namespace SILICON::core;
 
 namespace {
-constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR,
+                            State::HIGH_IMPEDANCE};
 
 BusValue randomValue(std::size_t width, std::mt19937_64& random)
 {
@@ -98,9 +99,9 @@ TEST(MemoryStorageTest, RandomWritesMatchPerCellStorageAcrossAllAlignments)
   }
 }
 
-TEST(MemoryStorageTest, AllThreeEncodingBitsRoundTripIncludingReservedZ)
+TEST(MemoryStorageTest, AllThreeEncodingBitsRoundTrip)
 {
-  // These are storage tests, not logic operations on undefined states.
+  // Storage preserves all eight encodings, including the three reserved patterns.
   for (std::size_t width : {1, 7, 63, 64, 65, 129}) {
     MemoryStorage packed(width, 67);
     for (unsigned encoding = 0; encoding < 8; ++encoding) {

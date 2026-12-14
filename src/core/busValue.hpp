@@ -18,21 +18,17 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <compare>
 #include <concepts>
 #include <cstddef>
-#include <cstdint>
 #include <initializer_list>
 #include <iterator>
-#include <limits>
-#include <memory>
+#include <ranges>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
 
 #include <boost/stl_interfaces/iterator_interface.hpp>
-#include <boost/stl_interfaces/reverse_iterator.hpp>
 
 #include <core/logicWord.hpp>
 #include <core/packedStorage.hpp>
@@ -44,16 +40,12 @@ namespace detail {
   struct BusValueAccess;
 }
 
-/**
- * @brief LSB-first logic value with non-binary, special and value bitplanes.
+/** LSB-first packed logic value; up to 64 states are stored inline.
  *
- * Mutable elements are proxies, not State references. Iterators are random
- * access but not contiguous. Structural changes invalidate iterators/proxies.
- * Writes to different elements may share a word and require external synchronization.
- * Element access on temporaries returns State values to avoid dangling proxies.
- * Up to 64 states are inline; larger values share one allocation across all planes.
- * Shrinking into the inline range releases heap storage; reserve() can retain a
- * larger allocation while growing a small value.
+ * Mutable elements are proxies, and iterators are random access, not contiguous.
+ * Structural changes invalidate proxies and iterators. Access on temporaries
+ * returns State values. Writes to separate elements may share a storage word
+ * and require external synchronization.
  */
 class BusValue {
 private:
@@ -61,52 +53,50 @@ private:
 
   [[nodiscard]] State readState(const std::size_t index) const noexcept
   {
-    const auto word = index / detail::wordBits;
-    const auto bit  = index % detail::wordBits;
-    return detail::decodeState(storage.plane(detail::Plane::nonBinary)[word],
-                               storage.plane(detail::Plane::special)[word],
-                               storage.plane(detail::Plane::value)[word], bit);
+    return storage.view()[index / detail::wordBits].stateAt(index % detail::wordBits);
   }
 
   void writeState(const std::size_t index, const State state) noexcept
   {
+    const auto view = storage.view();
     const auto word = index / detail::wordBits;
     const auto mask = detail::Word{1} << (index % detail::wordBits);
-    for (auto p : detail::planes) {
-      auto& target = storage.plane(p)[word];
+    for (const auto p : detail::planes) {
+      auto& target = view[p][word];
       target       = (target & ~mask) | (detail::stateFill(state, p) & mask);
     }
   }
 
-  detail::LogicWord readLogicWord(std::size_t word) const noexcept
-  {
-    return {storage.plane(detail::Plane::nonBinary)[word],
-            storage.plane(detail::Plane::special)[word],
-            storage.plane(detail::Plane::value)[word]};
-  }
-  void writeLogicWord(std::size_t word, detail::LogicWord value) noexcept
-  {
-    storage.plane(detail::Plane::nonBinary)[word] = value.nonBinary;
-    storage.plane(detail::Plane::special)[word]   = value.special;
-    storage.plane(detail::Plane::value)[word]     = value.value;
-  }
-  [[nodiscard]] detail::ConstLogicPlanes readPlanes() const noexcept
-  {
-    return {storage.usedPlane(detail::Plane::nonBinary),
-            storage.usedPlane(detail::Plane::special),
-            storage.usedPlane(detail::Plane::value)};
-  }
   void requireSameWidth(const BusValue& other) const
   {
-    if (size() != other.size())
-      throw std::invalid_argument("BusValue logical operand widths must match");
+    if (size() != other.size()) {
+      throw std::invalid_argument("BusValue operands must have matching bit widths");
+    }
   }
-  void copyRangeTo(BusValue& destination, std::size_t sourceOffset,
-                   std::size_t destinationOffset, std::size_t length) const noexcept
+
+  BusValue& transformWords(const BusValue& other, const auto operation)
   {
-    for (auto p : detail::planes)
-      detail::copyRange(storage.usedPlane(p), destination.storage.usedPlane(p),
-                        sourceOffset, destinationOffset, length);
+    requireSameWidth(other);
+    const auto target = storage.view();
+    const auto source = other.storage.view();
+    for (std::size_t word = 0; word < target.size(); ++word)
+      target.set(word, operation(target[word], source[word]));
+    return *this;
+  }
+
+  BusValue& transformWords(const auto operation) noexcept
+  {
+    const auto target = storage.view();
+    for (std::size_t word = 0; word < target.size(); ++word)
+      target.set(word, operation(target[word]));
+    storage.clearPadding();
+    return *this;
+  }
+
+  BusValue(const detail::PackedStorage& source, const std::size_t offset,
+           const std::size_t length)
+    : storage(source, offset, length)
+  {
   }
 
   friend struct detail::BusValueAccess;
@@ -118,21 +108,22 @@ public:
   using difference_type = std::ptrdiff_t;
   using const_reference = State;
 
+  // Lvalue proxy reference mediating access to 3 distinct bit-plane locations.
   class reference {
   private:
     BusValue* owner;
     size_type index;
 
   public:
-    reference(BusValue& owner, const size_type index) noexcept
+    constexpr reference(BusValue& owner, const size_type index) noexcept
       : owner(&owner), index(index)
     {
     }
+
     reference(const reference&) = default;
 
-    operator State() const noexcept { return owner->readState(index); }
+    [[nodiscard]] operator State() const noexcept { return owner->readState(index); }
 
-    // Const assignment also allows writes through temporary iterator proxies.
     const reference& operator=(const State state) const noexcept
     {
       owner->writeState(index, state);
@@ -152,8 +143,6 @@ public:
     }
   };
 
-  // Boost also derives the iterator traits, including the legacy input category
-  // required when dereferencing returns a value or proxy rather than an lvalue.
   template <bool IsConst>
   class Iterator : public boost::stl_interfaces::iterator_interface<
                        std::random_access_iterator_tag, State,
@@ -166,7 +155,7 @@ public:
     friend class BusValue;
     template <bool> friend class Iterator;
 
-    Iterator(Owner* owner, const std::ptrdiff_t position) noexcept
+    constexpr Iterator(Owner* owner, const std::ptrdiff_t position) noexcept
       : owner(owner), position(position)
     {
     }
@@ -176,52 +165,64 @@ public:
 
     template <bool OtherConst>
       requires(IsConst && !OtherConst)
-    Iterator(const Iterator<OtherConst>& other) noexcept
+    constexpr Iterator(const Iterator<OtherConst>& other) noexcept
       : owner(other.owner), position(other.position)
     {
     }
 
-    auto operator*() const noexcept { return (*owner)[static_cast<size_type>(position)]; }
+    [[nodiscard]] auto operator*() const noexcept
+    {
+      return (*owner)[static_cast<size_type>(position)];
+    }
+
     Iterator& operator+=(const difference_type offset) noexcept
     {
       position += offset;
       return *this;
     }
+
     template <bool OtherConst>
-    difference_type operator-(const Iterator<OtherConst>& other) const noexcept
+    [[nodiscard]] constexpr difference_type
+    operator-(const Iterator<OtherConst>& other) const noexcept
     {
       return position - other.position;
     }
+
     template <bool OtherConst>
-    bool operator==(const Iterator<OtherConst>& other) const noexcept
+    [[nodiscard]] constexpr bool
+    operator==(const Iterator<OtherConst>& other) const noexcept
     {
       return owner == other.owner && position == other.position;
     }
+
     template <bool OtherConst>
-    std::strong_ordering operator<=>(const Iterator<OtherConst>& other) const noexcept
+    [[nodiscard]] constexpr std::strong_ordering
+    operator<=>(const Iterator<OtherConst>& other) const noexcept
     {
       return position <=> other.position;
     }
-    friend State iter_move(const Iterator& iterator) noexcept
+
+    [[nodiscard]] friend constexpr State iter_move(const Iterator& iterator) noexcept
     {
       return static_cast<State>(*iterator);
     }
   };
 
-  using iterator               = Iterator<false>;
-  using const_iterator         = Iterator<true>;
-  using reverse_iterator       = boost::stl_interfaces::reverse_iterator<iterator>;
-  using const_reverse_iterator = boost::stl_interfaces::reverse_iterator<const_iterator>;
+  using iterator       = Iterator<false>;
+  using const_iterator = Iterator<true>;
 
   BusValue() noexcept = default;
+
   explicit BusValue(const size_type size, const State fill = State::LOW) : BusValue()
   {
     assign(size, fill);
   }
+
   BusValue(const std::initializer_list<State> states)
     : BusValue(states.begin(), states.end())
   {
   }
+
   template <std::input_iterator Input, std::sentinel_for<Input> Sentinel>
     requires std::convertible_to<std::iter_reference_t<Input>, State>
   BusValue(Input first, Sentinel last) : BusValue()
@@ -230,274 +231,205 @@ public:
       resize(static_cast<size_type>(last - first));
       std::ranges::copy(first, last, iterator{this, 0});
     } else {
-      for (; first != last; ++first)
+      for (; first != last; ++first) {
         push_back(static_cast<State>(*first));
+      }
     }
-  }
-
-  ~BusValue()                              = default;
-  BusValue(const BusValue&)                = default;
-  BusValue& operator=(const BusValue&)     = default;
-  BusValue(BusValue&&) noexcept            = default;
-  BusValue& operator=(BusValue&&) noexcept = default;
-  BusValue& operator=(const std::initializer_list<State> states)
-  {
-    assign(states);
-    return *this;
   }
 
   [[nodiscard]] static constexpr size_type max_size() noexcept
   {
     return detail::PackedStorage::max_size();
   }
+
   [[nodiscard]] size_type size() const noexcept { return storage.size(); }
   [[nodiscard]] bool      empty() const noexcept { return storage.size() == 0; }
 
-  // Only mutable lvalues produce proxies; const& also accepts temporaries.
-  State     operator[](const size_type index) const& noexcept { return readState(index); }
-  reference operator[](const size_type index) & noexcept { return {*this, index}; }
-  auto      at(this auto&& self, const size_type index)
+  // --- Element Access via C++23 Deducing This ---
+
+  [[nodiscard]] State operator[](const size_type index) const& noexcept
   {
-    if (index >= self.storage.size())
-      throw std::out_of_range("BusValue index out of range");
-    return std::forward_like<decltype(self)>(self)[index];
+    return readState(index);
   }
-  auto front(this auto&& self) noexcept
+
+  [[nodiscard]] reference operator[](const size_type index) & noexcept
+  {
+    return {*this, index};
+  }
+
+  decltype(auto) front(this auto&& self) noexcept
   {
     return std::forward_like<decltype(self)>(self)[0];
   }
-  auto back(this auto&& self) noexcept
+
+  decltype(auto) back(this auto&& self) noexcept
   {
     return std::forward_like<decltype(self)>(self)[self.storage.size() - 1];
   }
 
+  // --- Iterators ---
+
   auto begin(this auto&& self) noexcept
   {
-    return Iterator<std::is_const_v<std::remove_reference_t<decltype(self)>>>{&self, 0};
+    using Self = decltype(self);
+    return Iterator<std::is_const_v<std::remove_reference_t<Self>>>{&self, 0};
   }
+
   auto end(this auto&& self) noexcept
   {
     return self.begin() + static_cast<difference_type>(self.storage.size());
   }
-  auto rbegin(this auto&& self) noexcept
-  {
-    return boost::stl_interfaces::make_reverse_iterator(self.end());
-  }
-  auto rend(this auto&& self) noexcept
-  {
-    return boost::stl_interfaces::make_reverse_iterator(self.begin());
-  }
-  const_iterator         cbegin() const noexcept { return begin(); }
-  const_iterator         cend() const noexcept { return end(); }
-  const_reverse_iterator crbegin() const noexcept { return rbegin(); }
-  const_reverse_iterator crend() const noexcept { return rend(); }
 
-  void reserve(size_type size) { storage.reserve(size); }
-  void resize(size_type size, State fill = State::LOW) { storage.resize(size, fill); }
-  void push_back(State state) { storage.push_back(state); }
-  void pop_back() { storage.pop_back(); }
+  // --- Storage Management ---
+
+  void reserve(const size_type size) { storage.reserve(size); }
+  void resize(const size_type size, const State fill = State::LOW)
+  {
+    storage.resize(size, fill);
+  }
+  void push_back(const State state) { storage.push_back(state); }
   void clear() noexcept { storage.clear(); }
-  void assign(size_type size, State state) { storage.assign(size, state); }
-  template <std::input_iterator Input, std::sentinel_for<Input> Sentinel>
-    requires std::convertible_to<std::iter_reference_t<Input>, State>
-  void assign(Input first, Sentinel last)
-  {
-    BusValue replacement(first, last);
-    swap(replacement);
-  }
-  void assign(const std::initializer_list<State> states)
-  {
-    assign(states.begin(), states.end());
-  }
-  void swap(BusValue& other) noexcept
-  {
-    if (this == &other)
-      return;
-    BusValue previous(std::move(other));
-    other = std::move(*this);
-    *this = std::move(previous);
-  }
-  friend void swap(BusValue& a, BusValue& b) noexcept { a.swap(b); }
+  void assign(const size_type size, const State state) { storage.assign(size, state); }
 
-  /** Copy an LSB-first subrange, retaining all three encoding bits per state. */
+  /** Extracts an independent packed subrange. */
   [[nodiscard]] BusValue slice(const size_type offset, const size_type length) const
   {
-    if (offset > storage.size() || length > storage.size() - offset)
-      throw std::out_of_range("BusValue slice out of range");
-    BusValue result;
-    if (length == 0)
-      return result;
-    result.reserve(length);
-    result.storage.setInitializedSize(length);
-    if (length <= detail::wordBits) {
-      for (auto p : detail::planes)
-        result.storage.usedPlane(p)[0] =
-            detail::extract(storage.usedPlane(p), offset, length)
-            & detail::tailMask(length);
-    } else {
-      // Interior words are overwritten in bulk. Initialize only the partial
-      // tail, whose high padding bits the range copy deliberately preserves.
-      if (length % detail::wordBits != 0)
-        for (auto p : detail::planes)
-          result.storage.usedPlane(p)[result.storage.usedWords() - 1] = 0;
-      copyRangeTo(result, offset, 0, length);
-    }
-    return result;
+    return BusValue(storage, offset, length);
   }
 
-  /** Replace a subrange without allocation or changing bits outside it. */
+  /** Replaces value.size() states starting at offset. */
   void replace(const size_type offset, const BusValue& value)
   {
-    if (offset > storage.size() || value.size() > storage.size() - offset)
-      throw std::out_of_range("BusValue replacement out of range");
-    // The only valid self-replacement covers the whole value at offset zero.
-    if (this != &value)
-      value.copyRangeTo(*this, 0, offset, value.size());
+    storage.replace(offset, value.storage);
   }
 
-  /** Elementwise logic; binary operands must have equal widths.
-   *  Compound operations reuse storage and support aliasing. All five
-   *  defined State encodings have logical semantics.
-   */
   BusValue& operator&=(const BusValue& other)
   {
-    requireSameWidth(other);
-    for (size_type word = 0; word < storage.usedWords(); ++word)
-      writeLogicWord(word, readLogicWord(word) & other.readLogicWord(word));
-    return *this;
+    return transformWords(other, [](auto a, auto b) { return a & b; });
   }
-  /** Broadcast a state across the bus without constructing a mask value. */
+
   BusValue& operator&=(const State state) noexcept
   {
-    for (size_type word = 0; word < storage.usedWords(); ++word)
-      writeLogicWord(word, (readLogicWord(word) & detail::LogicWord::fromState(state)));
-    storage.clearPadding();
-    return *this;
+    const auto operand = detail::LogicWord::fromState(state);
+    return transformWords([operand](auto word) { return word & operand; });
   }
+
   BusValue& operator|=(const BusValue& other)
   {
-    requireSameWidth(other);
-    for (size_type word = 0; word < storage.usedWords(); ++word)
-      writeLogicWord(word, readLogicWord(word) | other.readLogicWord(word));
-    return *this;
+    return transformWords(other, [](auto a, auto b) { return a | b; });
   }
+
   BusValue& operator^=(const BusValue& other)
   {
-    requireSameWidth(other);
-    for (size_type word = 0; word < storage.usedWords(); ++word)
-      writeLogicWord(word, readLogicWord(word) ^ other.readLogicWord(word));
-    return *this;
+    return transformWords(other, [](auto a, auto b) { return a ^ b; });
   }
+
   BusValue& invert() noexcept
   {
-    for (size_type word = 0; word < storage.usedWords(); ++word)
-      writeLogicWord(word, readLogicWord(word).inverted());
-    storage.clearPadding();
-    return *this;
+    return transformWords([](auto word) { return word.inverted(); });
   }
+
+  // --- Non-Member Logic Operators ---
 
   [[nodiscard]] friend BusValue operator&(BusValue lhs, const BusValue& rhs)
   {
     lhs &= rhs;
     return lhs;
   }
+
   [[nodiscard]] friend BusValue operator&(BusValue lhs, const State rhs) noexcept
   {
     lhs &= rhs;
     return lhs;
   }
+
   [[nodiscard]] friend BusValue operator|(BusValue lhs, const BusValue& rhs)
   {
     lhs |= rhs;
     return lhs;
   }
+
   [[nodiscard]] friend BusValue operator^(BusValue lhs, const BusValue& rhs)
   {
     lhs ^= rhs;
     return lhs;
   }
+
   [[nodiscard]] friend BusValue operator!(BusValue value) noexcept
   {
     value.invert();
     return value;
   }
 
-  bool operator==(const BusValue& other) const noexcept
+  [[nodiscard]] bool operator==(const BusValue& other) const noexcept
   {
     return storage == other.storage;
   }
-  std::strong_ordering operator<=>(const BusValue& other) const noexcept
+
+  [[nodiscard]] std::strong_ordering operator<=>(const BusValue& other) const noexcept
   {
     return std::lexicographical_compare_three_way(begin(), end(), other.begin(),
                                                   other.end());
   }
 
-  /** True when every state is LOW or HIGH; true for an empty value. */
+  // --- Signal Classifications ---
+
+  // True if every wire is deterministic binary (0 or 1), enabling native ALU fast-paths.
   [[nodiscard]] bool isBinary() const noexcept
   {
-    const auto planes = readPlanes();
-    for (size_type word = 0; word < planes.size(); ++word)
-      if (planes[detail::Plane::nonBinary][word] != 0)
-        return false;
-    return true;
+    const auto planes = storage.view();
+    return std::ranges::all_of(planes[detail::Plane::nonBinary],
+                               [](const auto word) { return word == 0; });
   }
 
-  /** True when every state is exactly LOW; true for an empty value. */
+  // True if every wire is strictly logic 0.
   [[nodiscard]] bool isZero() const noexcept
   {
-    const auto planes = readPlanes();
-    for (size_type word = 0; word < planes.size(); ++word)
-      if ((planes[detail::Plane::nonBinary][word] | planes[detail::Plane::special][word]
-           | planes[detail::Plane::value][word])
-          != 0)
-        return false;
-    return true;
+    const auto planes = storage.view();
+    return std::ranges::all_of(std::views::iota(size_type{0}, planes.size()),
+                               [planes](const auto word) {
+                                 return (planes[detail::Plane::nonBinary][word]
+                                         | planes[detail::Plane::special][word]
+                                         | planes[detail::Plane::value][word])
+                                        == 0;
+                               });
   }
 
+  // Includes UNKNOWN and HIGH_IMPEDANCE, excluding ERROR.
   [[nodiscard]] bool hasUnknowns() const noexcept
   {
-    const auto planes = readPlanes();
-    for (size_type word = 0; word < planes.size(); ++word)
-      if (planes[word].unknownOrFloating() != 0)
-        return true;
-    return false;
+    const auto planes = storage.view();
+    return std::ranges::any_of(
+        std::views::iota(size_type{0}, planes.size()),
+        [planes](const auto word) { return planes[word].unknownOrFloating() != 0; });
   }
 
   [[nodiscard]] bool hasHighImpedance() const noexcept
   {
-    const auto planes = readPlanes();
-    for (size_type word = 0; word < planes.size(); ++word)
-      if (planes[word].highImpedance() != 0)
-        return true;
-    return false;
+    const auto planes = storage.view();
+    return std::ranges::any_of(
+        std::views::iota(size_type{0}, planes.size()),
+        [planes](const auto word) { return planes[word].highImpedance() != 0; });
   }
 
   [[nodiscard]] bool hasErrors() const noexcept
   {
-    const auto planes = readPlanes();
-    for (size_type word = 0; word < planes.size(); ++word)
-      if (planes[word].errors() != 0)
-        return true;
-    return false;
+    const auto planes = storage.view();
+    return std::ranges::any_of(
+        std::views::iota(size_type{0}, planes.size()),
+        [planes](const auto word) { return planes[word].errors() != 0; });
   }
 };
 
 namespace detail {
 
-  // Narrow internal access for value-level operations that work on packed words.
+  // Bulk writers must leave final-word padding clear before publishing a value.
   struct BusValueAccess {
-    [[nodiscard]] static ConstLogicPlanes planes(const BusValue& value) noexcept
+    [[nodiscard]] static auto planes(auto& value) noexcept
     {
-      return {value.storage.usedPlane(Plane::nonBinary),
-              value.storage.usedPlane(Plane::special),
-              value.storage.usedPlane(Plane::value)};
+      return value.storage.view();
     }
-    [[nodiscard]] static LogicPlanes planes(BusValue& value) noexcept
-    {
-      return {value.storage.usedPlane(Plane::nonBinary),
-              value.storage.usedPlane(Plane::special),
-              value.storage.usedPlane(Plane::value)};
-    }
+
     static void clearPadding(BusValue& value) noexcept { value.storage.clearPadding(); }
   };
 

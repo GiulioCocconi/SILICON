@@ -36,13 +36,7 @@ namespace SILICON::core {
 struct BusValueStorageTestAccess {
   static std::span<const std::uint64_t> plane(const BusValue& value, std::size_t index)
   {
-    return {value.storage.plane(static_cast<detail::Plane>(index)),
-            value.storage.usedWords()};
-  }
-  static std::span<const std::uint64_t> usedPlane(const BusValue& value,
-                                                  std::size_t     index)
-  {
-    return value.storage.usedPlane(static_cast<detail::Plane>(index));
+    return value.storage.view()[static_cast<detail::Plane>(index)];
   }
   static bool        dynamic(const BusValue& value) { return value.storage.isDynamic(); }
   static std::size_t capacityWords(const BusValue& value)
@@ -84,7 +78,6 @@ static_assert(std::permutable<BusValue::iterator>);
 static_assert(std::convertible_to<BusValue::iterator, BusValue::const_iterator>);
 static_assert(!std::convertible_to<BusValue::const_iterator, BusValue::iterator>);
 static_assert(std::same_as<decltype(BusValue{}[0]), State>);
-static_assert(std::same_as<decltype(BusValue{}.at(0)), State>);
 static_assert(std::same_as<decltype(BusValue{}.front()), State>);
 static_assert(std::same_as<decltype(BusValue{}.back()), State>);
 
@@ -251,11 +244,9 @@ TEST(PackedBusValueTest, TemporaryElementAccessReturnsIndependentStates)
   const auto first   = busValueFromBits("XE").front();
   const auto last    = busValueFromBits("XE").back();
   const auto indexed = busValueFromBits("XE")[0];
-  const auto checked = busValueFromBits("XE").at(1);
   EXPECT_EQ(first, E);
   EXPECT_EQ(last, X);
   EXPECT_EQ(indexed, E);
-  EXPECT_EQ(checked, X);
 }
 
 TEST(PackedBusValueTest, ResizeClearsDiscardedBitsAndDefaultsToLow)
@@ -298,18 +289,16 @@ TEST(PackedBusValueTest, ConstructionAssignmentAndMovesPreserveValues)
   moved.resize(65, E);
   expectValue(moved, std::vector<State>(65, E));
 
-  value.assign(value.begin() + 1, value.end());
+  value = BusValue(value.begin() + 1, value.end());
   EXPECT_EQ(value, (BusValue{H, X, E}));
-  value.assign({L, E});
+  value = {L, E};
   value = {X, H};
   value.assign(65, X);
   expectValue(value, std::vector<State>(65, X));
-  value.pop_back();
+  value.resize(value.size() - 1);
   EXPECT_EQ(value.size(), 64);
-  value.at(63) = H;
-  EXPECT_EQ(std::as_const(value).at(63), H);
-  EXPECT_THROW((void)value.at(64), std::out_of_range);
-  EXPECT_THROW((void)std::as_const(value).at(64), std::out_of_range);
+  value[63] = H;
+  EXPECT_EQ(std::as_const(value)[63], H);
 }
 
 TEST(PackedBusValueTest, ComparisonUsesLogicalOrderAndLength)
@@ -453,12 +442,12 @@ TEST(PackedBusValueTest, UsedPlaneTracksLogicalWordsNotReservedCapacity)
 {
   BusValue value(65, H);
   value.reserve(4096);
-  EXPECT_EQ(BusValueStorageTestAccess::usedPlane(value, 0).size(), 2);
+  EXPECT_EQ(BusValueStorageTestAccess::plane(value, 0).size(), 2);
   EXPECT_GT(BusValueStorageTestAccess::capacityWords(value), 2);
   value.resize(1, X);
-  EXPECT_EQ(BusValueStorageTestAccess::usedPlane(value, 2).size(), 1);
+  EXPECT_EQ(BusValueStorageTestAccess::plane(value, 2).size(), 1);
   value.clear();
-  EXPECT_TRUE(BusValueStorageTestAccess::usedPlane(value, 1).empty());
+  EXPECT_TRUE(BusValueStorageTestAccess::plane(value, 1).empty());
 }
 
 TEST(PackedBusValueTest, IsZeroRequiresEveryStateLow)
@@ -535,13 +524,13 @@ TEST(PackedBusValueTest, CopyMoveAndSwapAcrossStorageModes)
       EXPECT_FALSE(BusValueStorageTestAccess::dynamic(source));
       expectValue(destination, std::vector<State>(sourceWidth, X));
       source.resize(destinationWidth, H);
-      swap(source, destination);
+      std::swap(source, destination);
       expectValue(source, std::vector<State>(sourceWidth, X));
       expectValue(destination, std::vector<State>(destinationWidth, H));
       auto* alias = &source;
       source      = *alias;
       source      = std::move(*alias);
-      source.swap(*alias);
+      std::swap(source, *alias);
       expectValue(source, std::vector<State>(sourceWidth, X));
     }
   }
