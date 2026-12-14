@@ -151,6 +151,7 @@ namespace {
     return !a.owner_before(b) && !b.owner_before(a);
   }
 
+  // Z releases a driver; conflicting active levels resolve to X, not E.
   State resolve(const State a, const State b)
   {
     if (a == State::ERROR || b == State::ERROR)

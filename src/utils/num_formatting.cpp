@@ -257,7 +257,7 @@ BusValue busValueFromInteger(const BigInt& value, const std::size_t width)
     return result;
 
   const BigInt bitPattern = value & ((BigInt{1} << width) - 1);
-  const auto   words      = detail::BusValueAccess::planes(result).value;
+  const auto   words      = detail::BusValueAccess::planes(result)[detail::Plane::value];
   boost::multiprecision::export_bits(bitPattern, words.data(), detail::wordBits, false);
   return result;
 }
@@ -270,7 +270,7 @@ BigInt integerFromBusValue(const BusValue& value, const Signedness signedness)
   if (!value.isBinary())
     throw std::invalid_argument("Bus values must contain only 0 or 1 to form an integer");
 
-  const auto words = detail::BusValueAccess::planes(value).value;
+  const auto words = detail::BusValueAccess::planes(value)[detail::Plane::value];
   BigInt     result;
   boost::multiprecision::import_bits(result, words.data(), words.data() + words.size(),
                                      detail::wordBits, false);

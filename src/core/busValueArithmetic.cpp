@@ -130,21 +130,24 @@ BusValue operator+(const BusValue& a, const BusValue& b)
 
   for (std::size_t word = 0; word < resultPlanes.size(); ++word) {
     if (carry == State::ERROR) {
-      resultPlanes.nonBinary[word] = allBits;
+      resultPlanes[detail::Plane::nonBinary][word] = allBits;
       continue;
     }
-    const auto leftNonBinary  = word < aPlanes.size() ? aPlanes.nonBinary[word] : 0;
-    const auto rightNonBinary = word < bPlanes.size() ? bPlanes.nonBinary[word] : 0;
+    const auto leftNonBinary =
+        word < aPlanes.size() ? aPlanes[detail::Plane::nonBinary][word] : 0;
+    const auto rightNonBinary =
+        word < bPlanes.size() ? bPlanes[detail::Plane::nonBinary][word] : 0;
     if ((leftNonBinary | rightNonBinary) == 0 && carry != State::UNKNOWN) {
-      const auto left          = word < aPlanes.size() ? aPlanes.value[word] : 0;
-      const auto right         = word < bPlanes.size() ? bPlanes.value[word] : 0;
-      const auto sum           = addBinaryWord(left, right, carry);
-      resultPlanes.value[word] = sum.value;
-      carry                    = sum.carry;
+      const auto left  = word < aPlanes.size() ? aPlanes[detail::Plane::value][word] : 0;
+      const auto right = word < bPlanes.size() ? bPlanes[detail::Plane::value][word] : 0;
+      const auto sum   = addBinaryWord(left, right, carry);
+      resultPlanes[detail::Plane::value][word] = sum.value;
+      carry                                    = sum.carry;
       continue;
     }
 
-    carry = addScalarWord(a, b, result, word, carry, resultPlanes.nonBinary[word]);
+    carry = addScalarWord(a, b, result, word, carry,
+                          resultPlanes[detail::Plane::nonBinary][word]);
   }
   BusValueAccess::clearPadding(result);
   return result;
@@ -160,16 +163,17 @@ BusValue twosComplement(const BusValue& n)
 
   for (std::size_t word = 0; word < resultPlanes.size(); ++word) {
     if (carry == State::ERROR) {
-      resultPlanes.nonBinary[word] = allBits;
+      resultPlanes[detail::Plane::nonBinary][word] = allBits;
       continue;
     }
-    if (nPlanes.nonBinary[word] == 0 && carry != State::UNKNOWN) {
-      const auto sum           = negateBinaryWord(nPlanes.value[word], carry);
-      resultPlanes.value[word] = sum.value;
-      carry                    = sum.carry;
+    if (nPlanes[detail::Plane::nonBinary][word] == 0 && carry != State::UNKNOWN) {
+      const auto sum = negateBinaryWord(nPlanes[detail::Plane::value][word], carry);
+      resultPlanes[detail::Plane::value][word] = sum.value;
+      carry                                    = sum.carry;
       continue;
     }
-    carry = negateScalarWord(n, result, word, carry, resultPlanes.nonBinary[word]);
+    carry = negateScalarWord(n, result, word, carry,
+                             resultPlanes[detail::Plane::nonBinary][word]);
   }
   BusValueAccess::clearPadding(result);
   return result;
@@ -191,8 +195,12 @@ std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
         && (sign == State::HIGH
             || ((sign == State::UNKNOWN || sign == State::HIGH_IMPEDANCE)
                 && bound == Bound::lower));
-    return NumericalBound{planes.value, planes.nonBinary, value.size(), signedness,
-                          bound,        negative};
+    return NumericalBound{planes[detail::Plane::value],
+                          planes[detail::Plane::nonBinary],
+                          value.size(),
+                          signedness,
+                          bound,
+                          negative};
   };
   const auto lowerVsUpper =
       compareBounds(endpoint(lhs, Bound::lower), endpoint(rhs, Bound::upper), words);
