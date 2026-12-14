@@ -26,7 +26,8 @@
 namespace reference = SILICON::reference;
 
 namespace {
-constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR,
+                            State::HIGH_IMPEDANCE};
 
 void expectArithmetic(const BusValue& a, const BusValue& b, bool product = true)
 {
@@ -45,14 +46,19 @@ void expectArithmetic(const BusValue& a, const BusValue& b, bool product = true)
 }
 }  // namespace
 
-TEST(PackedArithmeticTest, ExhaustiveSmallFourStateValues)
+TEST(PackedArithmeticTest, ExhaustiveSmallFiveStateValues)
 {
   std::vector<BusValue> values{BusValue{}};
+  std::size_t           patterns = 1;
   for (std::size_t width = 1; width <= 3; ++width) {
-    for (std::size_t pattern = 0; pattern < (std::size_t{1} << (width * 2)); ++pattern) {
+    patterns *= states.size();
+    for (std::size_t pattern = 0; pattern < patterns; ++pattern) {
       BusValue value(width);
-      for (std::size_t bit = 0; bit < width; ++bit)
-        value[bit] = states[(pattern >> (bit * 2)) & 3];
+      auto     digits = pattern;
+      for (std::size_t bit = 0; bit < width; ++bit) {
+        value[bit] = states[digits % states.size()];
+        digits /= states.size();
+      }
       values.push_back(value);
     }
   }
@@ -71,9 +77,9 @@ TEST(PackedArithmeticTest, RandomValuesAcrossEveryWordAndTailBoundary)
       a.reserve(1024);
       b.reserve(2048);
       for (std::size_t bit = 0; bit < a.size(); ++bit)
-        a[bit] = states[random() % (kind == 1 ? 4 : 2)];
+        a[bit] = states[random() % (kind == 1 ? states.size() : 2)];
       for (std::size_t bit = 0; bit < b.size(); ++bit)
-        b[bit] = states[random() % (kind == 1 ? 4 : 2)];
+        b[bit] = states[random() % (kind == 1 ? states.size() : 2)];
       if (kind == 2 && !a.empty())
         a[random() % a.size()] = State::UNKNOWN;
       expectArithmetic(a, b, width < 70 || width % 64 == 1);
@@ -93,7 +99,7 @@ TEST(PackedArithmeticTest, CarriesCrossWordsAndRecoverAfterUnknowns)
     a.assign(width, State::UNKNOWN);
     expectArithmetic(a, b, false);
     a.assign(width, State::LOW);
-    for (const State state : {State::UNKNOWN, State::ERROR}) {
+    for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
       for (const std::size_t bit : {std::size_t{0}, width / 2, width - 1}) {
         a[bit] = state;
         expectArithmetic(a, b, false);
@@ -119,7 +125,7 @@ TEST(PackedArithmeticTest, CarriesCrossWordsAndRecoverAfterUnknowns)
   }
 }
 
-TEST(PackedArithmeticTest, PlaneShiftsPreserveFourStatesAndSignedFill)
+TEST(PackedArithmeticTest, PlaneShiftsPreserveFiveStatesAndSignedFill)
 {
   std::mt19937 random(0x5A1F7);
   for (std::size_t width = 0; width < 195; ++width) {
