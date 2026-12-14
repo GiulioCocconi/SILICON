@@ -18,7 +18,6 @@
 #include <core/busValueArithmetic.hpp>
 
 #include <algorithm>
-#include <span>
 #include <utility>
 
 #include <core/busValueNumeric.hpp>
@@ -36,23 +35,22 @@ namespace {
 
   // Synthesizes numeric endpoints word by word without allocating a bus.
   struct NumericalBound {
-    std::span<const Word> values;
-    std::span<const Word> nonBinary;
-    std::size_t           size;
-    Signedness            signedness;
-    Bound                 bound;
-    bool                  negative;
+    detail::ConstLogicPlanes planes;
+    std::size_t              size;
+    Signedness               signedness;
+    Bound                    bound;
+    bool                     negative;
 
     [[nodiscard]] Word word(const std::size_t index) const noexcept
     {
       const auto extension = negative ? allBits : Word{0};
-      if (index >= values.size()) {
+      if (index >= planes.size()) {
         return extension;
       }
 
-      const auto unknown = nonBinary[index];
+      const auto unknown = planes[detail::Plane::nonBinary][index];
       // Start with known bits, zeroing out all positions with unknown values.
-      auto bits = values[index] & ~unknown;
+      auto bits = planes[detail::Plane::value][index] & ~unknown;
 
       // To maximize the value (Upper Bound), assume all unknown bits resolve to logic 1.
       // To minimize the value (Lower Bound), unknown bits remain logic 0.
@@ -61,7 +59,7 @@ namespace {
       }
 
       // Handle the most-significant word containing the logical sign bit.
-      if (index == values.size() - 1) {
+      if (index == planes.size() - 1) {
         const auto signMask = Word{1} << ((size - 1) % wordBits);
 
         // An unknown sign bit has negative weight, reversing its endpoint choice.
@@ -240,12 +238,7 @@ std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
             || ((sign == State::UNKNOWN || sign == State::HIGH_IMPEDANCE)
                 && bound == Bound::lower));
 
-    return NumericalBound{planes[detail::Plane::value],
-                          planes[detail::Plane::nonBinary],
-                          value.size(),
-                          signedness,
-                          bound,
-                          negative};
+    return NumericalBound{planes, value.size(), signedness, bound, negative};
   };
 
   // Interval Order Test:
