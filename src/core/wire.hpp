@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-#include <core/busValueArithmetic.hpp>
+#include <core/busValue.hpp>
 
 namespace SILICON::core {
 

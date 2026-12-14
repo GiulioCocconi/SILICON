@@ -325,3 +325,22 @@ TEST(NumFormattingTest, EnforcesIntegerWidthsAndFormats)
   EXPECT_EQ(parseInteger("0", BusValueFormat::Signed, 1), 0);
   EXPECT_FALSE(parseInteger("1", BusValueFormat::Signed, 1));
 }
+
+TEST(NumFormattingTest, KeepsPrefixesPaddingAndSignedParsingWidths)
+{
+  const auto value = busValueFromBits("1010");
+  EXPECT_EQ(formatValue(value, BusValueFormat::Bin, 8), "0b00001010");
+  EXPECT_EQ(formatValue(value, BusValueFormat::Raw, 8), "1010");
+  EXPECT_EQ(formatValue(value, BusValueFormat::Unsigned, 4), "0010");
+  EXPECT_EQ(formatValue(value, BusValueFormat::Signed, 4), "00-6");
+  EXPECT_EQ(formatValue(busValueFromBits("1Z0X"), BusValueFormat::Bin, 8), "1Z0X");
+  for (const auto text : {"-0", "-1", "-2", "-8", "-42", "-128"}) {
+    const auto   parsed = valueFromStr(text);
+    const BigInt number(text);
+    const BigInt magnitude = -number;
+    const auto   bits = magnitude == 0 ? 1 : boost::multiprecision::msb(magnitude) + 1;
+    EXPECT_EQ(parsed.format, BusValueFormat::Signed);
+    EXPECT_EQ(parsed.value.size(), bits + 1);
+    EXPECT_EQ(integerFromBusValue(parsed.value, Signedness::SIGNED), number);
+  }
+}

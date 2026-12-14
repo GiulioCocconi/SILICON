@@ -1,5 +1,6 @@
 #pragma once
 #include <cassert>
+#include <core/busValueArithmetic.hpp>
 #include <core/gates.hpp>
 #include <core/wire.hpp>
 #include <gtest/gtest.h>

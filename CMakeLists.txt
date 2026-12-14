@@ -88,6 +88,7 @@ set(COMMON_SOURCE_FILES
         ${src_dir}/core/wire.cpp
         ${src_dir}/core/state.cpp
         ${src_dir}/core/packedStorage.cpp
+        ${src_dir}/core/busValueNumeric.cpp
         ${src_dir}/core/busValueArithmetic.cpp
         ${src_dir}/core/io.cpp
         ${src_dir}/core/gates.cpp
@@ -269,8 +270,12 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
     AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
     set_source_files_properties(
             ${src_dir}/utils/num_formatting.cpp
+            ${src_dir}/core/busValueNumeric.cpp
             ${src_dir}/ui/documents/architecture/sislVisualizer.cpp
             PROPERTIES COMPILE_OPTIONS -Wno-error=aggressive-loop-optimizations\;-Wno-error=array-bounds)
+    # The extracted conversions also trigger GCC's cpp_int resize false positive.
+    set_property(SOURCE ${src_dir}/core/busValueNumeric.cpp APPEND
+            PROPERTY COMPILE_OPTIONS -Wno-error=stringop-overflow)
 endif ()
 
 # Emscripten gives a false positive when using EM_ASM constructs (they aren't C++)

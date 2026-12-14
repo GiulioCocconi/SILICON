@@ -17,18 +17,14 @@
 
 #pragma once
 
-#include <core/busValueArithmetic.hpp>
+#include <core/busValueNumeric.hpp>
 
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
 
-#include <boost/multiprecision/cpp_int.hpp>
-
 namespace SILICON::core {
-
-using BigInt = boost::multiprecision::cpp_int;
 
 enum class BusValueFormat { Raw, Signed, Unsigned, Hex, Oct, Bin, Unknown };
 
@@ -77,21 +73,6 @@ parseInteger(std::string_view text, BusValueFormat format, std::size_t bitWidth)
                                                         std::size_t           width);
 
 [[nodiscard]] BusValue maxValueForBusWidth(std::size_t width);
-
-/**
- * @brief Builds an LSB-first BusValue from the low @p width bits of an integer.
- * Negative values use two's complement and sign extension; nonnegative values
- * use zero extension. Values are truncated to @p width bits; zero width is empty.
- */
-[[nodiscard]] BusValue busValueFromInteger(const BigInt& value, std::size_t width);
-
-/**
- * @brief Decodes an LSB-first BusValue as an unsigned arbitrary-precision integer.
- * Empty values yield zero. UNKNOWN, HIGH_IMPEDANCE, or ERROR bits throw
- * std::invalid_argument.
- */
-[[nodiscard]] BigInt integerFromBusValue(const BusValue& value,
-                                         Signedness signedness = Signedness::UNSIGNED);
 
 /** @brief Strictly decodes an MSB-first raw string containing 0, 1, X, Z, or E. */
 [[nodiscard]] BusValue busValueFromBits(std::string_view bits);

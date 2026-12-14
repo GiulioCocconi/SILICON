@@ -18,9 +18,12 @@
 #pragma once
 
 #include <cstddef>
-#include <vector>
 
-#include <core/wire.hpp>
+#include <core/busValue.hpp>
+
+namespace SILICON::core {
+class Bus;
+}
 
 namespace SILICON::wireUtils {
 
