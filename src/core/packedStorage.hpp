@@ -16,9 +16,18 @@
  */
 
 #pragma once
-#include <core/packedBits.hpp>
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <limits>
 #include <memory>
+#include <span>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
+
+#include <core/logicWord.hpp>
+
 namespace SILICON::core::detail {
 // Owns one allocation shared by three planes, or one inline word per plane.
 // Size and the active union member travel together to preserve the 32-byte layout.
@@ -59,28 +68,36 @@ public:
   {
     return isDynamic() ? data.heap.capacity : 1;
   }
+
+  // Active words are initialized, with zero padding in the final word of each
+  // plane. Spare capacity is not part of the view and may be uninitialized.
+  [[nodiscard]] auto view(this auto& self) noexcept
+  {
+    constexpr bool isConst = std::is_const_v<std::remove_reference_t<decltype(self)>>;
+    const auto     words   = self.usedWords();
+    return LogicPlanesView<isConst>{std::span(self.plane(Plane::nonBinary), words),
+                                    std::span(self.plane(Plane::special), words),
+                                    std::span(self.plane(Plane::value), words)};
+  }
+
+private:
   [[nodiscard]] auto* plane(this auto& self, const Plane index) noexcept
   {
     return (self.isDynamic() ? self.data.heap.words : self.data.local.data())
            + std::to_underlying(index) * self.capacityWords();
   }
-  [[nodiscard]] auto usedPlane(this auto& self, const Plane index) noexcept
-  {
-    return std::span(self.plane(index), self.usedWords());
-  }
-
-private:
   void copyWordsTo(Word* destination, const std::size_t stride) const noexcept
   {
     const auto used = usedWords();
     if (used == 0)
       return;
     if (isDynamic() && data.heap.capacity == used && stride == used) {
-      std::copy_n(data.heap.words, used * planeCount, destination);
+      std::ranges::copy(std::span(data.heap.words, used * planeCount), destination);
       return;
     }
+    const auto source = view();
     for (const auto p : planes)
-      std::copy_n(plane(p), used, destination + std::to_underlying(p) * stride);
+      std::ranges::copy(source[p], destination + std::to_underlying(p) * stride);
   }
 
   void replaceHeap(Word* replacement, const std::size_t capacity) noexcept;
@@ -96,6 +113,35 @@ public:
   PackedStorage() noexcept = default;
   ~PackedStorage() { clear(); }
   PackedStorage(const PackedStorage& other) : PackedStorage() { *this = other; }
+  // Extract directly into the new owner's storage, without an intermediate value.
+  PackedStorage(const PackedStorage& source, const size_type offset,
+                const size_type length)
+    : PackedStorage()
+  {
+    if (offset > source.count || length > source.count - offset)
+      throw std::out_of_range("BusValue slice interval out of bounds");
+    if (length == 0)
+      return;
+
+    const auto from = source.view();
+    if (length <= wordBits) {
+      for (const auto p : planes)
+        data.local[std::to_underlying(p)] =
+            extract(from[p], offset, length) & tailMask(length);
+    } else {
+      reserve(length);
+      for (const auto p : planes) {
+        auto target = std::span(plane(p), wordsForBits(length));
+        // copyRange preserves bits outside its range, so initialize the word
+        // containing the new padding before its read-modify-write.
+        if (length % wordBits != 0)
+          target.back() = 0;
+        copyRange(from[p], target, offset, 0, length);
+      }
+    }
+    count = length;
+  }
+
   PackedStorage& operator=(const PackedStorage& other)
   {
     if (this == &other)
@@ -150,22 +196,34 @@ public:
     const auto used = usedWords();
     if (used == 0)
       return true;
-    if (used == 1)
-      return ((plane(Plane::nonBinary)[0] ^ other.plane(Plane::nonBinary)[0])
-              | (plane(Plane::special)[0] ^ other.plane(Plane::special)[0])
-              | (plane(Plane::value)[0] ^ other.plane(Plane::value)[0]))
+    const auto left  = view();
+    const auto right = other.view();
+    if (used == 1) {
+      const auto a = left[std::size_t{0}];
+      const auto b = right[std::size_t{0}];
+      return ((a.nonBinary ^ b.nonBinary) | (a.special ^ b.special) | (a.value ^ b.value))
              == 0;
+    }
     if (isDynamic() && other.isDynamic() && capacityWords() == used
         && other.capacityWords() == used)
-      return std::equal(data.heap.words, data.heap.words + used * planeCount,
-                        other.data.heap.words);
-    for (auto p : planes)
-      if (!std::ranges::equal(usedPlane(p), other.usedPlane(p)))
-        return false;
-    return true;
+      return std::ranges::equal(std::span(data.heap.words, used * planeCount),
+                                std::span(other.data.heap.words, used * planeCount));
+    return std::ranges::all_of(
+        planes, [&](const auto p) { return std::ranges::equal(left[p], right[p]); });
   }
-  // The caller has initialized every logical bit and cleared tail padding.
-  void setInitializedSize(std::size_t size) noexcept { count = size; }
+
+  void replace(const size_type offset, const PackedStorage& source)
+  {
+    if (offset > count || source.count > count - offset)
+      throw std::out_of_range("BusValue replacement exceeds container bounds");
+    if (this == &source)
+      return;
+    const auto from = source.view();
+    const auto to   = view();
+    for (const auto p : planes)
+      copyRange(from[p], to[p], 0, offset, source.count);
+  }
+
   void reserve(const size_type size) { reserveWords(wordCount(size)); }
   void resize(const size_type size, const State fill = State::LOW)
   {
@@ -195,7 +253,6 @@ public:
       throw std::length_error("BusValue size exceeds packed storage limit");
     resize(count + 1, state);
   }
-  void pop_back() { resize(count - 1); }
   void clear() noexcept
   {
     if (isDynamic())
@@ -224,9 +281,12 @@ private:
 public:
   void clearPadding() noexcept
   {
-    if (count != 0 && count % wordBits != 0)
-      for (auto p : planes)
-        usedPlane(p)[usedWords() - 1] &= tailMask(count);
+    if (count != 0 && count % wordBits != 0) {
+      const auto target = view();
+      const auto mask   = tailMask(count);
+      for (const auto p : planes)
+        target[p].back() &= mask;
+    }
   }
 };
 }  // namespace SILICON::core::detail

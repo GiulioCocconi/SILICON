@@ -29,8 +29,8 @@ namespace SILICON::core {
  *
  * BusValue owns the single contiguous allocation and implements packed range
  * transfers. Cells have no objects, allocations or alignment padding of their
- * own. All three State encoding bits round-trip, including the reserved Z
- * encoding; this storage assigns no logic semantics to them.
+ * own. All three State encoding bits round-trip, including Z; this storage assigns no
+ * logic semantics to them.
  */
 class MemoryStorage {
   BusValue    data;
@@ -41,8 +41,10 @@ class MemoryStorage {
   {
     if (wordWidth == 0 || words == 0)
       throw std::invalid_argument("MemoryStorage geometry must be nonzero");
+
     if (words > BusValue::max_size() / wordWidth)
       throw std::length_error("MemoryStorage geometry exceeds packed storage limit");
+
     return wordWidth * words;
   }
 
@@ -50,6 +52,7 @@ class MemoryStorage {
   {
     if (address >= depth)
       throw std::out_of_range("MemoryStorage address out of range");
+
     return address * width;
   }
 
@@ -64,12 +67,14 @@ public:
   // Keep moved-from geometry consistent with the empty BusValue.
   MemoryStorage(const MemoryStorage&)            = default;
   MemoryStorage& operator=(const MemoryStorage&) = default;
+
   MemoryStorage(MemoryStorage&& other) noexcept
     : data(std::move(other.data)),
       width(std::exchange(other.width, 0)),
       depth(std::exchange(other.depth, 0))
   {
   }
+
   MemoryStorage& operator=(MemoryStorage&& other) noexcept
   {
     if (this != &other) {
@@ -92,8 +97,10 @@ public:
   void write(const std::size_t address, const BusValue& value)
   {
     const auto start = offset(address);
+
     if (value.size() != width)
       throw std::invalid_argument("MemoryStorage word widths must match");
+
     data.replace(start, value);
   }
 };

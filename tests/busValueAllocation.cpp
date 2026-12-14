@@ -15,8 +15,8 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <core/busValueArithmetic.hpp>
 #include <core/memoryStorage.hpp>
-#include <core/wire.hpp>
 #include <gtest/gtest.h>
 
 #include <array>
@@ -91,7 +91,7 @@ TEST(BusValueAllocationTest, InlineConstructionCopyAndMoveNeverAllocate)
     BusValue         moved(std::move(copy));
     empty = filled;
     list  = std::move(moved);
-    swap(range, list);
+    std::swap(range, list);
     allocations = tracked.count();
   }
   EXPECT_EQ(allocations, 0);
@@ -110,7 +110,7 @@ TEST(BusValueAllocationTest, WideConstructionAndCopyUseOneAllocationEach)
       BusValue target(std::move(copy));
       BusValue other;
       other = std::move(target);
-      swap(other, value);
+      std::swap(other, value);
       moved = tracked.count();
     }
     EXPECT_EQ(constructed, 1);
@@ -199,9 +199,11 @@ TEST(BusValueAllocationTest, ThrowingInputRangesReleasePartialStorage)
     {
       ArrayAllocations tracked;
       if (sized)
-        EXPECT_THROW(value.assign(throwing.begin(), throwing.end()), std::runtime_error);
+        EXPECT_THROW(value = BusValue(throwing.begin(), throwing.end()),
+                     std::runtime_error);
       else
-        EXPECT_THROW(value.assign(unsized.begin(), unsized.end()), std::runtime_error);
+        EXPECT_THROW(value = BusValue(unsized.begin(), unsized.end()),
+                     std::runtime_error);
       allocations = tracked.count();
       releases    = tracked.releases();
     }

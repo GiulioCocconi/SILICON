@@ -30,6 +30,7 @@
 #include <cmath>
 #include <fstream>
 #include <map>
+#include <ranges>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -93,8 +94,8 @@ namespace {
             if (item.empty())
               return "[] (empty bus value)";
             std::string bits;
-            for (auto it = item.rbegin(); it != item.rend(); ++it)
-              bits += static_cast<char>(*it);
+            for (const auto state : item | std::views::reverse)
+              bits += static_cast<char>(state);
             return "0b" + bits;
           }
         },
@@ -310,7 +311,7 @@ std::vector<Reference> collectReferences(const core::ComponentRegistry& registry
         }
       }
       entry.defaultProperties = configurationProperties(entry, *graphical);
-      entry.previewSize = previewSize(*graphical);
+      entry.previewSize       = previewSize(*graphical);
       result.push_back(std::move(entry));
     } catch (const std::exception& error) {
       throw std::runtime_error(guiType + ": " + error.what());
