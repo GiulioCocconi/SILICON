@@ -205,47 +205,4 @@ inline void fillTail(std::span<Word> target, const std::size_t first,
   target[lastWord] &= tailMask(last);
 }
 
-// Source and target expose the three planes of one logical value. The caller
-// initializes the result and clears its padding after the shift.
-template <typename SourcePlanes, typename TargetPlanes>
-void shiftPlanes(const SourcePlanes& source, TargetPlanes& target,
-                 const std::ptrdiff_t amount, const State filler,
-                 const std::size_t size) noexcept
-{
-  const auto distance   = amount < 0 ? static_cast<std::size_t>(-(amount + 1)) + 1
-                                     : static_cast<std::size_t>(amount);
-  const auto wordOffset = distance / wordBits;
-  const auto bitOffset  = distance % wordBits;
-  const auto shiftOne   = [&](const Word* sourcePlane, Word* targetPlane,
-                            const std::size_t words, const Word extension) {
-    if (amount > 0) {
-      const auto sourceWord = [&](const std::size_t word) {
-        if (word >= words)
-          return extension;
-        auto bits = sourcePlane[word];
-        if (word == words - 1)
-          bits |= extension & ~tailMask(size);
-        return bits;
-      };
-      for (std::size_t word = 0; word < words; ++word) {
-        targetPlane[word] = sourceWord(word + wordOffset) >> bitOffset;
-        if (bitOffset != 0)
-          targetPlane[word] |= sourceWord(word + wordOffset + 1)
-                               << (wordBits - bitOffset);
-      }
-    } else {
-      for (std::size_t word = wordOffset; word < words; ++word) {
-        targetPlane[word] = sourcePlane[word - wordOffset] << bitOffset;
-        if (bitOffset != 0 && word > wordOffset)
-          targetPlane[word] |=
-              sourcePlane[word - wordOffset - 1] >> (wordBits - bitOffset);
-      }
-    }
-  };
-  [&]<std::size_t... Index>(std::index_sequence<Index...>) {
-    (shiftOne(source[planes[Index]].data(), target[planes[Index]].data(),
-              source[planes[Index]].size(), stateFill(filler, planes[Index])),
-     ...);
-  }(std::make_index_sequence<planes.size()>{});
-}
 }  // namespace SILICON::core::detail

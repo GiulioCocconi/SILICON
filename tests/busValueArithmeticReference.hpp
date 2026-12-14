@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <boost/multiprecision/cpp_int.hpp>
 #include <boost/multiprecision/cpp_int/import_export.hpp>
+#include <core/busValueArithmetic.hpp>
 #include <core/wire.hpp>
 #include <core/wireUtils.hpp>
 #include <ranges>
@@ -118,7 +119,7 @@ inline std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
     BusValue max = value;
 
     for (std::size_t i = 0; i < value.size(); ++i) {
-      if (value[i] != State::UNKNOWN)
+      if (value[i] != State::UNKNOWN && value[i] != State::HIGH_IMPEDANCE)
         continue;
 
       const bool isSignBit = signedness == Signedness::SIGNED && i == value.size() - 1;
