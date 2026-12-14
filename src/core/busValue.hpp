@@ -40,15 +40,20 @@ namespace detail {
   struct BusValueAccess;
 }
 
-// Controls numerical interpretation of the most-significant logical bit.
+/** @brief Controls numerical interpretation of the most-significant logical bit. */
 enum class Signedness : bool { UNSIGNED = false, SIGNED = true };
 
-/** LSB-first packed logic value; up to 64 states are stored inline.
+/**
+ * @brief LSB-first packed logic value; up to 64 states are stored inline.
  *
  * Mutable elements are proxies, and iterators are random access, not contiguous.
  * Structural changes invalidate proxies and iterators. Access on temporaries
  * returns State values. Writes to separate elements may share a storage word
  * and require external synchronization.
+ *
+ * Bitwise operations use gate semantics: Z acts as X and E propagates.
+ * Bus-to-bus bitwise operations require equal widths and throw
+ * std::invalid_argument before modifying the destination if widths differ.
  */
 class BusValue {
 private:
@@ -111,7 +116,7 @@ public:
   using difference_type = std::ptrdiff_t;
   using const_reference = State;
 
-  // Lvalue proxy reference mediating access to 3 distinct bit-plane locations.
+  /** @brief Writable element proxy spanning three packed encoding planes. */
   class reference {
   private:
     BusValue* owner;
@@ -294,13 +299,19 @@ public:
   void clear() noexcept { storage.clear(); }
   void assign(const size_type size, const State state) { storage.assign(size, state); }
 
-  /** Extracts an independent packed subrange. */
+  /**
+   * @brief Extracts an independent packed subrange, retaining all encoding bits.
+   * @throws std::out_of_range If [offset, offset + length) exceeds size().
+   */
   [[nodiscard]] BusValue slice(const size_type offset, const size_type length) const
   {
     return BusValue(storage, offset, length);
   }
 
-  /** Replaces value.size() states starting at offset. */
+  /**
+   * @brief Replaces value.size() states starting at @p offset without resizing.
+   * @throws std::out_of_range If @p value does not fit starting at @p offset.
+   */
   void replace(const size_type offset, const BusValue& value)
   {
     storage.replace(offset, value.storage);
@@ -369,6 +380,10 @@ public:
     return storage == other.storage;
   }
 
+  /**
+   * @brief Orders the LSB-first State sequences lexicographically.
+   * @note Use compare() for numerical ordering.
+   */
   [[nodiscard]] std::strong_ordering operator<=>(const BusValue& other) const noexcept
   {
     return std::lexicographical_compare_three_way(begin(), end(), other.begin(),
@@ -377,7 +392,7 @@ public:
 
   // --- Signal Classifications ---
 
-  // True if every wire is deterministic binary (0 or 1), enabling native ALU fast-paths.
+  /** @brief True when every state is LOW or HIGH; true for an empty value. */
   [[nodiscard]] bool isBinary() const noexcept
   {
     const auto planes = storage.view();
@@ -385,7 +400,7 @@ public:
                                [](const auto word) { return word == 0; });
   }
 
-  // True if every wire is strictly logic 0.
+  /** @brief True when every state is LOW; true for an empty value. */
   [[nodiscard]] bool isZero() const noexcept
   {
     const auto planes = storage.view();
@@ -398,7 +413,7 @@ public:
                                });
   }
 
-  // Includes UNKNOWN and HIGH_IMPEDANCE, excluding ERROR.
+  /** @brief True for any UNKNOWN or HIGH_IMPEDANCE state; excludes ERROR. */
   [[nodiscard]] bool hasUnknowns() const noexcept
   {
     const auto planes = storage.view();
@@ -426,7 +441,10 @@ public:
 
 namespace detail {
 
-  // Bulk writers must leave final-word padding clear before publishing a value.
+  /**
+   * @brief Internal access to the active packed planes.
+   * @note Bulk writers must clear final-word padding before publishing a value.
+   */
   struct BusValueAccess {
     [[nodiscard]] static auto planes(auto& value) noexcept
     {

@@ -29,8 +29,11 @@
 #include <core/logicWord.hpp>
 
 namespace SILICON::core::detail {
-// Owns one allocation shared by three planes, or one inline word per plane.
-// Size and the active union member travel together to preserve the 32-byte layout.
+/**
+ * @brief Owns three packed planes in one allocation or one inline word per plane.
+ * @invariant Active words are initialized and final-word padding is zero.
+ * Spare capacity may be uninitialized and is excluded from view().
+ */
 class PackedStorage {
 public:
   using size_type       = std::size_t;
@@ -69,8 +72,11 @@ public:
     return isDynamic() ? data.heap.capacity : 1;
   }
 
-  // Active words are initialized, with zero padding in the final word of each
-  // plane. Spare capacity is not part of the view and may be uninitialized.
+  /**
+   * @brief Borrows the active words, preserving the owner's constness.
+   * @note Structural changes invalidate the view. Mutable callers must keep
+   * final-word padding zero; clearPadding() restores it after bulk writes.
+   */
   [[nodiscard]] auto view(this auto& self) noexcept
   {
     constexpr bool isConst = std::is_const_v<std::remove_reference_t<decltype(self)>>;
@@ -113,7 +119,10 @@ public:
   PackedStorage() noexcept = default;
   ~PackedStorage() { clear(); }
   PackedStorage(const PackedStorage& other) : PackedStorage() { *this = other; }
-  // Extract directly into the new owner's storage, without an intermediate value.
+  /**
+   * @brief Copies a checked subrange directly into a new owner's storage.
+   * @throws std::out_of_range If [offset, offset + length) exceeds @p source.
+   */
   PackedStorage(const PackedStorage& source, const size_type offset,
                 const size_type length)
     : PackedStorage()
@@ -212,6 +221,11 @@ public:
         planes, [&](const auto p) { return std::ranges::equal(left[p], right[p]); });
   }
 
+  /**
+   * @brief Replaces a range without changing size, padding, or surrounding states.
+   * Self-replacement at offset zero is valid and leaves the value unchanged.
+   * @throws std::out_of_range If @p source does not fit starting at @p offset.
+   */
   void replace(const size_type offset, const PackedStorage& source)
   {
     if (offset > count || source.count > count - offset)
@@ -279,6 +293,7 @@ private:
   }
 
 public:
+  /** @brief Restores zero padding after writes through a mutable view. */
   void clearPadding() noexcept
   {
     if (count != 0 && count % wordBits != 0) {

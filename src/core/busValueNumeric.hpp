@@ -34,8 +34,10 @@ using BigInt = boost::multiprecision::cpp_int;
 
 /**
  * @brief Decodes an LSB-first BusValue as an arbitrary-precision integer.
- * Empty values yield zero. UNKNOWN, HIGH_IMPEDANCE, or ERROR bits throw
- * std::invalid_argument.
+ *
+ * @p signedness controls interpretation of the most-significant bit.
+ * @return The numerical value, or zero for an empty value.
+ * @throws std::invalid_argument If any state is UNKNOWN, HIGH_IMPEDANCE, or ERROR.
  */
 [[nodiscard]] BigInt integerFromBusValue(const BusValue& value,
                                          Signedness signedness = Signedness::UNSIGNED);

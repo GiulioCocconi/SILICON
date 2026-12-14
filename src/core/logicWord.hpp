@@ -27,50 +27,58 @@
 
 namespace SILICON::core::detail {
 
-// Evaluates up to wordBits independent gates across three encoding planes.
+/**
+ * @brief Evaluates up to wordBits independent gates across three encoding planes.
+ *
+ * For the five defined states, E propagates through gates. Otherwise LOW controls
+ * AND, HIGH controls OR, and X/Z produce X when no controlling input determines
+ * the result. Driver resolution has separate semantics.
+ */
 struct LogicWord {
-  Word nonBinary;  // Bit 2: 1 if non-binary (X, Z, E), 0 if binary (0, 1)
-  Word special;    // Bit 1: Disambiguates non-binary states (X vs Z vs E)
-  Word value;      // Bit 0: Binary truth value (1 for HIGH, 0 for LOW)
+  Word nonBinary;  ///< Encoding bit 2: set for X, Z, and E.
+  Word special;    ///< Encoding bit 1: distinguishes nonbinary states.
+  Word value;      ///< Encoding bit 0: the truth value for binary states.
 
-  // Broadcasts a scalar state to every lane for shared scalar/packed evaluation.
+  /** @brief Broadcasts a scalar state to every lane. */
   [[nodiscard]] static constexpr LogicWord fromState(const State state) noexcept
   {
     return {stateFill(state, Plane::nonBinary), stateFill(state, Plane::special),
             stateFill(state, Plane::value)};
   }
 
+  /**
+   * @brief Reconstructs one lane's stored State encoding.
+   * @pre bit < wordBits.
+   */
   [[nodiscard]] constexpr State stateAt(const std::size_t bit) const noexcept
   {
     return decodeState(nonBinary, special, value, bit);
   }
 
-  // Gate inputs X and Z are both indeterminate; storage still distinguishes them.
+  /** @brief Masks X/Z lanes, which gates treat as indeterminate; excludes E. */
   [[nodiscard]] constexpr Word unknownOrFloating() const noexcept
   {
     return nonBinary & (special ^ value);
   }
 
-  // Floating tri-state wires (Z: 0b101).
+  /** @brief Masks lanes containing high impedance (Z). */
   [[nodiscard]] constexpr Word highImpedance() const noexcept
   {
     return nonBinary & ~special & value;
   }
 
-  // Explicit simulation or structural errors (E: 0b100).
+  /** @brief Masks lanes containing explicit simulation or structural errors (E). */
   [[nodiscard]] constexpr Word errors() const noexcept
   {
     return nonBinary & ~special & ~value;
   }
 
-  // Deterministic boolean logic 0 (LOW: 0b000).
+  /** @brief Masks binary LOW lanes. */
   [[nodiscard]] constexpr Word lows() const noexcept { return ~(nonBinary | value); }
 
-  // Deterministic boolean logic 1 (HIGH: 0b001).
+  /** @brief Masks binary HIGH lanes. */
   [[nodiscard]] constexpr Word highs() const noexcept { return value & ~nonBinary; }
 
-  // E propagates through gates. Otherwise LOW controls AND, HIGH controls OR,
-  // and X/Z produce X when no controlling input determines the result.
   [[nodiscard]] constexpr LogicWord operator&(const LogicWord other) const noexcept
   {
     const auto error   = errors() | other.errors();
@@ -100,7 +108,7 @@ struct LogicWord {
     return {error | unknown, unknown, high};
   }
 
-  // NOT(X) = X, NOT(Z) = X, and NOT(E) = E.
+  /** @brief Inverts binary lanes; NOT(X) = X, NOT(Z) = X, and NOT(E) = E. */
   [[nodiscard]] constexpr LogicWord inverted() const noexcept
   {
     const auto unknown = unknownOrFloating();
@@ -111,7 +119,11 @@ struct LogicWord {
   [[nodiscard]] constexpr bool operator==(const LogicWord&) const noexcept = default;
 };
 
-// Non-owning active-word view. Constness applies to the words, like std::span.
+/**
+ * @brief Non-owning view of the three active storage planes.
+ * @tparam IsConst Whether the underlying words are read-only, as with std::span.
+ * @note The view does not extend the lifetime of the underlying storage.
+ */
 template <bool IsConst> struct LogicPlanesView {
   using PlaneWord = std::conditional_t<IsConst, const Word, Word>;
 
@@ -121,6 +133,10 @@ private:
 public:
   constexpr LogicPlanesView() noexcept = default;
 
+  /**
+   * @brief Borrows the three plane buffers without copying their words.
+   * @pre All three spans have the same size.
+   */
   constexpr LogicPlanesView(std::span<PlaneWord> nb, std::span<PlaneWord> sp,
                             std::span<PlaneWord> val) noexcept
     : buffers{nb, sp, val}
@@ -134,24 +150,30 @@ public:
   {
   }
 
-  // Total number of 64-bit words per plane.
+  /** @brief Returns the number of active words per plane. */
   [[nodiscard]] constexpr std::size_t size() const noexcept { return buffers[0].size(); }
 
-  // Access a specific plane buffer by plane identifier.
+  /** @brief Borrows one plane's active words. */
   [[nodiscard]] constexpr std::span<PlaneWord>
   operator[](const Plane plane) const noexcept
   {
     return buffers[std::to_underlying(plane)];
   }
 
-  // Reassembles 64 parallel logic states at word slice `index`.
+  /**
+   * @brief Reconstructs the parallel states at word @p index.
+   * @pre index < size().
+   */
   [[nodiscard]] constexpr LogicWord operator[](const std::size_t index) const noexcept
   {
     return {(*this)[Plane::nonBinary][index], (*this)[Plane::special][index],
             (*this)[Plane::value][index]};
   }
 
-  // Writes back a 64-wire simulation result across the three planes.
+  /**
+   * @brief Writes a parallel result across the three planes.
+   * @pre index < size().
+   */
   constexpr void set(const std::size_t index, const LogicWord word) const noexcept
     requires(!IsConst)
   {
