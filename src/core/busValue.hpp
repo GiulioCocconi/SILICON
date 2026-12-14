@@ -40,6 +40,9 @@ namespace detail {
   struct BusValueAccess;
 }
 
+// Controls numerical interpretation of the most-significant logical bit.
+enum class Signedness : bool { UNSIGNED = false, SIGNED = true };
+
 /** LSB-first packed logic value; up to 64 states are stored inline.
  *
  * Mutable elements are proxies, and iterators are random access, not contiguous.

@@ -21,7 +21,7 @@
 #include <span>
 #include <utility>
 
-#include <utils/num_formatting.hpp>
+#include <core/busValueNumeric.hpp>
 #include <utils/ranges_wrapper.hpp>
 
 namespace SILICON::core {

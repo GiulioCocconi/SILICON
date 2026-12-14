@@ -250,37 +250,6 @@ BusValue maxValueForBusWidth(const std::size_t width)
   return BusValue(width, State::HIGH);
 }
 
-BusValue busValueFromInteger(const BigInt& value, const std::size_t width)
-{
-  BusValue result(width, State::LOW);
-  if (width == 0)
-    return result;
-
-  const BigInt bitPattern = value & ((BigInt{1} << width) - 1);
-  const auto   words      = detail::BusValueAccess::planes(result)[detail::Plane::value];
-  boost::multiprecision::export_bits(bitPattern, words.data(), detail::wordBits, false);
-  return result;
-}
-
-BigInt integerFromBusValue(const BusValue& value, const Signedness signedness)
-{
-  if (value.empty())
-    return 0;
-
-  if (!value.isBinary())
-    throw std::invalid_argument("Bus values must contain only 0 or 1 to form an integer");
-
-  const auto words = detail::BusValueAccess::planes(value)[detail::Plane::value];
-  BigInt     result;
-  boost::multiprecision::import_bits(result, words.data(), words.data() + words.size(),
-                                     detail::wordBits, false);
-
-  if (signedness == Signedness::SIGNED && value.back() == State::HIGH)
-    result -= BigInt{1} << value.size();
-
-  return result;
-}
-
 BusValue busValueFromBits(const std::string_view bits)
 {
   if (bits.empty())
@@ -304,30 +273,29 @@ std::string formatValue(const BusValue& value, const BusValueFormat format,
 
   const bool mustBeRaw = !value.isBinary();
 
-  const auto rawStr =
-      value | std::views::reverse
-      | std::views::transform([](const State state) { return stateToChar(state); })
-      | std::ranges::to<std::string>();
-
+  const auto rawText = [&value] {
+    return value | std::views::reverse
+           | std::views::transform([](const State state) { return stateToChar(state); })
+           | std::ranges::to<std::string>();
+  };
   if (format == BusValueFormat::Raw || mustBeRaw)
-    return rawStr;
+    return rawText();
 
-  const BigInt unsignedNumber = integerFromBusValue(value);
-  std::string  res;
-  switch (format) {
-    case BusValueFormat::Hex:
-    case BusValueFormat::Oct: res = formatBigInt(unsignedNumber, format); break;
-    case BusValueFormat::Bin: res = rawStr; break;
-    case BusValueFormat::Unsigned: res = formatBigInt(unsignedNumber, format); break;
-    case BusValueFormat::Signed: {
-      const BigInt signedNumber = value.back() == State::HIGH
-                                      ? unsignedNumber - (BigInt{1} << value.size())
-                                      : unsignedNumber;
-      res                       = formatBigInt(signedNumber, format);
-      break;
+  std::string res;
+  if (format == BusValueFormat::Bin) {
+    res = rawText();
+  } else {
+    switch (format) {
+      case BusValueFormat::Hex:
+      case BusValueFormat::Oct:
+      case BusValueFormat::Unsigned:
+        res = formatBigInt(integerFromBusValue(value), format);
+        break;
+      case BusValueFormat::Signed:
+        res = formatBigInt(integerFromBusValue(value, Signedness::SIGNED), format);
+        break;
+      default: throw std::invalid_argument("Invalid output format");
     }
-    case BusValueFormat::Raw:
-    case BusValueFormat::Unknown: throw std::invalid_argument("Invalid output format");
   }
 
   const bool needsPrefix =
@@ -361,13 +329,11 @@ ParsedBusValue valueFromStr(const std::string_view value)
     case BusValueFormat::Unsigned:
     case BusValueFormat::Signed: {
       const BigInt magnitude = parseMagnitude(DIGITS, format);
-      result                 = busValueFromInteger(magnitude, magnitudeWidth(magnitude));
-
-      if (format == BusValueFormat::Signed) {
-        result.push_back(State::LOW);
-        if (trim(value).front() == '-')
-          result = twosComplement(result);
-      }
+      const auto   width =
+          magnitudeWidth(magnitude) + (format == BusValueFormat::Signed ? 1 : 0);
+      const bool negative =
+          format == BusValueFormat::Signed && trim(value).front() == '-';
+      result = busValueFromInteger(negative ? BigInt(-magnitude) : magnitude, width);
       break;
     }
     case BusValueFormat::Unknown: return {{}, BusValueFormat::Unknown};

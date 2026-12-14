@@ -17,6 +17,7 @@
 
 #include "arithmetic.hpp"
 
+#include <core/busValueArithmetic.hpp>
 #include <core/simulator.hpp>
 #include <core/wireUtils.hpp>
 
