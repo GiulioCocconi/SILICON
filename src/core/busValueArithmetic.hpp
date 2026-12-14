@@ -25,27 +25,53 @@
 
 namespace SILICON::core {
 
-// Arbitrary-width ripple/block addition of two buses with carry-out extension.
+/**
+ * @brief Adds zero-extended operands using gate semantics for nonbinary states.
+ * @return A value of width max(a.size(), b.size()) + 1, including carry-out.
+ */
 [[nodiscard]] BusValue operator+(const BusValue& a, const BusValue& b);
 
-// Computes the two's complement negation (-n = ~n + 1) across multi-state logic.
+/**
+ * @brief Computes two's complement negation (~n + 1) using gate semantics.
+ * @return A value with the same width as @p n; carry-out is discarded.
+ */
 [[nodiscard]] BusValue twosComplement(const BusValue& n);
 
-// Compares possible numeric values of X/Z bits using interval endpoints.
-// Empty operands, E bits, and overlapping uncertain intervals are unordered.
+/**
+ * @brief Compares possible numeric values of X/Z bits using interval endpoints.
+ * @return Unordered for empty operands, E bits, or overlapping uncertain
+ * intervals; otherwise the numerical ordering under @p signedness.
+ * @note Evaluates endpoints without allocating temporary values.
+ */
 [[nodiscard]] std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
                                             Signedness signedness = Signedness::UNSIGNED);
 
-// Shifts the bus left (amount < 0) or right (amount > 0).
-// For right shifts, sign-extends if signedness is SIGNED; otherwise zero-fills.
+/**
+ * @brief Shifts left for negative @p amount and right for positive @p amount.
+ *
+ * Left shifts zero-fill. Right shifts repeat the most-significant state when
+ * @p signedness is Signedness::SIGNED, including X/Z/E; otherwise they zero-fill.
+ * @return A value with the same width as @p v, even for oversized shifts.
+ */
 [[nodiscard]] BusValue shift(const BusValue& v, ptrdiff_t amount,
                              Signedness signedness = Signedness::UNSIGNED);
 
-// Arbitrary-width multiplication using gate semantics for nonbinary inputs.
+/**
+ * @brief Multiplies operands using gate semantics for nonbinary inputs.
+ * @return A product of width a.size() + b.size().
+ * @throws std::invalid_argument If either operand is empty.
+ * @throws std::length_error If the product width exceeds BusValue::max_size().
+ */
 [[nodiscard]] BusValue multiply(const BusValue& a, const BusValue& b,
                                 Signedness signedness = Signedness::UNSIGNED);
 
-// Integer division producing {Quotient, Remainder}.
+/**
+ * @brief Divides integer values, truncating the quotient toward zero.
+ *
+ * E in either operand fills both results with E; otherwise X/Z fills them with X.
+ * @return {quotient, remainder}, with widths a.size() and b.size(), respectively.
+ * @throws std::invalid_argument If either operand is empty or @p b is all LOW.
+ */
 [[nodiscard]] std::pair<BusValue, BusValue>
 divide(const BusValue& a, const BusValue& b,
        Signedness signedness = Signedness::UNSIGNED);

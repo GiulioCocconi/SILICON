@@ -25,7 +25,8 @@
 
 namespace SILICON::core {
 
-/** Fixed-geometry cells packed consecutively across three bitplanes.
+/**
+ * @brief Fixed-geometry cells packed consecutively across three bitplanes.
  *
  * BusValue owns the single contiguous allocation and implements packed range
  * transfers. Cells have no objects, allocations or alignment padding of their
@@ -58,6 +59,11 @@ class MemoryStorage {
 
 public:
   MemoryStorage() = default;
+  /**
+   * @brief Creates @p words cells of @p wordWidth states, initialized to @p fill.
+   * @throws std::invalid_argument If either dimension is zero.
+   * @throws std::length_error If the total width exceeds BusValue::max_size().
+   */
   MemoryStorage(const std::size_t wordWidth, const std::size_t words,
                 const State fill = State::UNKNOWN)
     : data(bitCount(wordWidth, words), fill), width(wordWidth), depth(words)
@@ -89,11 +95,20 @@ public:
   [[nodiscard]] std::size_t size() const noexcept { return depth; }
   [[nodiscard]] std::size_t wordWidth() const noexcept { return width; }
 
+  /**
+   * @brief Extracts an independent value containing the addressed cell.
+   * @throws std::out_of_range If @p address is outside the memory.
+   */
   [[nodiscard]] BusValue read(const std::size_t address) const
   {
     return data.slice(offset(address), width);
   }
 
+  /**
+   * @brief Replaces one cell without modifying adjacent cells or allocating.
+   * @throws std::out_of_range If @p address is outside the memory.
+   * @throws std::invalid_argument If value.size() differs from wordWidth().
+   */
   void write(const std::size_t address, const BusValue& value)
   {
     const auto start = offset(address);
