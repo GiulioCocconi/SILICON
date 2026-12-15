@@ -24,7 +24,7 @@ import sys
 
 ALLOWED_TYPES = (
     "feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|"
-    "contributors|misc"
+    "contributors|website|misc"
 )
 SUBJECT_PATTERN = re.compile(rf"^({ALLOWED_TYPES})(\(.+\))?: .+")
 

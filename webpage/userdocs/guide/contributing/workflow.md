@@ -138,6 +138,7 @@ CI validates every non-merge commit subject against this shape:
 | `chore`        | Maintenance outside source and test behavior.    |
 | `revert`       | Reverting an earlier commit.                     |
 | `contributors` | Updates to `AUTHORS.md`.                         |
+| `website`      | Homepage and website changes.                    |
 | `misc`         | A last-resort category; prefer a specific type.  |
 
 Use a short scope naming a recognizable subsystem, such as `core`, `ui`,
@@ -151,6 +152,7 @@ fix(waveform): preserve the selected track after refresh
 feat(yosys): import multi-file Verilog projects
 test(core): cover recursive subcircuit rejection
 docs: explain the contributor CI checks
+website: update the homepage feature list
 ```
 
 Avoid vague subjects such as `fix: changes`, subjects that merely name a file,

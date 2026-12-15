@@ -26,7 +26,7 @@ with vcpkg, isolated build outputs, and browser checks.
   `Signed-off-by:` line. Create commits with `git commit -s`.
 - Commit subjects must use `<type>(<optional-scope>): <imperative description>`.
   The allowed types are `feat`, `fix`, `docs`, `style`, `refactor`, `perf`,
-  `test`, `build`, `ci`, `chore`, `revert`, `contributors`, and `misc`.
+  `test`, `build`, `ci`, `chore`, `revert`, `contributors`, `website`, and `misc`.
 - A first-time contributor must add their GitHub username to `AUTHORS.md` in a
   separate commit with the exact subject
   `contributors: add @username to AUTHORS.md`.
