@@ -13,9 +13,10 @@
 #  You should have received a copy of the GNU General Public License
 #  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-{ nixpkgs, git-hooks, sisl, system }:
+{ nixpkgs, yosys-nixpkgs, git-hooks, sisl, system }:
 let
   pkgs = nixpkgs.legacyPackages.${system};
+  yosysPkgs = yosys-nixpkgs.legacyPackages.${system};
   sislPackage = sisl.packages.${system}.default;
   coderabbit = import ./coderabbit.nix { inherit pkgs; };
   libraries = with pkgs; [
@@ -31,12 +32,11 @@ let
     jkqtplotter
   ];
 
-  nativeInputs = with pkgs; [
+  nativeInputs = (with pkgs; [
     cmake
     ninja
     python3
-    yosys
-  ];
+  ]) ++ [ yosysPkgs.yosys ];
   preCommitCheck = import ./git-hooks.nix { inherit pkgs git-hooks system; };
   mkSilicon = import ./silicon.nix {
     inherit pkgs sislPackage;
