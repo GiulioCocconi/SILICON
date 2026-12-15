@@ -375,15 +375,15 @@ TEST(ArithmeticTest, MultiplierAndDividerPropagateNonBinaryInputs)
   auto multiplier = std::make_shared<Multiplier>(std::array<Bus, 2>{a, b}, product);
   auto divider = std::make_shared<Divider>(std::array<Bus, 2>{a, b}, quotient, remainder);
   Simulator sim(std::make_shared<Circuit>(Component_set{multiplier, divider}));
-  for (const auto state : {State::UNKNOWN, State::ERROR}) {
+  for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE}) {
     sim.setBus(a, BusValue(4, state));
     sim.setBus(b, valueFor(b, 1));
     ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
-    EXPECT_EQ(product.getCurrentValue(), BusValue(4, state));
-    EXPECT_EQ(quotient.getCurrentValue(), BusValue(4, state));
-    EXPECT_EQ(remainder.getCurrentValue(), BusValue(4, state));
+    EXPECT_EQ(product.getCurrentValue(), BusValue(4, State::UNKNOWN));
+    EXPECT_EQ(quotient.getCurrentValue(), BusValue(4, State::UNKNOWN));
+    EXPECT_EQ(remainder.getCurrentValue(), BusValue(4, State::UNKNOWN));
   }
-  // A known zero divisor produces X even when the dividend contains an error.
+  // A known zero divisor produces X even when the dividend is indeterminate.
   sim.setBus(b, valueFor(b, 0));
   ASSERT_EQ(sim.runUntilIdle(), Simulator::RunResult::Completed);
   EXPECT_EQ(quotient.getCurrentValue(), BusValue(4, State::UNKNOWN));

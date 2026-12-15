@@ -73,7 +73,6 @@ std::string to_str(State s)
     case State::HIGH: return "HIGH";
     case State::LOW: return "LOW";
     case State::UNKNOWN: return "UNKNOWN";
-    case State::ERROR: return "ERROR";
     case State::HIGH_IMPEDANCE: return "HIGH_IMPEDANCE";
   }
   throw std::logic_error("Unhandled State enum value");

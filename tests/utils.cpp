@@ -97,7 +97,7 @@ TEST(UtilsTest, WireMergerDistinguishesFloatingAndMissingInputs)
     if (clearWires)
       merger->clearWires();
 
-    const Bus input{std::make_shared<Wire>(State::ERROR)};
+    const Bus input{std::make_shared<Wire>(State::UNKNOWN)};
     merger->setInput(1, input, true);
     const Bus output(2);
     merger->setOutput(0, output);
@@ -108,7 +108,7 @@ TEST(UtilsTest, WireMergerDistinguishesFloatingAndMissingInputs)
 
     EXPECT_EQ(output[0]->getCurrentState(),
               clearWires ? State::UNKNOWN : State::HIGH_IMPEDANCE);
-    EXPECT_EQ(output[1]->getCurrentState(), State::ERROR);
+    EXPECT_EQ(output[1]->getCurrentState(), State::UNKNOWN);
   }
 }
 

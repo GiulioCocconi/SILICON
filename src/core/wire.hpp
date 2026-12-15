@@ -134,7 +134,6 @@ public:
                                      const Component_weakPtr& requestedBy);
 
   [[nodiscard]] BusValue getCurrentValue() const;
-  [[nodiscard]] bool     isInErrorState() const;
   [[nodiscard]] bool     hasUnknowns() const;
   [[nodiscard]] bool     hasHighImpedance() const;
   [[nodiscard]] bool     sharesWireWith(const Bus& other) const;

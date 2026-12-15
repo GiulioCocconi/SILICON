@@ -93,8 +93,6 @@ namespace {
     index          = 0;
     for (std::size_t bit = 0; bit < address.size(); ++bit) {
       const auto state = address[bit];
-      if (state == State::ERROR)
-        return State::ERROR;
       if (state == State::UNKNOWN || state == State::HIGH_IMPEDANCE)
         result = State::UNKNOWN;
       if (state == State::HIGH) {
@@ -117,8 +115,6 @@ namespace {
       return old;
     if (enable == State::HIGH)
       return data;
-    if (enable == State::ERROR || old == State::ERROR || data == State::ERROR)
-      return State::ERROR;
     return old == data ? old : State::UNKNOWN;
   }
 
@@ -581,8 +577,6 @@ BusValue Memory::read(const BusValue& address) const
   std::size_t index  = 0;
   const auto  status = addressState(address, index);
   const auto  width  = static_cast<std::size_t>(configuredDataWidth());
-  if (status == State::ERROR)
-    return BusValue(width, State::ERROR);
   if (index >= memoryDepth())
     return BusValue(width, State::UNKNOWN);
   if (status == State::HIGH)
@@ -636,9 +630,7 @@ void Memory::write(const BusValue& address, const BusValue& data, const BusValue
       if (mask[bit] == State::LOW)
         continue;
       auto enable = mask[bit] && clockEnable;
-      if (status == State::ERROR)
-        enable = State::ERROR;
-      else if (status == State::UNKNOWN)
+      if (status == State::UNKNOWN)
         enable = enable && State::UNKNOWN;
       const auto next = mergeWrite(value[bit], data[bit], enable);
       if (value[bit] != next && !saved) {
@@ -669,8 +661,7 @@ void Memory::simulate(SILICON::simulation::Simulator&     sim,
       const auto current  = inputState(writeInputIndex(WriteInputs::Clock));
       if (previous && SILICON::wireUtils::mayBe(*previous, State::LOW)
           && SILICON::wireUtils::mayBe(current, State::HIGH))
-        enable = *previous == State::ERROR || current == State::ERROR ? State::ERROR
-                                                                      : State::UNKNOWN;
+        enable = State::UNKNOWN;
     }
     if (enable != State::LOW) {
       const auto address =

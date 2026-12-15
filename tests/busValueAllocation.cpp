@@ -84,7 +84,7 @@ TEST(BusValueAllocationTest, InlineConstructionCopyAndMoveNeverAllocate)
   {
     ArrayAllocations tracked;
     BusValue         empty;
-    BusValue         filled(64, State::ERROR);
+    BusValue         filled(64, State::HIGH_IMPEDANCE);
     BusValue         range(states.begin(), states.end());
     BusValue         list{State::HIGH, State::UNKNOWN};
     BusValue         copy(filled);
@@ -127,7 +127,7 @@ TEST(BusValueAllocationTest, ReservedCapacityAndCopyAssignmentAvoidAllocation)
   std::size_t    allocations;
   {
     ArrayAllocations tracked;
-    value.resize(65, State::ERROR);
+    value.resize(65, State::HIGH_IMPEDANCE);
     value.resize(256, State::HIGH);
     value.assign(1024, State::LOW);
     value = source;
@@ -145,9 +145,9 @@ TEST(BusValueAllocationTest, ShrinkingAndSmallAssignmentsBalanceHeapAllocations)
     {
       ArrayAllocations tracked;
       {
-        BusValue value(1024, State::ERROR);
+        BusValue value(1024, State::HIGH_IMPEDANCE);
         value.resize(width);
-        EXPECT_EQ(value, BusValue(width, State::ERROR));
+        EXPECT_EQ(value, BusValue(width, State::HIGH_IMPEDANCE));
         value.reserve(1024);
         value.assign(width, State::HIGH);
         EXPECT_EQ(value, BusValue(width, State::HIGH));
@@ -169,7 +169,7 @@ TEST(BusValueAllocationTest, AllocationFailuresPreserveDestinationAndSource)
 {
   const BusValue source(1024, State::UNKNOWN);
   for (const std::size_t width : {1, 64, 65, 128}) {
-    BusValue   value(width, State::ERROR);
+    BusValue   value(width, State::HIGH_IMPEDANCE);
     const auto before = value;
     {
       ArrayAllocations fail(true);
@@ -193,7 +193,7 @@ TEST(BusValueAllocationTest, ThrowingInputRangesReleasePartialStorage)
                   });
   auto unsized  = throwing | std::views::filter([](State) { return true; });
   for (bool sized : {false, true}) {
-    BusValue    value(129, State::ERROR);
+    BusValue    value(129, State::HIGH_IMPEDANCE);
     const auto  before = value;
     std::size_t allocations, releases;
     {
@@ -235,13 +235,13 @@ TEST(BusValueAllocationTest, InPlaceLogicNeverAllocatesOrReleasesStorage)
         lhs &= lhs;
         lhs |= lhs;
         lhs ^= lhs;
-        lhs &= State::ERROR;
+        lhs &= State::HIGH_IMPEDANCE;
         allocations = tracked.count();
         releases    = tracked.releases();
       }
       EXPECT_EQ(allocations, 0);
       EXPECT_EQ(releases, 0);
-      EXPECT_EQ(lhs, BusValue(width, State::ERROR));
+      EXPECT_EQ(lhs, BusValue(width, State::LOW));
     }
   }
 }
@@ -287,7 +287,7 @@ TEST(BusValueAllocationTest, LogicalValuesAllocateOnlyForResultAndReuseRvalues)
 TEST(BusValueAllocationTest, ArithmeticAllocatesOnlyItsResultAndComparisonNeverAllocates)
 {
   for (const std::size_t width : {0, 1, 63, 64, 65, 129, 1024}) {
-    for (const State fill : {State::HIGH, State::UNKNOWN, State::ERROR}) {
+    for (const State fill : {State::HIGH, State::UNKNOWN, State::HIGH_IMPEDANCE}) {
       const BusValue a(width, fill), b(width, State::HIGH);
       BusValue       result;
       std::size_t    allocated;
@@ -347,7 +347,7 @@ TEST(MemoryStorageAllocationTest, WritesNeverAllocateAndReadsOnlyAllocateTheirRe
 {
   for (std::size_t width : {1, 8, 63, 64, 65, 129, 1024}) {
     MemoryStorage  storage(width, 67);
-    const BusValue value(width, State::ERROR);
+    const BusValue value(width, State::HIGH_IMPEDANCE);
     std::size_t    allocations;
     {
       ArrayAllocations tracked(true);

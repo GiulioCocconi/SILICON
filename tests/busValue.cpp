@@ -52,21 +52,18 @@ namespace {
 constexpr auto       L = State::LOW;
 constexpr auto       H = State::HIGH;
 constexpr auto       X = State::UNKNOWN;
-constexpr auto       E = State::ERROR;
 constexpr auto       Z = State::HIGH_IMPEDANCE;
-constexpr std::array states{L, H, X, E, Z};
+constexpr std::array states{L, H, X, Z};
 
 static_assert(sizeof(State) == 1);
-static_assert(std::to_underlying(L) == 0b000);
-static_assert(std::to_underlying(H) == 0b001);
-static_assert(std::to_underlying(X) == 0b110);
-static_assert(std::to_underlying(E) == 0b100);
+static_assert(std::to_underlying(L) == 0b00);
+static_assert(std::to_underlying(H) == 0b01);
+static_assert(std::to_underlying(X) == 0b11);
+static_assert(std::to_underlying(Z) == 0b10);
 static_assert(SILICON::wireUtils::isKnownBinary(L));
 static_assert(SILICON::wireUtils::isKnownBinary(H));
 static_assert(!SILICON::wireUtils::isKnownBinary(X));
-static_assert(!SILICON::wireUtils::isKnownBinary(E));
 static_assert(stateToChar(X) == 'X');
-static_assert(stateFromChar('e') == E);
 
 static_assert(std::random_access_iterator<BusValue::iterator>);
 static_assert(std::random_access_iterator<BusValue::const_iterator>);
@@ -90,17 +87,15 @@ void expectValue(const BusValue& actual, const std::vector<State>& expected)
             std::ranges::all_of(expected, SILICON::wireUtils::isKnownBinary));
   EXPECT_EQ(actual.hasUnknowns(),
             std::ranges::contains(expected, X) || std::ranges::contains(expected, Z));
-  EXPECT_EQ(actual.hasErrors(), std::ranges::contains(expected, E));
 
   // Construct each plane from logical states, independently of the storage code.
   const auto used = expected.size() / 64 + (expected.size() % 64 != 0);
-  std::array<std::vector<std::uint64_t>, 3> planes;
+  std::array<std::vector<std::uint64_t>, 2> planes;
   for (auto& plane : planes)
     plane.resize(used);
   for (std::size_t index = 0; index < expected.size(); ++index) {
-    const std::array bits{
-        expected[index] == X || expected[index] == E || expected[index] == Z,
-        expected[index] == X, expected[index] == H || expected[index] == Z};
+    const std::array bits{expected[index] == X || expected[index] == Z,
+                          expected[index] == H || expected[index] == X};
     for (std::size_t p = 0; p < planes.size(); ++p)
       if (bits[p])
         planes[p][index / 64] |= std::uint64_t{1} << (index % 64);
@@ -114,36 +109,26 @@ void expectValue(const BusValue& actual, const std::vector<State>& expected)
 
 TEST(StateEncodingTest, CharactersAreIndependentOfNumericEncoding)
 {
-  constexpr std::array characters{'0', '1', 'X', 'E', 'Z'};
+  constexpr std::array characters{'0', '1', 'X', 'Z'};
   for (std::size_t i = 0; i < states.size(); ++i) {
     EXPECT_EQ(stateToChar(states[i]), characters[i]);
     EXPECT_EQ(stateFromChar(characters[i]), states[i]);
     EXPECT_EQ(SILICON::wireUtils::isKnownBinary(states[i]), i < 2);
   }
   EXPECT_EQ(stateFromChar('x'), X);
-  EXPECT_EQ(stateFromChar('e'), E);
-  for (const char invalid : {'?', '2', ' ', '\0'})
+  for (const char invalid : {'?', '2', 'e', 'E', ' ', '\0'})
     EXPECT_THROW((void)stateFromChar(invalid), std::invalid_argument);
 }
 
 TEST(StateEncodingTest, PreservesEveryLogicTruthTableEntry)
 {
-  constexpr State      conjunction[5][5] = {{L, L, L, E, L},
-                                            {L, H, X, E, X},
-                                            {L, X, X, E, X},
-                                            {E, E, E, E, E},
-                                            {L, X, X, E, X}};
-  constexpr State      disjunction[5][5] = {{L, H, X, E, X},
-                                            {H, H, H, E, H},
-                                            {X, H, X, E, X},
-                                            {E, E, E, E, E},
-                                            {X, H, X, E, X}};
-  constexpr State      exclusiveOr[5][5] = {{L, H, X, E, X},
-                                            {H, L, X, E, X},
-                                            {X, X, X, E, X},
-                                            {E, E, E, E, E},
-                                            {X, X, X, E, X}};
-  constexpr std::array inverse{H, L, X, E, X};
+  constexpr State conjunction[4][4] = {
+      {L, L, L, L}, {L, H, X, X}, {L, X, X, X}, {L, X, X, X}};
+  constexpr State disjunction[4][4] = {
+      {L, H, X, X}, {H, H, H, H}, {X, H, X, X}, {X, H, X, X}};
+  constexpr State exclusiveOr[4][4] = {
+      {L, H, X, X}, {H, L, X, X}, {X, X, X, X}, {X, X, X, X}};
+  constexpr std::array inverse{H, L, X, X};
 
   for (std::size_t a = 0; a < states.size(); ++a) {
     EXPECT_EQ(!states[a], inverse[a]);
@@ -180,18 +165,18 @@ TEST(PackedBusValueTest, PacksExactEncodingAcrossWordBoundaries)
 
 TEST(PackedBusValueTest, ProxyAssignmentCopiesStatesAndSupportsSwap)
 {
-  BusValue value{H, L, X, E};
+  BusValue value{H, L, X, Z};
   value[0] = value[2];
   value[2] = H;
-  EXPECT_EQ(value, (BusValue{X, L, H, E}));
+  EXPECT_EQ(value, (BusValue{X, L, H, Z}));
 
   const auto destination = value[1];
   destination            = value[3];
-  EXPECT_EQ(value, (BusValue{X, E, H, E}));
+  EXPECT_EQ(value, (BusValue{X, Z, H, Z}));
 
   value[0] = value[0];
   std::ranges::iter_swap(value.begin(), value.begin() + 2);
-  EXPECT_EQ(value, (BusValue{H, E, X, E}));
+  EXPECT_EQ(value, (BusValue{H, Z, X, Z}));
   auto proxy = value[0];
   proxy      = L;
   EXPECT_EQ(static_cast<State>(value.front()), L);
@@ -227,36 +212,36 @@ TEST(PackedBusValueTest, SupportsRangesAndConstIteratorInteroperability)
   EXPECT_EQ(value, BusValue(130, X));
   std::ranges::transform(value, value.begin(), [](State state) { return !state; });
   EXPECT_EQ(value, BusValue(130, X));
-  const std::array replacement{H, L, E, X};
+  const std::array replacement{H, L, Z, X};
   std::ranges::copy(replacement, value.begin() + 20);
   EXPECT_TRUE(std::ranges::equal(value | std::views::drop(20) | std::views::take(4),
                                  replacement));
 
-  std::istringstream input("01XE");
+  std::istringstream input("01XZ");
   const auto         parsed = std::ranges::istream_view<char>(input)
                       | std::views::transform(stateFromChar)
                       | std::ranges::to<BusValue>();
-  EXPECT_EQ(parsed, (BusValue{L, H, X, E}));
+  EXPECT_EQ(parsed, (BusValue{L, H, X, Z}));
 }
 
 TEST(PackedBusValueTest, TemporaryElementAccessReturnsIndependentStates)
 {
-  const auto first   = busValueFromBits("XE").front();
-  const auto last    = busValueFromBits("XE").back();
-  const auto indexed = busValueFromBits("XE")[0];
-  EXPECT_EQ(first, E);
+  const auto first   = busValueFromBits("XZ").front();
+  const auto last    = busValueFromBits("XZ").back();
+  const auto indexed = busValueFromBits("XZ")[0];
+  EXPECT_EQ(first, Z);
   EXPECT_EQ(last, X);
-  EXPECT_EQ(indexed, E);
+  EXPECT_EQ(indexed, Z);
 }
 
 TEST(PackedBusValueTest, ResizeClearsDiscardedBitsAndDefaultsToLow)
 {
   for (std::size_t width = 0; width < 130; ++width) {
-    BusValue value(150, E);
+    BusValue value(150, Z);
     value.resize(width);
-    expectValue(value, std::vector<State>(width, E));
+    expectValue(value, std::vector<State>(width, Z));
     value.resize(150);
-    std::vector<State> expected(width, E);
+    std::vector<State> expected(width, Z);
     expected.resize(150, L);
     expectValue(value, expected);
 
@@ -269,9 +254,9 @@ TEST(PackedBusValueTest, ResizeClearsDiscardedBitsAndDefaultsToLow)
 
 TEST(PackedBusValueTest, ConstructionAssignmentAndMovesPreserveValues)
 {
-  BusValue value{L, H, X, E};
+  BusValue value{L, H, X, Z};
   BusValue copy = value;
-  copy[0]       = E;
+  copy[0]       = Z;
   EXPECT_NE(copy, value);
   copy = value;
   EXPECT_EQ(copy, value);
@@ -286,12 +271,12 @@ TEST(PackedBusValueTest, ConstructionAssignmentAndMovesPreserveValues)
   assigned = std::move(moved);
   EXPECT_EQ(assigned, value);
   EXPECT_TRUE(moved.empty());
-  moved.resize(65, E);
-  expectValue(moved, std::vector<State>(65, E));
+  moved.resize(65, Z);
+  expectValue(moved, std::vector<State>(65, Z));
 
   value = BusValue(value.begin() + 1, value.end());
-  EXPECT_EQ(value, (BusValue{H, X, E}));
-  value = {L, E};
+  EXPECT_EQ(value, (BusValue{H, X, Z}));
+  value = {L, Z};
   value = {X, H};
   value.assign(65, X);
   expectValue(value, std::vector<State>(65, X));
@@ -304,13 +289,13 @@ TEST(PackedBusValueTest, ConstructionAssignmentAndMovesPreserveValues)
 TEST(PackedBusValueTest, ComparisonUsesLogicalOrderAndLength)
 {
   EXPECT_GT((BusValue{H}), (BusValue{L, H}));
-  EXPECT_LT((BusValue{E}), (BusValue{X}));
+  EXPECT_LT((BusValue{Z}), (BusValue{X}));
   EXPECT_LT((BusValue{H}), (BusValue{H, L}));
   EXPECT_LT(BusValue{}, BusValue{L});
   EXPECT_NE(BusValue(21, L), BusValue(22, L));
 
   const std::vector<std::vector<State>> examples{
-      {}, {L}, {H}, {E}, {X}, {L, H}, {H, L}, {H, H}, std::vector<State>(65, X)};
+      {}, {L}, {H}, {Z}, {X}, {L, H}, {H, L}, {H, H}, std::vector<State>(65, X)};
   for (const auto& a : examples) {
     for (const auto& b : examples) {
       const BusValue packedA(a.begin(), a.end());
@@ -393,7 +378,7 @@ TEST(PackedBusValueTest, WideMixedStateTextRoundTrips)
   EXPECT_EQ(valueFromStr(text).value, value);
   EXPECT_EQ(formatValue(value, BusValueFormat::Hex), text);
   EXPECT_EQ(formatInteger(5, BusValueFormat::Bin, 4), "0101");
-  EXPECT_EQ(busValueFromBits("eX10"), (BusValue{L, H, X, E}));
+  EXPECT_EQ(busValueFromBits("zX10"), (BusValue{L, H, X, Z}));
 }
 
 TEST(PackedBusValueTest, BulkFillAndResizePreserveEveryStateAndPadding)
@@ -420,7 +405,7 @@ TEST(PackedBusValueTest, BulkFillAndResizePreserveEveryStateAndPadding)
   }
 }
 
-TEST(PackedBusValueTest, ClassificationHandlesLateStatesAndReservedEncoding)
+TEST(PackedBusValueTest, ClassificationHandlesLateStates)
 {
   for (const std::size_t width : {1, 63, 64, 65, 128, 129, 1024}) {
     BusValue actual(width, H);
@@ -428,13 +413,11 @@ TEST(PackedBusValueTest, ClassificationHandlesLateStatesAndReservedEncoding)
       actual.back() = state;
       EXPECT_EQ(actual.isBinary(), state == H || state == L);
       EXPECT_EQ(actual.hasUnknowns(), state == X || state == Z);
-      EXPECT_EQ(actual.hasErrors(), state == E);
     }
     actual.back() = Z;
     EXPECT_FALSE(actual.isBinary());
     EXPECT_TRUE(actual.hasUnknowns());
     EXPECT_TRUE(actual.hasHighImpedance());
-    EXPECT_FALSE(actual.hasErrors());
   }
 }
 
@@ -445,7 +428,7 @@ TEST(PackedBusValueTest, UsedPlaneTracksLogicalWordsNotReservedCapacity)
   EXPECT_EQ(BusValueStorageTestAccess::plane(value, 0).size(), 2);
   EXPECT_GT(BusValueStorageTestAccess::capacityWords(value), 2);
   value.resize(1, X);
-  EXPECT_EQ(BusValueStorageTestAccess::plane(value, 2).size(), 1);
+  EXPECT_EQ(BusValueStorageTestAccess::plane(value, 1).size(), 1);
   value.clear();
   EXPECT_TRUE(BusValueStorageTestAccess::plane(value, 1).empty());
 }
@@ -457,12 +440,13 @@ TEST(PackedBusValueTest, IsZeroRequiresEveryStateLow)
                            std::size_t{129}, std::size_t{1024}}) {
     BusValue value(width, L);
     EXPECT_TRUE(value.isZero());
-    for (const auto raw : {0u, 1u, 2u, 4u, 5u, 6u, 7u}) {
+    for (const State state : states) {
       value.front() = L;
       value.back()  = L;
       value.resize(width, L);
-      value[width / 2] = static_cast<State>(raw);
-      EXPECT_EQ(value.isZero(), raw == 0) << "width=" << width << " raw=" << raw;
+      value[width / 2] = state;
+      EXPECT_EQ(value.isZero(), state == L)
+          << "width=" << width << " state=" << to_str(state);
     }
   }
 }
@@ -474,7 +458,7 @@ TEST(PackedBusValueTest, ComparisonIgnoresSpareCapacityAndDiscardedWords)
   BusValue narrow(65, X);
   narrow.reserve(4096);
   EXPECT_EQ(wide, narrow);
-  narrow.back() = E;
+  narrow.back() = Z;
   EXPECT_NE(wide, narrow);
   wide.clear();
   EXPECT_EQ(wide, BusValue{});
@@ -483,7 +467,7 @@ TEST(PackedBusValueTest, ComparisonIgnoresSpareCapacityAndDiscardedWords)
 TEST(PackedBusValueTest, InlineAndDynamicTransitionsPreserveLogicalValues)
 {
   if constexpr (sizeof(std::size_t) == 8) {
-    EXPECT_EQ(sizeof(BusValue), 32);
+    EXPECT_EQ(sizeof(BusValue), 24);
   }
   constexpr std::array<std::size_t, 10> widths{0, 1, 8, 63, 64, 65, 127, 128, 129, 1024};
   for (const auto width : widths) {
@@ -495,8 +479,8 @@ TEST(PackedBusValueTest, InlineAndDynamicTransitionsPreserveLogicalValues)
     for (const auto nextWidth : widths) {
       auto resized  = value;
       auto expected = reference;
-      resized.resize(nextWidth, E);
-      expected.resize(nextWidth, E);
+      resized.resize(nextWidth, Z);
+      expected.resize(nextWidth, Z);
       expectValue(resized, expected);
       EXPECT_EQ(BusValueStorageTestAccess::dynamic(resized), nextWidth > 64);
       resized.resize(1024, X);
@@ -515,7 +499,7 @@ TEST(PackedBusValueTest, CopyMoveAndSwapAcrossStorageModes)
   for (const auto sourceWidth : widths) {
     for (const auto destinationWidth : widths) {
       BusValue source(sourceWidth, X);
-      BusValue destination(destinationWidth, E);
+      BusValue destination(destinationWidth, Z);
       destination = source;
       EXPECT_EQ(BusValueStorageTestAccess::dynamic(destination), sourceWidth > 64);
       expectValue(destination, std::vector<State>(sourceWidth, X));
@@ -538,14 +522,14 @@ TEST(PackedBusValueTest, CopyMoveAndSwapAcrossStorageModes)
 
 TEST(PackedBusValueTest, ReservationAndCopyAssignmentReuseDynamicStorage)
 {
-  BusValue value(8, E);
+  BusValue value(8, Z);
   value.reserve(4096);
   EXPECT_EQ(value.size(), 8);
   EXPECT_TRUE(BusValueStorageTestAccess::dynamic(value));
   const auto* allocation = BusValueStorageTestAccess::plane(value, 0).data();
   const auto  capacity   = BusValueStorageTestAccess::capacityWords(value);
   value.resize(1024, H);
-  std::vector<State> expected(8, E);
+  std::vector<State> expected(8, Z);
   expected.resize(1024, H);
   expectValue(value, expected);
   EXPECT_EQ(BusValueStorageTestAccess::plane(value, 0).data(), allocation);
@@ -666,7 +650,7 @@ TEST(PackedBusValueLogicTest, RandomMixedPlanesMatchScalarLogicAndCanonicalPaddi
   }
   for (int trial = 0; trial < 30; ++trial) {
     const auto width = 260 + random() % 10000;
-    BusValue   lhs(width, E), rhs(width, X);
+    BusValue   lhs(width, Z), rhs(width, X);
     // Shrinking leaves discarded words outside the logical value.
     lhs.resize(width - 129);
     rhs.resize(width - 129);
@@ -683,10 +667,10 @@ TEST(PackedBusValueLogicTest, MismatchedWidthsThrowWithoutChangingOperands)
   for (const std::size_t width : {0, 1, 64, 65, 129}) {
     for (const auto& operation : logicalPrimitives) {
       BusValue       lhs(width, X);
-      const BusValue rhs(width + 1, E);
+      const BusValue rhs(width + 1, Z);
       EXPECT_THROW(operation.packed(lhs, rhs), std::invalid_argument);
       EXPECT_EQ(lhs, BusValue(width, X));
-      EXPECT_EQ(rhs, BusValue(width + 1, E));
+      EXPECT_EQ(rhs, BusValue(width + 1, Z));
     }
   }
   EXPECT_THROW((void)(BusValue(1) & BusValue(2)), std::invalid_argument);

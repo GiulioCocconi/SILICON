@@ -341,7 +341,6 @@ std::size_t checksum(const std::vector<Bus>& buses)
     for (const State state : bus.getCurrentValue())
       result = result * 131U + static_cast<std::size_t>(std::to_underlying(state));
     result = result * 17U + static_cast<std::size_t>(bus.hasUnknowns());
-    result = result * 17U + static_cast<std::size_t>(bus.isInErrorState());
   }
   return result;
 }

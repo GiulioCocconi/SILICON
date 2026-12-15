@@ -434,7 +434,7 @@ protected:
     if (input < inputs.size() && bit < inputs[input].size() && inputs[input][bit])
       return Wire::safeGetCurrentState(inputs[input][bit]);
 
-    return unconnectedInputDefault(input).value_or(State::ERROR);
+    return unconnectedInputDefault(input).value_or(State::HIGH_IMPEDANCE);
   }
 
   [[nodiscard]] Wire_ptr inputWire(unsigned int input, unsigned short bit = 0) const
@@ -453,11 +453,11 @@ protected:
   }
 
   /**
-   * @brief Reads an input bit, returning ERROR when the bus or bit is missing.
+   * @brief Reads an input bit, using the port default or Z when disconnected.
    * @tparam Enum Component input enum type
    * @param input Input bus enum value
    * @param bit Bit index inside the bus
-   * @return Current wire state, or ERROR for missing wiring
+   * @return Current wire state, or the effective unconnected state
    */
   template <typename Enum>
     requires std::is_enum_v<Enum>

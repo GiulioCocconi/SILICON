@@ -44,7 +44,7 @@ namespace {
   };
 
   const std::map<BusValueFormat, std::string> formatAlphabet{
-      {BusValueFormat::Raw, "01XZE"},
+      {BusValueFormat::Raw, "01XZ"},
       {BusValueFormat::Signed, "0123456789"},
       {BusValueFormat::Unsigned, "0123456789"},
       {BusValueFormat::Oct, "01234567"},
@@ -90,7 +90,7 @@ namespace {
     if (value.empty())
       return {BusValueFormat::Unknown, {}};
 
-    // Explicit prefixes take precedence over the raw alphabet (notably for 0xE).
+    // Explicit prefixes take precedence over the raw alphabet (for example, 0x1).
     for (const auto& [format, prefix] : formatPrefix) {
       if (!startsWithIgnoreCase(value, prefix))
         continue;
@@ -258,7 +258,7 @@ BusValue busValueFromBits(const std::string_view bits)
   const auto [format, DIGITS] = getFormat(bits);
   // Only valid formats are those which satisfy the raw alphabet
   if (format != BusValueFormat::Raw && !satisfiesAlphabet(DIGITS, BusValueFormat::Raw))
-    throw std::invalid_argument("Raw bus values may contain only 0, 1, X, Z, or E");
+    throw std::invalid_argument("Raw bus values may contain only 0, 1, X, or Z");
 
   return DIGITS | std::views::reverse
          | std::views::transform([](const char digit) { return stateFromChar(digit); })

@@ -272,8 +272,7 @@ PropertyValue Component::validatedProperty(std::string_view     key,
   if (definition.access != PropertyAccess::Editable)
     throw std::invalid_argument("Property is read-only: " + std::string(key));
   auto normalized = definition.normalize(value);
-  if (const auto* bus = std::get_if<BusValue>(&normalized);
-      bus && (bus->empty() || std::ranges::contains(*bus, State::ERROR)))
+  if (const auto* bus = std::get_if<BusValue>(&normalized); bus && bus->empty())
     throw std::invalid_argument(
         "Editable bus values require nonempty LOW/HIGH/UNKNOWN/HIGH_IMPEDANCE bits");
   return normalized;

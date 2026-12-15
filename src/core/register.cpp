@@ -223,13 +223,13 @@ void Register::driveOutput(SILICON::simulation::Simulator& sim)
 
   if (parallelOutput()) {
     for (unsigned short bit = 0; bit < outputBusSize(Outputs::Out); ++bit) {
-      const State bitState = bit < state.size() ? state[bit] : State::ERROR;
+      const State bitState = bit < state.size() ? state[bit] : State::UNKNOWN;
       sim.updateWire(outputWire(Outputs::Out, bit), bitState, delay, weak_from_this());
     }
     return;
   }
 
-  const State bitState = state.empty() ? State::ERROR : state.front();
+  const State bitState = state.empty() ? State::UNKNOWN : state.front();
   sim.updateWire(outputWire(Outputs::Out), bitState, delay, weak_from_this());
 }
 

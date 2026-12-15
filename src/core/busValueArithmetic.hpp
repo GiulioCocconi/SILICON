@@ -39,8 +39,8 @@ namespace SILICON::core {
 
 /**
  * @brief Compares possible numeric values of X/Z bits using interval endpoints.
- * @return Unordered for empty operands, E bits, or overlapping uncertain
- * intervals; otherwise the numerical ordering under @p signedness.
+ * @return Unordered for empty operands or overlapping uncertain intervals;
+ * otherwise the numerical ordering under @p signedness.
  * @note Evaluates endpoints without allocating temporary values.
  */
 [[nodiscard]] std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
@@ -50,7 +50,7 @@ namespace SILICON::core {
  * @brief Shifts left for negative @p amount and right for positive @p amount.
  *
  * Left shifts zero-fill. Right shifts repeat the most-significant state when
- * @p signedness is Signedness::SIGNED, including X/Z/E; otherwise they zero-fill.
+ * @p signedness is Signedness::SIGNED, including X/Z; otherwise they zero-fill.
  * @return A value with the same width as @p v, even for oversized shifts.
  */
 [[nodiscard]] BusValue shift(const BusValue& v, ptrdiff_t amount,
@@ -68,7 +68,7 @@ namespace SILICON::core {
 /**
  * @brief Divides integer values, truncating the quotient toward zero.
  *
- * E in either operand fills both results with E; otherwise X/Z fills them with X.
+ * Unknown/nonbinary states (X/Z) in either operand fill both results with X.
  * @return {quotient, remainder}, with widths a.size() and b.size(), respectively.
  * @throws std::invalid_argument If either operand is empty or @p b is all LOW.
  */

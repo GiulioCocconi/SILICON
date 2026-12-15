@@ -104,7 +104,8 @@ TEST(YosysTest, CollapsesGateTreesWithFourStateAndBusSemantics)
       const auto output = findNamedComponent<BoundaryIoComponent>(*circuit, "y");
       ASSERT_TRUE(output);
       Simulator            simulator(circuit);
-      constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+      constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
+                                  State::HIGH_IMPEDANCE};
       for (unsigned int pattern = 0; pattern < 256; ++pattern) {
         BusValue expected(logical ? 1 : 2, conjunction ? State::HIGH : State::LOW);
         for (std::size_t i = 0; i < inputs.size(); ++i) {
@@ -1012,7 +1013,7 @@ TEST(YosysTest, RecognizesSharedSignAndZeroExtensionOfBusSlices)
   ASSERT_TRUE(input && signedQ && copy && unsignedQ);
   EXPECT_EQ(signedQ->inputBuses()[0], copy->inputBuses()[0]);
   Simulator simulator(circuit);
-  for (const auto& bits : {"1010", "0011", "X010", "E010"}) {
+  for (const auto& bits : {"1010", "0011", "X010", "Z010"}) {
     simulator.setBus(input->outputBuses()[0], busValueFromBits(bits));
     ASSERT_EQ(simulator.runUntilIdle(), Simulator::RunResult::Completed);
     const auto value = input->outputBuses()[0].getCurrentValue();

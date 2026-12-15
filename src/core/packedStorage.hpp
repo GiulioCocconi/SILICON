@@ -30,7 +30,7 @@
 
 namespace SILICON::core::detail {
 /**
- * @brief Owns three packed planes in one allocation or one inline word per plane.
+ * @brief Owns two packed planes in one allocation or one inline word per plane.
  * @invariant Active words are initialized and final-word padding is zero.
  * Spare capacity may be uninitialized and is excluded from view().
  */
@@ -50,7 +50,7 @@ private:
   } data;
 
   // One word per plane holds wordBits states. Sharing the size word with the mode
-  // keeps this object at 32 bytes on 64-bit platforms (128 inline bits need 56).
+  // keeps this object at 24 bytes on 64-bit platforms (128 inline bits need 40).
   // max_size() is below the limit of the count field.
   std::size_t count : (std::numeric_limits<std::size_t>::digits - 1) = 0;
   std::size_t dynamic : 1                                            = 0;
@@ -82,7 +82,6 @@ public:
     constexpr bool isConst = std::is_const_v<std::remove_reference_t<decltype(self)>>;
     const auto     words   = self.usedWords();
     return LogicPlanesView<isConst>{std::span(self.plane(Plane::nonBinary), words),
-                                    std::span(self.plane(Plane::special), words),
                                     std::span(self.plane(Plane::value), words)};
   }
 
@@ -210,8 +209,7 @@ public:
     if (used == 1) {
       const auto a = left[std::size_t{0}];
       const auto b = right[std::size_t{0}];
-      return ((a.nonBinary ^ b.nonBinary) | (a.special ^ b.special) | (a.value ^ b.value))
-             == 0;
+      return a == b;
     }
     if (isDynamic() && other.isDynamic() && capacityWords() == used
         && other.capacityWords() == used)

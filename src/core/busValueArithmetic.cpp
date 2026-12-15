@@ -108,17 +108,12 @@ namespace {
       left = left.inverted();
     LogicWord result{};
     for (std::size_t bit = 0; bit < bits; ++bit) {
-      if (carry == State::ERROR) {
-        result.nonBinary |= allBits << bit;
-        break;
-      }
       const auto a         = left.stateAt(bit);
       const auto b         = right.stateAt(bit);
       const auto propagate = negate ? a : a ^ b;
       const auto sum       = propagate ^ carry;
       const auto mask      = Word{1} << bit;
       result.nonBinary |= detail::stateFill(sum, detail::Plane::nonBinary) & mask;
-      result.special |= detail::stateFill(sum, detail::Plane::special) & mask;
       result.value |= detail::stateFill(sum, detail::Plane::value) & mask;
       carry = negate ? a && carry : (a && b) || (carry && propagate);
     }
@@ -126,17 +121,13 @@ namespace {
   }
 
   // Keep the native path small enough to inline without pulling the scalar loop
-  // into every caller. Destinations start at LOW, so binary/error words only
+  // into every caller. Destinations start at LOW, so binary words only
   // need to write the plane they change.
   State addWord(const detail::ConstLogicPlanes left, const detail::ConstLogicPlanes right,
                 const State carry, const std::size_t bits,
                 const detail::LogicPlanes target, const std::size_t word,
                 const bool negate = false) noexcept
   {
-    if (carry == State::ERROR) {
-      target[detail::Plane::nonBinary][word] = allBits;
-      return carry;
-    }
     const auto leftNonBinary =
         word < left.size() ? left[detail::Plane::nonBinary][word] : Word{0};
     const auto rightNonBinary =
@@ -217,8 +208,7 @@ BusValue twosComplement(const BusValue& n)
 std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
                               const Signedness signedness)
 {
-  // A structural error in either bus destroys total ordering immediately.
-  if (lhs.empty() || rhs.empty() || lhs.hasErrors() || rhs.hasErrors()) {
+  if (lhs.empty() || rhs.empty()) {
     return std::partial_ordering::unordered;
   }
 
@@ -367,11 +357,6 @@ std::pair<BusValue, BusValue> divide(const BusValue& a, const BusValue& b,
 
   if (b.isZero()) {
     throw std::invalid_argument("Division by zero in BusValue arithmetic");
-  }
-
-  // Errors and unknowns poison the entire quotient/remainder.
-  if (a.hasErrors() || b.hasErrors()) {
-    return {BusValue(a.size(), State::ERROR), BusValue(b.size(), State::ERROR)};
   }
 
   if (a.hasUnknowns() || b.hasUnknowns()) {

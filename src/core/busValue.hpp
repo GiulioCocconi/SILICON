@@ -51,7 +51,7 @@ enum class Signedness : bool { UNSIGNED = false, SIGNED = true };
  * returns State values. Writes to separate elements may share a storage word
  * and require external synchronization.
  *
- * Bitwise operations use gate semantics: Z acts as X and E propagates.
+ * Bitwise operations use gate semantics: Z acts as X.
  * Bus-to-bus bitwise operations require equal widths and throw
  * std::invalid_argument before modifying the destination if widths differ.
  */
@@ -116,7 +116,7 @@ public:
   using difference_type = std::ptrdiff_t;
   using const_reference = State;
 
-  /** @brief Writable element proxy spanning three packed encoding planes. */
+  /** @brief Writable element proxy spanning two packed encoding planes. */
   class reference {
   private:
     BusValue* owner;
@@ -407,20 +407,13 @@ public:
     return std::ranges::all_of(std::views::iota(size_type{0}, planes.size()),
                                [planes](const auto word) {
                                  return (planes[detail::Plane::nonBinary][word]
-                                         | planes[detail::Plane::special][word]
                                          | planes[detail::Plane::value][word])
                                         == 0;
                                });
   }
 
-  /** @brief True for any UNKNOWN or HIGH_IMPEDANCE state; excludes ERROR. */
-  [[nodiscard]] bool hasUnknowns() const noexcept
-  {
-    const auto planes = storage.view();
-    return std::ranges::any_of(
-        std::views::iota(size_type{0}, planes.size()),
-        [planes](const auto word) { return planes[word].unknownOrFloating() != 0; });
-  }
+  /** @brief True for any UNKNOWN or HIGH_IMPEDANCE state. */
+  [[nodiscard]] bool hasUnknowns() const noexcept { return !isBinary(); }
 
   [[nodiscard]] bool hasHighImpedance() const noexcept
   {
@@ -428,14 +421,6 @@ public:
     return std::ranges::any_of(
         std::views::iota(size_type{0}, planes.size()),
         [planes](const auto word) { return planes[word].highImpedance() != 0; });
-  }
-
-  [[nodiscard]] bool hasErrors() const noexcept
-  {
-    const auto planes = storage.view();
-    return std::ranges::any_of(
-        std::views::iota(size_type{0}, planes.size()),
-        [planes](const auto word) { return planes[word].errors() != 0; });
   }
 };
 

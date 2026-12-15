@@ -26,7 +26,7 @@
 using namespace SILICON::core;
 
 namespace {
-constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR,
+constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
                             State::HIGH_IMPEDANCE};
 
 BusValue randomValue(std::size_t width, std::mt19937_64& random)
@@ -99,13 +99,11 @@ TEST(MemoryStorageTest, RandomWritesMatchPerCellStorageAcrossAllAlignments)
   }
 }
 
-TEST(MemoryStorageTest, AllThreeEncodingBitsRoundTrip)
+TEST(MemoryStorageTest, AllFourStatesRoundTrip)
 {
-  // Storage preserves all eight encodings, including the three reserved patterns.
   for (std::size_t width : {1, 7, 63, 64, 65, 129}) {
     MemoryStorage packed(width, 67);
-    for (unsigned encoding = 0; encoding < 8; ++encoding) {
-      const auto          state = static_cast<State>(encoding);
+    for (const State state : states) {
       const MemoryStorage filled(width, 67, state);
       BusValue            value(width, state);
       for (std::size_t address = 0; address < packed.size(); ++address) {
@@ -145,10 +143,10 @@ TEST(MemoryStorageTest, RejectsInvalidGeometryAddressesAndWidths)
 
 TEST(MemoryStorageTest, CopiesOwnStorageAndMovesLeaveEmptyGeometry)
 {
-  MemoryStorage original(65, 3, State::ERROR);
+  MemoryStorage original(65, 3, State::HIGH_IMPEDANCE);
   auto          copy = original;
   copy.write(1, BusValue(65, State::HIGH));
-  EXPECT_EQ(original.read(1), BusValue(65, State::ERROR));
+  EXPECT_EQ(original.read(1), BusValue(65, State::HIGH_IMPEDANCE));
   MemoryStorage assigned;
   assigned = copy;
   copy.write(1, BusValue(65, State::LOW));
@@ -191,7 +189,7 @@ TEST(BusValueRangeTest, PackedTransfersMatchScalarCopiesAtEveryOffset)
 
 TEST(BusValueRangeTest, BoundariesSelfReplacementAndIndependentResults)
 {
-  BusValue   value(129, State::ERROR);
+  BusValue   value(129, State::HIGH_IMPEDANCE);
   const auto original = value;
   value.replace(0, value);
   EXPECT_EQ(value, original);

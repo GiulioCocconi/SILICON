@@ -72,8 +72,6 @@ namespace {
   {
     if (value.empty())
       throw std::invalid_argument("Bus value must not be empty");
-    if (std::ranges::contains(value, State::ERROR))
-      throw std::invalid_argument("State::ERROR cannot be used as an editable value");
 
     const State extension = fillScalarUnknown && value.size() == 1
                                     && (value.front() == State::UNKNOWN
@@ -144,9 +142,7 @@ ConstantComponent::ConstantComponent()
       "Logic value driven by the constant, least-significant bit first.",
       {.description = "Nonempty LOW/HIGH/UNKNOWN/HIGH_IMPEDANCE bits; truncated or "
                       "zero-extended to the configured "
-                      "width. A scalar UNKNOWN or HIGH_IMPEDANCE fills all bits. ERROR "
-                      "is reserved for simulation "
-                      "failures."});
+                      "width. A scalar UNKNOWN or HIGH_IMPEDANCE fills all bits."});
   defineProperty<valueDefinition>(
       [this](const PropertyValue& value) { return setValue(std::get<BusValue>(value)); });
 }

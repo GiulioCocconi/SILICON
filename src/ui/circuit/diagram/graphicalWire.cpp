@@ -99,7 +99,7 @@ void GraphicalWire::setConnectionError(std::optional<QString> reason)
 
 QColor GraphicalWire::getColor() const
 {
-  if (connectionError.has_value() || bus.isInErrorState())
+  if (connectionError.has_value())
     return ThemeEngine::getColor(theme::ColorToken::Error);
 
   // Show simulation state visually for single wires

@@ -319,7 +319,7 @@ void DiagramSceneSimulationController::refreshGraphicalOutputs()
 
       const auto& bus = component->outputBuses()[0];
       const State state =
-          !bus.isInErrorState() && !bus.hasUnknowns()
+          !bus.hasUnknowns()
                   && std::ranges::any_of(bus.getCurrentValue(),
                                          [](const State st) { return st == State::HIGH; })
               ? State::HIGH
@@ -339,9 +339,7 @@ void DiagramSceneSimulationController::refreshGraphicalOutputs()
       auto bus = out->getComponent()->getInputs()[0];
 
       State s = State::UNKNOWN;
-      if (bus.isInErrorState())
-        s = State::ERROR;
-      else if (bus.size() == 1 && bus[0])
+      if (bus.size() == 1 && bus[0])
         s = bus[0]->getCurrentState();
       else if (bus.hasHighImpedance()
                && !std::ranges::contains(bus.getCurrentValue(), State::UNKNOWN))

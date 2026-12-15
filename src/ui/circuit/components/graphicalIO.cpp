@@ -291,8 +291,7 @@ namespace {
                                 QLatin1Char(stateToChar(State::UNKNOWN)));
 
       int maxAdvance = valueMetrics.horizontalAdvance(largestKnown);
-      for (const QString& candidate :
-           {unknownBits, QStringLiteral("ERR"), QStringLiteral("BUS")}) {
+      for (const QString& candidate : {unknownBits, QStringLiteral("BUS")}) {
         maxAdvance = std::max(maxAdvance, valueMetrics.horizontalAdvance(candidate));
       }
 
@@ -311,7 +310,6 @@ namespace {
         case State::LOW: return ThemeEngine::getColor(theme::ColorToken::SignalLow);
         case State::HIGH_IMPEDANCE: return ThemeEngine::getColor(theme::ColorToken::Grey);
         case State::UNKNOWN: return ThemeEngine::getColor(theme::ColorToken::Violet);
-        case State::ERROR: return ThemeEngine::getColor(theme::ColorToken::Error);
       }
       return ThemeEngine::getColor(theme::ColorToken::Violet);
     }
@@ -911,8 +909,8 @@ void GraphicalBusInput::installPropertyCallbacks()
         const auto outputs =
             component ? component->getOutputs() : decltype(component->getOutputs()){};
         const auto width = outputs.empty() ? 1 : outputs[0].size();
-        if (requestedValue.empty() || std::ranges::contains(requestedValue, State::ERROR))
-          throw std::invalid_argument("Bus input values must not contain ERROR");
+        if (requestedValue.empty())
+          throw std::invalid_argument("Bus input values must not be empty");
         const State extension =
             requestedValue.size() == 1
                     && (requestedValue.front() == State::UNKNOWN
@@ -945,8 +943,8 @@ void GraphicalBusInput::setValue(const BusValue& value)
     return;
 
   const auto width = outputs[0].size();
-  if (value.empty() || std::ranges::contains(value, State::ERROR))
-    throw std::invalid_argument("Bus input values must not contain ERROR");
+  if (value.empty())
+    throw std::invalid_argument("Bus input values must not be empty");
   const State extension = value.size() == 1
                                   && (value.front() == State::UNKNOWN
                                       || value.front() == State::HIGH_IMPEDANCE)
@@ -993,8 +991,7 @@ void GraphicalBusInput::editValue()
           return;
 
         const auto parsed = SILICON::core::valueFromStr(text.toStdString());
-        if (parsed.format == SILICON::core::BusValueFormat::Unknown
-            || std::ranges::contains(parsed.value, State::ERROR))
+        if (parsed.format == SILICON::core::BusValueFormat::Unknown)
           return;
 
         const auto resized = SILICON::core::resizeParsedValue(parsed, width);
@@ -1187,10 +1184,7 @@ void GraphicalBusOutput::setBusState(const Bus& bus)
   if (auto* shape = getBusIoShape(getItemShape(), "GraphicalBusOutput::setBusState")) {
     shape->setBusWidth(static_cast<unsigned int>(bus.size()));
 
-    if (bus.isInErrorState()) {
-      shape->setDisplayState(State::ERROR);
-      shape->setValueText("ERR");
-    } else if (bus.hasUnknowns()) {
+    if (bus.hasUnknowns()) {
       shape->setDisplayState(std::ranges::contains(bus.getCurrentValue(), State::UNKNOWN)
                                  ? State::UNKNOWN
                                  : State::HIGH_IMPEDANCE);

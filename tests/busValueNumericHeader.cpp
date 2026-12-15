@@ -28,6 +28,6 @@ TEST(BusValueNumericHeaderTest, ConvertsWithoutFormattingOrCircuitTopology)
   EXPECT_EQ(integerFromBusValue(value), (BigInt{1} << 64) + 1);
   EXPECT_EQ(integerFromBusValue(BusValue{}), 0);
   EXPECT_TRUE(busValueFromInteger(negative, 0).empty());
-  for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR})
+  for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE})
     EXPECT_THROW((void)integerFromBusValue(BusValue(65, state)), std::invalid_argument);
 }

@@ -151,11 +151,9 @@ namespace {
     return !a.owner_before(b) && !b.owner_before(a);
   }
 
-  // Z releases a driver; conflicting active levels resolve to X, not E.
+  // Z releases a driver; conflicting active levels resolve to X.
   State resolve(const State a, const State b)
   {
-    if (a == State::ERROR || b == State::ERROR)
-      return State::ERROR;
     if (a == State::HIGH_IMPEDANCE)
       return b;
     if (b == State::HIGH_IMPEDANCE || a == b)
@@ -244,7 +242,7 @@ void Wire::safeSetCurrentState(const std::weak_ptr<Wire>& w, State newState,
 State Wire::safeGetCurrentState(const std::weak_ptr<Wire>& w)
 {
   const auto lockedWire = w.lock();
-  return lockedWire ? lockedWire->getCurrentState() : State::ERROR;
+  return lockedWire ? lockedWire->getCurrentState() : State::HIGH_IMPEDANCE;
 }
 
 Bus::Bus(const unsigned short size)
@@ -331,18 +329,10 @@ BusValue Bus::getCurrentValue() const
          | std::ranges::to<BusValue>();
 }
 
-bool Bus::isInErrorState() const
-{
-  return std::ranges::any_of(busData, [](const auto& el) {
-    return Wire::safeGetCurrentState(el) == State::ERROR;
-  });
-}
-
 bool Bus::hasUnknowns() const
 {
-  return std::ranges::any_of(busData, [](const auto& el) {
-    const auto state = Wire::safeGetCurrentState(el);
-    return state == State::UNKNOWN || state == State::HIGH_IMPEDANCE;
+  return std::ranges::any_of(busData, [](const auto& wire) {
+    return !wireUtils::isKnownBinary(Wire::safeGetCurrentState(wire));
   });
 }
 

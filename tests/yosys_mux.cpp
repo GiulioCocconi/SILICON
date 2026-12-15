@@ -118,10 +118,10 @@ TEST(YosysMuxTest, CompactsRepeatedChoicesAndPreservesSelectionTable)
     ASSERT_EQ(simulator.runUntilIdle(), Simulator::RunResult::Completed);
     EXPECT_EQ(y->inputBuses()[0].getCurrentValue(), valueFor(2, choices[selection]));
   }
-  for (const State state : {State::UNKNOWN, State::ERROR}) {
+  for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE}) {
     simulator.setBus(s->outputBuses()[0], BusValue{State::LOW, state, State::HIGH});
     ASSERT_EQ(simulator.runUntilIdle(), Simulator::RunResult::Completed);
-    EXPECT_EQ(y->inputBuses()[0].getCurrentValue(), BusValue(2, state));
+    EXPECT_EQ(y->inputBuses()[0].getCurrentValue(), BusValue(2, State::UNKNOWN));
   }
 
 #ifdef SILICON_TEST_YOSYS_EXECUTABLE
@@ -140,8 +140,8 @@ TEST(YosysMuxTest, CompactsRepeatedChoicesAndPreservesSelectionTable)
   }
 #endif
 
-  // Even a table with one distinct choice must retain its selector: an
-  // UNKNOWN/ERROR select has observable behavior in Silicon's mux model.
+  // Even a table with one distinct choice must retain its selector: a
+  // non-binary select has observable behavior in Silicon's mux model.
   Json identical = Json::array();
   for (unsigned int lane = 0; lane < choices.size(); ++lane) {
     identical.push_back(2);
@@ -157,11 +157,11 @@ TEST(YosysMuxTest, CompactsRepeatedChoicesAndPreservesSelectionTable)
   ASSERT_TRUE(aliasedS && aliasedY);
   setMuxData(aliased);
   Simulator aliasedSimulator(aliased);
-  for (const State state : {State::UNKNOWN, State::ERROR}) {
+  for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE}) {
     aliasedSimulator.setBus(aliasedS->outputBuses()[0],
                             BusValue{state, State::LOW, State::LOW});
     ASSERT_EQ(aliasedSimulator.runUntilIdle(), Simulator::RunResult::Completed);
-    EXPECT_EQ(aliasedY->inputBuses()[0].getCurrentValue(), BusValue(2, state));
+    EXPECT_EQ(aliasedY->inputBuses()[0].getCurrentValue(), BusValue(2, State::UNKNOWN));
   }
 }
 
@@ -181,15 +181,15 @@ TEST(YosysMuxTest, CombinesBalancedTreesWithRootSelectorPrecedence)
   const auto y = findNamedComponent<DummyBusOutputComponent>(*circuit, "y");
   ASSERT_TRUE(s && y);
   Simulator            simulator(circuit);
-  constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+  constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
+                              State::HIGH_IMPEDANCE};
   for (const auto root : states)
     for (const auto child : states) {
       simulator.setBus(s->outputBuses()[0], BusValue{child, root, State::LOW});
       ASSERT_EQ(simulator.runUntilIdle(), Simulator::RunResult::Completed);
-      const auto expected = root == State::UNKNOWN || root == State::ERROR
-                                ? BusValue(2, root)
-                            : child == State::UNKNOWN || child == State::ERROR
-                                ? BusValue(2, child)
+      const auto expected = !SILICON::wireUtils::isKnownBinary(root)
+                                    || !SILICON::wireUtils::isKnownBinary(child)
+                                ? BusValue(2, State::UNKNOWN)
                                 : valueFor(2, (root == State::HIGH ? 2 : 0)
                                                   + (child == State::HIGH ? 1 : 0));
       EXPECT_EQ(y->inputBuses()[0].getCurrentValue(), expected);
