@@ -16,6 +16,7 @@
   description = "SILICON - Open Source Suite for simulating Circuits, FSMs and Microcontrollers";
 
   inputs = {
+    yosys-nixpkgs.url = "github:NixOS/nixpkgs/f20cd90e28fe0403873f473b29e42662cd86e8c4";
     nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
     flake-utils.url = "github:numtide/flake-utils";
     sisl = {
@@ -28,8 +29,8 @@
     };
   };
 
-  outputs = { nixpkgs, flake-utils, git-hooks, sisl, ... }:
+  outputs = { nixpkgs, yosys-nixpkgs, flake-utils, git-hooks, sisl, ... }:
     flake-utils.lib.eachDefaultSystem (system:
-      import ./nix { inherit nixpkgs git-hooks sisl system; }
+      import ./nix { inherit nixpkgs yosys-nixpkgs git-hooks sisl system; }
     );
 }
