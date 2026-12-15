@@ -161,7 +161,6 @@ function Download() {
         <section className="page-shell hero-section">
           <div className="grid lg:grid-cols-[1fr_360px] gap-10 items-start">
             <div>
-              <div className="hero-kicker mono bg-[var(--silicon-blue)]">Cloudsmith artifacts</div>
               <h1 className="hero-title font-display">
                 Download <br className="hidden sm:block" />
                 <span

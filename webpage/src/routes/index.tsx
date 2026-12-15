@@ -8,17 +8,17 @@ import { defaultWasmChannel, useWasmChannels } from "@/wasmChannels";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "SILICON — Open Source Digital Logic Simulator" },
+      { title: "SILICON — Digital Logic Design & Simulation" },
       {
         name: "description",
         content:
-          "SILICON is an open source suite for simulating digital circuits, finite state machines and microcontrollers. Built with C++ and Qt6.",
+          "SILICON is an open-source suite for digital logic design, simulation and computer architecture exploration.",
       },
-      { property: "og:title", content: "SILICON — Open Source Digital Logic Simulator" },
+      { property: "og:title", content: "SILICON — Digital Logic Design & Simulation" },
       {
         property: "og:description",
         content:
-          "Simulate circuits, FSMs and microcontrollers with SILICON — an open source digital logic suite.",
+          "Design and simulate digital circuits, work with Verilog and explore computer architectures with SILICON.",
       },
       { property: "og:type", content: "website" },
       {
@@ -42,27 +42,27 @@ const GH = "https://github.com/GiulioCocconi/SILICON";
 const features = [
   {
     color: "var(--silicon-orange)",
-    title: "LogiFlow",
-    desc: "Design and simulate combinational and sequential logic circuits with an intuitive graphical editor.",
-    items: ["Inputs & Outputs", "Wires & Buses", "Multiplexers (WIP)", "Flip-Flops (WIP)"],
+    title: "Circuit design",
+    desc: "Build digital systems in an interactive schematic editor, from basic gates to reusable hierarchical circuits.",
+    items: ["Gates & arithmetic", "Buses & registers", "Reusable subcircuits", "Automatic layout & routing"],
   },
   {
     color: "var(--silicon-blue)",
-    title: "FSM Suite",
-    desc: "Model finite state machines with clean diagrams. State transitions, guards and outputs visualized.",
-    items: ["State diagrams", "Mealy & Moore", "Timed simulation", "Coming soon"],
+    title: "Digital simulation",
+    desc: "Explore circuit behavior with event-driven simulation, configurable delays and interactive signals.",
+    items: ["Clocks & sequential logic", "Waveform viewer", "Editable input stimuli", "Replay & FST export"],
   },
   {
     color: "var(--silicon-green)",
-    title: "Microcontrollers",
-    desc: "Emulate microcontroller cores and peripherals. Bridge software and hardware design seamlessly.",
-    items: ["Core emulation", "Peripherals", "Memory map", "Coming soon"],
+    title: "Verilog & Yosys",
+    desc: "Bring supported Verilog designs into editable schematics and export circuits through the Yosys integration.",
+    items: ["Verilog import & export", "Hierarchical designs", "Multi-module support", "Source editor"],
   },
   {
     color: "var(--silicon-magenta)",
-    title: "Verilog & Tooling",
-    desc: "Built on modern C++ and Qt6. Verilog import via Slang, file format minimization via Quine–McCluskey.",
-    items: ["Qt6 GUI", "Cross-platform", "Verilog (WIP)", "Open Source"],
+    title: "Architecture & projects",
+    desc: "Explore instruction set architectures and keep circuits, source code and binary data together in a project.",
+    items: ["SISL architecture descriptions", "Architecture visualization", "Binary editor & ROMs", ".sil project archives"],
   },
 ];
 
@@ -112,9 +112,6 @@ function Index() {
       <section className="page-shell hero-section">
         <div className="grid md:grid-cols-[1fr_auto] gap-10 items-center">
           <div>
-            <div className="hero-kicker mono bg-[var(--silicon-green)]">
-              v0.1 · pre-alpha · open source
-            </div>
             <h1 className="hero-title font-display">
               Simulate the <br className="hidden sm:block" />
               <span
@@ -126,9 +123,7 @@ function Index() {
               behind it all.
             </h1>
             <p className="hero-copy max-w-xl text-muted-foreground">
-              <strong className="text-foreground">SILICON</strong> is an open source suite for
-              simulating digital <em>circuits</em>, <em>finite state machines</em>, and{" "}
-              <em>microcontrollers</em> — built with modern C++ and Qt6.
+              <strong className="text-foreground">SILICON</strong> is an open-source suite for digital logic design, simulation and computer architecture exploration. Build circuits, explore their behavior and work with Verilog in one environment.
             </p>
           </div>
           <div className="hidden md:block">
@@ -171,7 +166,7 @@ function Index() {
           <div className="flex items-end justify-between flex-wrap gap-4 mb-12">
             <h2 className="section-title font-display">Features</h2>
             <p className="mono text-sm text-muted-foreground max-w-md">
-              {"// "}A modular suite — pick what you need, ignore the rest.
+              {"// "}From elementary gates to hierarchical digital systems.
             </p>
           </div>
 
@@ -207,8 +202,7 @@ function Index() {
           <div>
             <h2 className="section-title font-display mb-4">Built for hackers.</h2>
             <p className="text-muted-foreground mb-6">
-              Modern C++, Qt6 GUI, CMake + Nix dependency management. Cross-platform builds for
-              Linux and Windows. Continuous integration via GitHub Actions.
+              Built with C++ and Qt, SILICON runs on Linux and Windows and is also available in the browser through WebAssembly. Explore the source, contribute, or build it yourself.
             </p>
             <div className="flex flex-wrap gap-2 mono text-xs">
               {["C++", "Qt6", "CMake", "Nix", "MinGW", "GitHub Actions", "Doxygen"].map((t) => (
@@ -230,7 +224,7 @@ function Index() {
               <span className="w-3 h-3 rounded-full bg-foreground" />
               <span>latch.sil</span>
             </div>
-            <img src={demoGif} alt="sr latch demo" className="block w-full h-auto" />
+            <img src={demoGif} alt="SILICON circuit editor showing an SR latch" className="block w-full h-auto" />
           </div>
         </div>
       </section>
