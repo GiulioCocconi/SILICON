@@ -104,8 +104,6 @@ namespace {
 
   QColor colorForTraceValue(const BusValue& value)
   {
-    if (std::ranges::any_of(value, [](const auto s) { return s == State::ERROR; }))
-      return ThemeEngine::getColor(theme::ColorToken::Error);
     if (std::ranges::any_of(value, [](const auto s) { return s == State::UNKNOWN; }))
       return ThemeEngine::getColor(theme::ColorToken::Violet);
     if (value.hasHighImpedance())
@@ -1140,8 +1138,7 @@ void Viewer::applyEditInterval(int signalIndex, quint64 startTime, quint64 endTi
     return;
 
   const auto parsed = valueFromStr(rawValue.toStdString());
-  if (parsed.format == BusValueFormat::Unknown || parsed.value.empty()
-      || std::ranges::contains(parsed.value, State::ERROR))
+  if (parsed.format == BusValueFormat::Unknown || parsed.value.empty())
     return;
 
   const auto resized =

@@ -110,7 +110,7 @@ inline BusValue negate(const BusValue& n)
 inline std::partial_ordering compare(const BusValue& lhs, const BusValue& rhs,
                                      const Signedness signedness)
 {
-  if (lhs.hasErrors() || rhs.hasErrors() || lhs.empty() || rhs.empty())
+  if (lhs.empty() || rhs.empty())
     return std::partial_ordering::unordered;
 
   // Helper: if the value contains unknowns then the value can express a range of states
@@ -245,9 +245,6 @@ inline std::pair<BusValue, BusValue> divide(const BusValue& a, const BusValue& b
   if (std::ranges::all_of(b, [](const auto s) { return s == State::LOW; })) {
     throw std::invalid_argument("BusValue division by 0");
   }
-
-  if (a.hasErrors() || b.hasErrors())
-    return {BusValue(a.size(), State::ERROR), BusValue(b.size(), State::ERROR)};
 
   if (a.hasUnknowns() || b.hasUnknowns())
     return {BusValue(a.size(), State::UNKNOWN), BusValue(b.size(), State::UNKNOWN)};

@@ -361,8 +361,8 @@ public:
 
   /**
    * @brief Updates the display shape based on the state of the incoming bus.
-   * Handles edge cases like Error/Unknown bits and widths that are too large to display
-   * as hex.
+   * Handles edge cases like Unknown/high-impedance bits and widths that are too large to
+   * display as hex.
    * @param bus The incoming bus.
    */
   void setBusState(const Bus& bus);

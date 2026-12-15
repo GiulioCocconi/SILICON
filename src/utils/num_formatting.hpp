@@ -74,7 +74,7 @@ parseInteger(std::string_view text, BusValueFormat format, std::size_t bitWidth)
 
 [[nodiscard]] BusValue maxValueForBusWidth(std::size_t width);
 
-/** @brief Strictly decodes an MSB-first raw string containing 0, 1, X, Z, or E. */
+/** @brief Strictly decodes an MSB-first raw string containing 0, 1, X, or Z. */
 [[nodiscard]] BusValue busValueFromBits(std::string_view bits);
 
 }  // namespace SILICON::core

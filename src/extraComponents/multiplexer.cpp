@@ -108,13 +108,10 @@ namespace {
                                    std::size_t&         selectedIndex)
   {
     // Selection bits are little-endian: bit 0 contributes the low bit of the index.
-    // UNKNOWN/ERROR short-circuit because the selected lane cannot be known.
     selectedIndex = 0;
     for (unsigned short bit = 0; bit < selectionSize; ++bit) {
       const State selectionBit = inputStateForBit(bit);
-      if (selectionBit == State::ERROR)
-        return State::ERROR;
-      if (selectionBit == State::UNKNOWN || selectionBit == State::HIGH_IMPEDANCE)
+      if (!SILICON::wireUtils::isKnownBinary(selectionBit))
         return State::UNKNOWN;
       if (selectionBit == State::HIGH)
         selectedIndex |= std::size_t{1} << bit;
@@ -144,12 +141,6 @@ namespace {
             updateOutputBit(output, bit, bitState);
           },
           state);
-  }
-
-  bool propagatesAsBusState(const State state)
-  {
-    // ERROR and UNKNOWN describe the whole selected value, not just one data bit.
-    return state == State::ERROR || state == State::UNKNOWN;
   }
 
   std::size_t multiplexerSelectionInputIndex(const std::vector<Bus>& inputs)
@@ -441,7 +432,7 @@ void Multiplexer::simulate(SILICON::simulation::Simulator& sim)
         [this, &sim, delay](const unsigned short bit, const State state) {
           sim.updateWire(outputWire(Outputs::Out, bit), state, delay, weak_from_this());
         },
-        State::ERROR);
+        State::UNKNOWN);
     return;
   }
 
@@ -452,7 +443,7 @@ void Multiplexer::simulate(SILICON::simulation::Simulator& sim)
       },
       selectionSize, selectedIndex);
 
-  if (propagatesAsBusState(selectionState)) {
+  if (selectionState == State::UNKNOWN) {
     // Ambiguous selection means every output bit is ambiguous; no data lane can
     // be chosen deterministically.
     updateAllOutputs(
@@ -472,7 +463,7 @@ void Multiplexer::simulate(SILICON::simulation::Simulator& sim)
     const State selectedState =
         selectedIndex < laneCount && bit < inputBuses()[selectedIndex].size()
             ? inputState(static_cast<unsigned int>(selectedIndex), bit)
-            : State::ERROR;
+            : State::UNKNOWN;
     sim.updateWire(outputWire(Outputs::Out, bit), selectedState, delay, weak_from_this());
   }
 }
@@ -560,7 +551,7 @@ void Demultiplexer::simulate(SILICON::simulation::Simulator& sim)
           [this, &sim, delay](const unsigned short bit, const State state) {
             sim.updateWire(outputWire(Outputs::Out, bit), state, delay, weak_from_this());
           },
-          State::ERROR);
+          State::UNKNOWN);
     } else {
       // With no usable selection bus, every bit of every destination bus is invalid.
       updateAllOutputBuses(
@@ -569,7 +560,7 @@ void Demultiplexer::simulate(SILICON::simulation::Simulator& sim)
                               const State state) {
             sim.updateWire(outputWire(output, bit), state, delay, weak_from_this());
           },
-          State::ERROR);
+          State::UNKNOWN);
     }
     return;
   }
@@ -581,7 +572,7 @@ void Demultiplexer::simulate(SILICON::simulation::Simulator& sim)
       },
       selectionSize, selectedIndex);
 
-  if (propagatesAsBusState(selectionState)) {
+  if (selectionState == State::UNKNOWN) {
     if (busSize == 1) {
       updateAllOutputs(
           outputBusSize(Outputs::Out),
@@ -590,7 +581,7 @@ void Demultiplexer::simulate(SILICON::simulation::Simulator& sim)
           },
           selectionState);
     } else {
-      // UNKNOWN/ERROR selection fans out to every destination because no single
+      // Indeterminate selection fans out to every destination because no single
       // selected output can be trusted.
       updateAllOutputBuses(
           outputBuses(),
@@ -693,13 +684,13 @@ void Decoder::simulate(SILICON::simulation::Simulator& sim)
   const int   delay         = getPropertyValue<int>("delay").value_or(0);
   const State enable        = inputState(Inputs::Enable);
 
-  if (propagatesAsBusState(enable) || enable == State::HIGH_IMPEDANCE) {
+  if (!SILICON::wireUtils::isKnownBinary(enable)) {
     updateAllOutputs(
         outputBusSize(Outputs::Out),
         [this, &sim, delay](const unsigned short bit, const State state) {
           sim.updateWire(outputWire(Outputs::Out, bit), state, delay, weak_from_this());
         },
-        enable == State::HIGH_IMPEDANCE ? State::UNKNOWN : enable);
+        State::UNKNOWN);
     return;
   }
 
@@ -709,7 +700,7 @@ void Decoder::simulate(SILICON::simulation::Simulator& sim)
         [this, &sim, delay](const unsigned short bit, const State state) {
           sim.updateWire(outputWire(Outputs::Out, bit), state, delay, weak_from_this());
         },
-        State::ERROR);
+        State::UNKNOWN);
     return;
   }
 
@@ -728,7 +719,7 @@ void Decoder::simulate(SILICON::simulation::Simulator& sim)
       [this](const unsigned short bit) { return inputState(Inputs::Selection, bit); },
       selectionSize, selectedIndex);
 
-  if (propagatesAsBusState(selectionState)) {
+  if (selectionState == State::UNKNOWN) {
     updateAllOutputs(
         outputBusSize(Outputs::Out),
         [this, &sim, delay](const unsigned short bit, const State state) {

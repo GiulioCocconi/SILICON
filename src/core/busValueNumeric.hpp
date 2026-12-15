@@ -37,7 +37,7 @@ using BigInt = boost::multiprecision::cpp_int;
  *
  * @p signedness controls interpretation of the most-significant bit.
  * @return The numerical value, or zero for an empty value.
- * @throws std::invalid_argument If any state is UNKNOWN, HIGH_IMPEDANCE, or ERROR.
+ * @throws std::invalid_argument If any state is UNKNOWN or HIGH_IMPEDANCE.
  */
 [[nodiscard]] BigInt integerFromBusValue(const BusValue& value,
                                          Signedness signedness = Signedness::UNSIGNED);

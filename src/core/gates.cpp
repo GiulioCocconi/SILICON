@@ -330,7 +330,7 @@ std::vector<PortDescription> TriBuffer::portDescriptions() const
       {"i", PortDirection::Input, 0, width, "Data passed to the output when enabled."},
       {"en", PortDirection::Input, 1, 1,
        "Active-HIGH enable; LOW releases the output, UNKNOWN or high impedance "
-       "produces UNKNOWN, and ERROR propagates to the output."},
+       "produces UNKNOWN."},
       {"o", PortDirection::Output, 0, width,
        "Buffered data when enabled, or high impedance when disabled."}};
 }
@@ -357,7 +357,6 @@ void TriBuffer::simulate(SILICON::simulation::Simulator& sim)
     switch (enable) {
       case State::LOW: result = State::HIGH_IMPEDANCE; break;
       case State::HIGH: result = Wire::safeGetCurrentState(inputs[0][bit]); break;
-      case State::ERROR: result = State::ERROR; break;
       default: break;
     }
     sim.updateWire(outputs[0][bit], result, delay, weak_from_this());

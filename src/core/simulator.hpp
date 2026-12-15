@@ -108,7 +108,7 @@ public:
   enum class EdgeType {
     RISE,     /**< LOW -> HIGH */
     FALL,     /**< HIGH -> LOW */
-    UNKNOWN,  /**< A changed transition involving UNKNOWN, HIGH_IMPEDANCE, or ERROR */
+    UNKNOWN,  /**< A changed transition involving UNKNOWN or HIGH_IMPEDANCE */
     NO_CHANGE /**< No captured change for this evaluation */
   };
 
@@ -332,12 +332,12 @@ private:
 
   struct PendingTransition {
     uint64_t time  = 0;
-    State    state = State::ERROR;
+    State    state = State::UNKNOWN;
   };
 
   struct StagedWireTransition {
     Wire_ptr          target;
-    State             state = State::ERROR;
+    State             state = State::UNKNOWN;
     Component_weakPtr source;
   };
 

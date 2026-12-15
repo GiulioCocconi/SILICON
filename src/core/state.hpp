@@ -26,9 +26,9 @@
 namespace SILICON::core {
 
 namespace detail {
-  enum class Plane : std::size_t { nonBinary, special, value };
+  enum class Plane : std::size_t { nonBinary, value };
 
-  inline constexpr std::array  planes{Plane::nonBinary, Plane::special, Plane::value};
+  inline constexpr std::array  planes{Plane::nonBinary, Plane::value};
   inline constexpr std::size_t planeCount = planes.size();
 
   constexpr unsigned planeMask(const Plane plane) noexcept
@@ -39,19 +39,16 @@ namespace detail {
 }  // namespace detail
 
 /**
- * @brief Three-bit logic encoding. Bit 2 marks non-binary states.
+ * @brief Two-bit logic encoding. The upper bit marks X and Z.
  *
- * UNKNOWN may be HIGH or LOW, so HIGH || UNKNOWN == HIGH. ERROR is reserved
- * for structural and simulation failures. Gates treat Z as X; driver resolution
- * treats Z as neutral and conflicting binary drivers as X. Encoding bits classify
- * states; logic operators retain their own state-specific semantics.
+ * Gates treat Z as X. Driver resolution treats Z as neutral and conflicting
+ * active drivers as X.
  */
 enum class State : unsigned char {
-  LOW            = 0b000,
-  HIGH           = 0b001,
-  UNKNOWN        = 0b110,
-  ERROR          = 0b100,
-  HIGH_IMPEDANCE = 0b101,
+  LOW            = 0b00,
+  HIGH           = 0b01,
+  UNKNOWN        = 0b11,
+  HIGH_IMPEDANCE = 0b10,
 };
 
 State operator&&(const State& a, const State& b);
@@ -68,7 +65,6 @@ std::string to_str(State s);
     case State::LOW: return '0';
     case State::HIGH: return '1';
     case State::UNKNOWN: return 'X';
-    case State::ERROR: return 'E';
     case State::HIGH_IMPEDANCE: return 'Z';
   }
   throw std::invalid_argument("Invalid logic state");
@@ -84,9 +80,7 @@ std::string to_str(State s);
     case 'X': return State::UNKNOWN;
     case 'z':
     case 'Z': return State::HIGH_IMPEDANCE;
-    case 'e':
-    case 'E': return State::ERROR;
-    default: throw std::invalid_argument("Raw states must be 0, 1, X, Z, or E");
+    default: throw std::invalid_argument("Raw states must be 0, 1, X, or Z");
   }
 }
 

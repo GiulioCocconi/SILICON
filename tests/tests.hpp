@@ -41,7 +41,6 @@ inline void PrintTo(const State& s, std::ostream* os)
   switch (s) {
     case State::HIGH: *os << "HIGH"; break;
     case State::LOW: *os << "LOW"; break;
-    case State::ERROR: *os << "ERROR"; break;
     case State::UNKNOWN: *os << "UNKNOWN"; break;
     case State::HIGH_IMPEDANCE: *os << "HIGH_IMPEDANCE"; break;
     default: assert(false);

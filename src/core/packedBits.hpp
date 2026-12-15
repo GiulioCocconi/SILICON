@@ -39,20 +39,13 @@ inline constexpr Word        allBits  = ~Word{0};
 }
 
 /**
- * @brief Reconstructs a state at a bit position across the three storage planes.
+ * @brief Reconstructs a state at a bit position across the two storage planes.
  * @pre bit is less than wordBits.
  */
-[[nodiscard]] constexpr State decodeState(const Word nonBinary, const Word special,
-                                          const Word        value,
+[[nodiscard]] constexpr State decodeState(const Word nonBinary, const Word value,
                                           const std::size_t bit) noexcept
 {
-  const auto bitAt = [bit](const Word word, const Plane plane) noexcept -> unsigned {
-    return static_cast<unsigned>((word >> bit) & 1) * planeMask(plane);
-  };
-
-  return static_cast<State>(bitAt(nonBinary, Plane::nonBinary)
-                            | bitAt(special, Plane::special)
-                            | bitAt(value, Plane::value));
+  return static_cast<State>((((nonBinary >> bit) & 1) << 1) | ((value >> bit) & 1));
 }
 
 /**

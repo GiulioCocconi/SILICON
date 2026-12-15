@@ -26,11 +26,11 @@
 namespace SILICON::core {
 
 /**
- * @brief Fixed-geometry cells packed consecutively across three bitplanes.
+ * @brief Fixed-geometry cells packed consecutively across two bitplanes.
  *
  * BusValue owns the single contiguous allocation and implements packed range
  * transfers. Cells have no objects, allocations or alignment padding of their
- * own. All three State encoding bits round-trip, including Z; this storage assigns no
+ * own. Both State encoding bits round-trip, including Z; this storage assigns no
  * logic semantics to them.
  */
 class MemoryStorage {

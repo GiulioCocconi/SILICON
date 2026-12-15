@@ -368,8 +368,7 @@ TEST(ConstantComponentTest, DrivesAndResizesBinaryBusValue)
   EXPECT_EQ(constant->getPropertyValue<BusValue>("value"), busValueFromBits("0010X1"));
   constant->setProperty("value", BusValue{State::UNKNOWN});
   EXPECT_EQ(constant->getPropertyValue<BusValue>("value"), BusValue(6, State::UNKNOWN));
-  EXPECT_THROW(constant->setProperty("value", BusValue{State::ERROR}),
-               std::invalid_argument);
+  EXPECT_THROW(constant->setProperty("value", BusValue{}), std::invalid_argument);
 }
 
 TEST(DummyBusInputComponentTest, ResizesValuesWithoutIntegerConversion)
@@ -394,16 +393,17 @@ TEST(BusValueArithmeticTest, AddsKnownAndFourStateValues)
   EXPECT_EQ(busValueFromBits("11") + busValueFromBits("0001"), busValueFromBits("00100"));
 
   EXPECT_EQ(BusValue{State::UNKNOWN} + BusValue{State::LOW}, busValueFromBits("0X"));
-  EXPECT_EQ(BusValue{State::ERROR} + BusValue{State::LOW}, busValueFromBits("EE"));
+  EXPECT_EQ(BusValue{State::HIGH_IMPEDANCE} + BusValue{State::LOW},
+            busValueFromBits("0X"));
 }
 
 TEST(BusValueArithmeticTest, TwosComplementUsesFourStateOperators)
 {
   EXPECT_EQ(twosComplement(busValueFromBits("0010")), busValueFromBits("1110"));
   EXPECT_EQ(twosComplement(BusValue{State::UNKNOWN}), BusValue{State::UNKNOWN});
-  EXPECT_EQ(twosComplement(BusValue{State::ERROR}), BusValue{State::ERROR});
+  EXPECT_EQ(twosComplement(BusValue{State::HIGH_IMPEDANCE}), BusValue{State::UNKNOWN});
   EXPECT_EQ(twosComplement(busValueFromBits("0X")), busValueFromBits("XX"));
-  EXPECT_EQ(twosComplement(busValueFromBits("0E")), busValueFromBits("EE"));
+  EXPECT_EQ(twosComplement(busValueFromBits("0Z")), busValueFromBits("XX"));
 }
 
 TEST(BusValueArithmeticTest, DivisionPreservesOperandWidths)
@@ -438,12 +438,13 @@ TEST(BusValueArithmeticTest, DivisionSupportsArbitraryPrecision)
   EXPECT_EQ(actualRemainder, busValueFromInteger(remainder, 128));
 }
 
-TEST(BusValueArithmeticTest, DivisionPropagatesErrorBeforeUnknown)
+TEST(BusValueArithmeticTest, DivisionPropagatesNonBinaryOperands)
 {
   for (const auto& [dividend, divisor, state] :
        {std::tuple{"00X1", "01", State::UNKNOWN},
-        std::tuple{"0011", "0X", State::UNKNOWN}, std::tuple{"00E1", "0X", State::ERROR},
-        std::tuple{"00X1", "0E", State::ERROR}}) {
+        std::tuple{"0011", "0X", State::UNKNOWN},
+        std::tuple{"00Z1", "0X", State::UNKNOWN},
+        std::tuple{"00X1", "0Z", State::UNKNOWN}}) {
     const auto a                     = busValueFromBits(dividend);
     const auto b                     = busValueFromBits(divisor);
     const auto [quotient, remainder] = divide(a, b);
@@ -461,14 +462,14 @@ TEST(BusValueArithmeticTest, DivisionRejectsEmptyOperandsAndZeroDivisors)
   EXPECT_THROW((void)(divide(one, busValueFromBits("0000"))), std::invalid_argument);
   EXPECT_THROW((void)(divide(busValueFromBits("X"), busValueFromBits("0"))),
                std::invalid_argument);
-  EXPECT_THROW((void)(divide(busValueFromBits("E"), busValueFromBits("0"))),
+  EXPECT_THROW((void)(divide(busValueFromBits("Z"), busValueFromBits("0"))),
                std::invalid_argument);
 }
 
 TEST(LogicTest, And)
 {
-  auto a = std::make_shared<Wire>(State::ERROR);
-  auto b = std::make_shared<Wire>(State::ERROR);
+  auto a = std::make_shared<Wire>(State::UNKNOWN);
+  auto b = std::make_shared<Wire>(State::UNKNOWN);
   auto o = std::make_shared<Wire>();
 
   auto      g    = std::make_shared<AndGate>(std::vector<Wire_ptr>{a, b}, o);
@@ -476,21 +477,21 @@ TEST(LogicTest, And)
   Simulator sim(circ);
   sim.run(20);  // Process initial zero-delay and gate evaluations
 
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "AND(ERROR, ERROR) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::UNKNOWN)
+      << "AND(UNKNOWN, UNKNOWN) = " << to_str(o->getCurrentState());
 
   // Using simulateBus to evaluate the upstream cone for non-standard states
   b->forceSetCurrentState(State::HIGH);
   sim.simulateBus(Bus{o});
   sim.run(20);
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "AND(ERROR, HIGH) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::UNKNOWN)
+      << "AND(UNKNOWN, HIGH) = " << to_str(o->getCurrentState());
 
   b->forceSetCurrentState(State::LOW);
   sim.simulateBus(Bus{o});
   sim.run(20);
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "AND(ERROR, LOW) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::LOW)
+      << "AND(UNKNOWN, LOW) = " << to_str(o->getCurrentState());
 
   // Using setBus to reactively propagate inputs through the forward subgraph
   sim.setBus(Bus{a}, valueFor(Bus{a}, 0));  // LOW
@@ -1696,8 +1697,8 @@ TEST(LogicTest, Nand)
 
 TEST(LogicTest, Or)
 {
-  auto a = std::make_shared<Wire>(State::ERROR);
-  auto b = std::make_shared<Wire>(State::ERROR);
+  auto a = std::make_shared<Wire>(State::UNKNOWN);
+  auto b = std::make_shared<Wire>(State::UNKNOWN);
   auto o = std::make_shared<Wire>();
 
   auto      g    = std::make_shared<OrGate>(std::vector<Wire_ptr>{a, b}, o);
@@ -1705,20 +1706,20 @@ TEST(LogicTest, Or)
   Simulator sim(circ);
   sim.run(20);
 
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "OR(ERROR, ERROR) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::UNKNOWN)
+      << "OR(UNKNOWN, UNKNOWN) = " << to_str(o->getCurrentState());
 
   b->forceSetCurrentState(State::HIGH);
   sim.simulateBus(Bus{o});
   sim.run(20);
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "OR(ERROR, HIGH) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::HIGH)
+      << "OR(UNKNOWN, HIGH) = " << to_str(o->getCurrentState());
 
   b->forceSetCurrentState(State::LOW);
   sim.simulateBus(Bus{o});
   sim.run(20);
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "OR(ERROR, LOW) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::UNKNOWN)
+      << "OR(UNKNOWN, LOW) = " << to_str(o->getCurrentState());
 
   sim.setBus(Bus{a}, valueFor(Bus{a}, 0));
   sim.setBus(Bus{b}, valueFor(Bus{b}, 0));
@@ -1757,8 +1758,8 @@ TEST(LogicTest, Nor)
 
 TEST(LogicTest, Xor)
 {
-  auto a = std::make_shared<Wire>(State::ERROR);
-  auto b = std::make_shared<Wire>(State::ERROR);
+  auto a = std::make_shared<Wire>(State::UNKNOWN);
+  auto b = std::make_shared<Wire>(State::UNKNOWN);
   auto o = std::make_shared<Wire>();
 
   auto      g    = std::make_shared<XorGate>(std::array<Wire_ptr, 2>{a, b}, o);
@@ -1766,20 +1767,20 @@ TEST(LogicTest, Xor)
   Simulator sim(circ);
   sim.run(20);
 
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "XOR(ERROR, ERROR) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::UNKNOWN)
+      << "XOR(UNKNOWN, UNKNOWN) = " << to_str(o->getCurrentState());
 
   b->forceSetCurrentState(State::HIGH);
   sim.simulateBus(Bus{o});
   sim.run(20);
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "XOR(ERROR, HIGH) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::UNKNOWN)
+      << "XOR(UNKNOWN, HIGH) = " << to_str(o->getCurrentState());
 
   b->forceSetCurrentState(State::LOW);
   sim.simulateBus(Bus{o});
   sim.run(20);
-  EXPECT_EQ(o->getCurrentState(), State::ERROR)
-      << "XOR(ERROR, LOW) = " << to_str(o->getCurrentState());
+  EXPECT_EQ(o->getCurrentState(), State::UNKNOWN)
+      << "XOR(UNKNOWN, LOW) = " << to_str(o->getCurrentState());
 
   sim.setBus(Bus{a}, valueFor(Bus{a}, 0));
   sim.setBus(Bus{b}, valueFor(Bus{b}, 0));
@@ -1851,7 +1852,7 @@ TEST(LogicTest, CircuitEditing2)
   Simulator sim2(circ2);
   sim2.run(20);
 
-  a->forceSetCurrentState(State::ERROR);  // Should not influence the gate anymore
+  a->forceSetCurrentState(State::UNKNOWN);  // Should not influence the gate anymore
 
   EXPECT_EQ(o->getCurrentState(), State::HIGH);
 
@@ -1933,14 +1934,14 @@ TEST(LogicTest, DisconnectedBusStateQueriesDoNotDereferenceNullWires)
 {
   Bus bus{Wire_ptr{}};
 
-  EXPECT_TRUE(bus.isInErrorState());
-  EXPECT_FALSE(bus.hasUnknowns());
-  EXPECT_EQ(formatValue(bus.getCurrentValue(), BusValueFormat::Raw), "E");
+  EXPECT_TRUE(bus.hasHighImpedance());
+  EXPECT_TRUE(bus.hasUnknowns());
+  EXPECT_EQ(formatValue(bus.getCurrentValue(), BusValueFormat::Raw), "Z");
 
   bus.setSize(2);
-  EXPECT_TRUE(bus.isInErrorState());
+  EXPECT_TRUE(bus.hasHighImpedance());
   EXPECT_TRUE(bus.hasUnknowns());
-  EXPECT_EQ(formatValue(bus.getCurrentValue(), BusValueFormat::Raw), "ZE");
+  EXPECT_EQ(formatValue(bus.getCurrentValue(), BusValueFormat::Raw), "ZZ");
 }
 
 TEST(LogicTest, GateBitwiseDefaultsAndValidation)
@@ -2014,8 +2015,8 @@ TEST(LogicTest, ReductionGatesMatchSeparateScalarInputs)
       [] { return std::make_shared<NorGate>(); },
       [] { return std::make_shared<XorGate>(); },
   };
-  // Exhaust all four-state combinations, including unknown and error bits.
-  const State states[]{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+  // Exhaust all four-state combinations.
+  const State states[]{State::LOW, State::HIGH, State::UNKNOWN, State::HIGH_IMPEDANCE};
   for (const auto& makeGate : factories) {
     for (unsigned pattern = 0; pattern < 64; ++pattern) {
       auto reduction = makeGate();
@@ -2112,7 +2113,7 @@ TEST(LogicTest, NorBitwiseSimulation)
                   {State::LOW, State::HIGH, State::LOW, State::LOW});
 }
 
-TEST(LogicTest, XorBitwiseSimulationPreservesUnknownAndErrorPerBit)
+TEST(LogicTest, XorBitwiseSimulationMapsNonBinaryInputsToUnknownPerBit)
 {
   auto gate = std::make_shared<XorGate>(
       std::array<Wire_ptr, 2>{std::make_shared<Wire>(), std::make_shared<Wire>()},
@@ -2127,7 +2128,7 @@ TEST(LogicTest, XorBitwiseSimulationPreservesUnknownAndErrorPerBit)
   inputs[1][1]->forceSetCurrentState(State::HIGH);
   inputs[0][2]->forceSetCurrentState(State::UNKNOWN);
   inputs[1][2]->forceSetCurrentState(State::LOW);
-  inputs[0][3]->forceSetCurrentState(State::ERROR);
+  inputs[0][3]->forceSetCurrentState(State::HIGH_IMPEDANCE);
   inputs[1][3]->forceSetCurrentState(State::HIGH);
 
   auto      circ = std::make_shared<Circuit>(Component_set{gate});
@@ -2135,7 +2136,7 @@ TEST(LogicTest, XorBitwiseSimulationPreservesUnknownAndErrorPerBit)
   sim.run(20);
 
   expectBusStates(gate->getOutputs()[0],
-                  {State::HIGH, State::LOW, State::UNKNOWN, State::ERROR});
+                  {State::HIGH, State::LOW, State::UNKNOWN, State::UNKNOWN});
 }
 
 TEST(LogicTest, NotGateSimulatesVectorAndLogicalInputs)
@@ -2146,7 +2147,7 @@ TEST(LogicTest, NotGateSimulatesVectorAndLogicalInputs)
   vectorNot->inputBuses()[0][0]->forceSetCurrentState(State::LOW);
   vectorNot->inputBuses()[0][1]->forceSetCurrentState(State::HIGH);
   vectorNot->inputBuses()[0][2]->forceSetCurrentState(State::UNKNOWN);
-  vectorNot->inputBuses()[0][3]->forceSetCurrentState(State::ERROR);
+  vectorNot->inputBuses()[0][3]->forceSetCurrentState(State::HIGH_IMPEDANCE);
 
   auto logicalNot =
       std::make_shared<NotGate>(std::make_shared<Wire>(), std::make_shared<Wire>());
@@ -2167,7 +2168,7 @@ TEST(LogicTest, NotGateSimulatesVectorAndLogicalInputs)
   ASSERT_EQ(simulator.runUntilIdle(), Simulator::RunResult::Completed);
 
   expectBusStates(vectorNot->outputBuses()[0],
-                  {State::HIGH, State::LOW, State::UNKNOWN, State::ERROR});
+                  {State::HIGH, State::LOW, State::UNKNOWN, State::UNKNOWN});
   expectBusStates(logicalNot->outputBuses()[0], {State::HIGH});
   expectBusStates(unknownLogicalNot->outputBuses()[0], {State::UNKNOWN});
 }

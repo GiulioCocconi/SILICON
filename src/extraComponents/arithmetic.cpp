@@ -408,9 +408,7 @@ void Shifter::simulate(SILICON::simulation::Simulator& sim)
   const BusValue value  = inputs[0].getCurrentValue();
   const BusValue amount = inputs[1].getCurrentValue();
   BusValue       result;
-  if (std::ranges::find(amount, State::ERROR) != amount.end()) {
-    result.assign(value.size(), State::ERROR);
-  } else if (amount.hasUnknowns()) {
+  if (amount.hasUnknowns()) {
     result.assign(value.size(), State::UNKNOWN);
   } else {
     // Saturate before conversion so even a very wide amount cannot overflow.
@@ -584,10 +582,10 @@ Comparator::Comparator()
     return value;
   });
 
-  static const auto modeDefinition = stringPropertyDefinition(
-      "mode", "==", {"==", "<", "<=", ">", ">="},
-      "Relation to evaluate between a and b. An indeterminate comparison drives UNKNOWN; "
-      "an ERROR operand drives ERROR.");
+  static const auto modeDefinition =
+      stringPropertyDefinition("mode", "==", {"==", "<", "<=", ">", ">="},
+                               "Relation to evaluate between a and b. An indeterminate "
+                               "comparison drives UNKNOWN.");
   defineProperty<modeDefinition>();
   defineProperty<signedDefinition>();
 }
@@ -613,16 +611,6 @@ void Comparator::simulate(SILICON::simulation::Simulator& sim)
   const auto setOutput = [this, &sim](const State s) {
     sim.updateWire(outputs[0][0], s, propagationDelay, weak_from_this());
   };
-
-  const auto isError = [](const BusValue& value) {
-    return std::ranges::any_of(value,
-                               [](const State state) { return state == State::ERROR; });
-  };
-
-  if (isError(a) || isError(b)) {
-    setOutput(State::ERROR);
-    return;
-  }
 
   const auto isSigned      = getPropertyValue<bool>("signed").value_or(false);
   const auto compareResult = compare(a, b, static_cast<Signedness>(isSigned));

@@ -364,9 +364,9 @@ TEST(ROMTest, OneWordRomChecksAddressStateAndBounds)
   const Bus data    = rom->outputBuses()[0];
   ASSERT_EQ(address.size(), 1);
 
-  ASSERT_EQ(simulator.setBus(address, BusValue{State::ERROR}),
+  ASSERT_EQ(simulator.setBus(address, BusValue{State::HIGH_IMPEDANCE}),
             Simulator::RunResult::Completed);
-  expectState(data, State::ERROR);
+  expectState(data, State::UNKNOWN);
   ASSERT_EQ(simulator.setBus(address, valueFor(address, 0)),
             Simulator::RunResult::Completed);
   EXPECT_EQ(data.getCurrentValue(), valueFor(data, 0xA6));
@@ -434,21 +434,17 @@ TEST(MemoryTest, ReadPortsPreservePackedPaddingAndFourStateAddressesInBothModes)
         EXPECT_EQ(memory->outputBuses()[port].getCurrentValue(), expected[port]);
 
       const auto& address = memory->inputBuses()[1];
-      for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
+      for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE}) {
         auto value = valueFor(65, 0);
         value[0]   = state;
         ASSERT_EQ(sim.setBus(address, value), Simulator::RunResult::Completed);
-        if (state == State::ERROR)
-          expectState(memory->outputBuses()[1], State::ERROR);
-        else {
-          auto merged = valueFor(10, 0x5);
-          for (const auto bit : {1, 3, 5, 7})
+        auto merged = valueFor(10, 0x5);
+        for (const auto bit : {1, 3, 5, 7})
+          merged[bit] = State::UNKNOWN;
+        if (padding == Memory::Unknown)
+          for (std::size_t bit = 6; bit < 10; ++bit)
             merged[bit] = State::UNKNOWN;
-          if (padding == Memory::Unknown)
-            for (std::size_t bit = 6; bit < 10; ++bit)
-              merged[bit] = State::UNKNOWN;
-          EXPECT_EQ(memory->outputBuses()[1].getCurrentValue(), merged);
-        }
+        EXPECT_EQ(memory->outputBuses()[1].getCurrentValue(), merged);
       }
       for (const auto bit : {0, 64}) {
         auto value = valueFor(65, bit == 0 ? 3 : 0);
@@ -574,9 +570,9 @@ TEST(MemoryTest, UnknownReadAddressesIncludeOutOfRangePossibilities)
       value[64] = State::HIGH;
       ASSERT_EQ(sim.setBus(address, value), Simulator::RunResult::Completed);
       expectState(memory->outputBuses()[0], State::UNKNOWN);
-      value[1] = State::ERROR;
+      value[1] = State::HIGH_IMPEDANCE;
       ASSERT_EQ(sim.setBus(address, value), Simulator::RunResult::Completed);
-      expectState(memory->outputBuses()[0], State::ERROR);
+      expectState(memory->outputBuses()[0], State::UNKNOWN);
     }
   }
 }
@@ -722,7 +718,8 @@ TEST(RAMTest, PackedWideCellsPreserveImagesMasksAndAdjacentCells)
       EXPECT_EQ(f.output().getCurrentValue(), reference.back());
     }
     BusValue             mask(width, State::HIGH), data(width);
-    constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+    constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
+                                State::HIGH_IMPEDANCE};
     for (std::size_t bit = 0; bit < data.size(); ++bit) {
       mask[bit] = bit % 3 == 0 ? State::LOW : State::HIGH;
       data[bit] = states[bit % states.size()];
@@ -806,8 +803,8 @@ TEST(RAMTest, ReadsPackedInitializationAndChecksBounds)
   for (const auto bit : {1, 3, 5, 7})
     merged[bit] = State::UNKNOWN;
   EXPECT_EQ(f.output().getCurrentValue(), merged);
-  f.set(0, BusValue{State::UNKNOWN, State::ERROR});
-  expectState(f.output(), State::ERROR);
+  f.set(0, BusValue{State::UNKNOWN, State::HIGH_IMPEDANCE});
+  expectState(f.output(), State::UNKNOWN);
 }
 
 TEST(RAMTest, UninitializedAndSingleWordMemories)
@@ -923,16 +920,18 @@ TEST(RAMTest, UnknownMasksAndDataPreserveFourStates)
 {
   RamFixture f(4, 1, {0x05});
   f.set(Memory::WriteInputs::Data,
-        BusValue{State::HIGH, State::HIGH, State::UNKNOWN, State::ERROR});
+        BusValue{State::HIGH, State::HIGH, State::UNKNOWN, State::HIGH_IMPEDANCE});
   f.set(Memory::WriteInputs::Enable,
         BusValue{State::UNKNOWN, State::UNKNOWN, State::HIGH, State::HIGH});
   f.pulse();
-  EXPECT_EQ(f.output().getCurrentValue(),
-            (BusValue{State::HIGH, State::UNKNOWN, State::UNKNOWN, State::ERROR}));
+  EXPECT_EQ(
+      f.output().getCurrentValue(),
+      (BusValue{State::HIGH, State::UNKNOWN, State::UNKNOWN, State::HIGH_IMPEDANCE}));
+  f.set(Memory::WriteInputs::Data, 0);
   f.set(Memory::WriteInputs::Enable,
-        BusValue{State::ERROR, State::LOW, State::LOW, State::LOW});
+        BusValue{State::HIGH_IMPEDANCE, State::LOW, State::LOW, State::LOW});
   f.pulse();
-  EXPECT_EQ(f.output().getCurrentValue()[0], State::ERROR);
+  EXPECT_EQ(f.output().getCurrentValue()[0], State::UNKNOWN);
 }
 
 TEST(RAMTest, UnknownWriteAddressOnlyAffectsPossibleWordsAndEnabledBits)
@@ -955,22 +954,23 @@ TEST(RAMTest, UnknownWriteAddressOnlyAffectsPossibleWordsAndEnabledBits)
   expected[0] = State::UNKNOWN;
   EXPECT_EQ(f.output().getCurrentValue(), expected);
   f.set(Memory::WriteInputs::Enable, 0);
-  f.set(Memory::WriteInputs::Address, BusValue{State::ERROR, State::ERROR});
+  f.set(Memory::WriteInputs::Address,
+        BusValue{State::HIGH_IMPEDANCE, State::HIGH_IMPEDANCE});
   f.pulse();
   EXPECT_EQ(f.output().getCurrentValue(), expected);
 }
 
-TEST(RAMTest, UnknownReadsMergeCurrentStorageIncludingUnknownAndErrorBits)
+TEST(RAMTest, UnknownReadsMergeCurrentStorageIncludingNonBinaryBits)
 {
   RamFixture f(4, 2, {0x55});
   f.set(0, BusValue{State::UNKNOWN});
   EXPECT_EQ(f.output().getCurrentValue(), valueFor(4, 0x5));
   f.set(Memory::WriteInputs::Data,
-        BusValue{State::ERROR, State::UNKNOWN, State::HIGH, State::LOW});
+        BusValue{State::HIGH_IMPEDANCE, State::UNKNOWN, State::HIGH, State::LOW});
   f.set(Memory::WriteInputs::Enable, 0xF);
   f.pulse();
   EXPECT_EQ(f.output().getCurrentValue(),
-            (BusValue{State::ERROR, State::UNKNOWN, State::HIGH, State::LOW}));
+            (BusValue{State::UNKNOWN, State::UNKNOWN, State::HIGH, State::LOW}));
 
   f.set(0, 1);
   EXPECT_EQ(f.output().getCurrentValue(), valueFor(4, 0x5));
@@ -979,7 +979,7 @@ TEST(RAMTest, UnknownReadsMergeCurrentStorageIncludingUnknownAndErrorBits)
   f.set(Memory::WriteInputs::Data, 1);
   f.pulse();
   EXPECT_EQ(f.output().getCurrentValue(),
-            (BusValue{State::ERROR, State::UNKNOWN, State::UNKNOWN, State::LOW}));
+            (BusValue{State::UNKNOWN, State::UNKNOWN, State::UNKNOWN, State::LOW}));
 }
 
 TEST(RAMTest, AmbiguousClockMergesPossibleWrites)
@@ -993,8 +993,8 @@ TEST(RAMTest, AmbiguousClockMergesPossibleWrites)
   f.set(Memory::WriteInputs::Clock, 0);
   f.set(Memory::WriteInputs::Data, 0);
   f.set(Memory::WriteInputs::Enable, 1);
-  f.set(Memory::WriteInputs::Clock, BusValue{State::ERROR});
-  EXPECT_EQ(f.output().getCurrentValue()[0], State::ERROR);
+  f.set(Memory::WriteInputs::Clock, BusValue{State::HIGH_IMPEDANCE});
+  EXPECT_EQ(f.output().getCurrentValue()[0], State::UNKNOWN);
 }
 
 TEST(RAMTest, SamplesRegisterOutputsAndReadDataBeforeTheSameEdge)
@@ -1065,15 +1065,11 @@ TEST(RAMTest, IndependentReadPortsPublishWritesAndAddressChangesWhileClockIsHigh
   EXPECT_EQ(read1.getCurrentValue(), valueFor(8, 0x12));
   // Address-only evaluation must not replay the write edge or the reader captures.
   EXPECT_EQ(captured1.getCurrentValue(), valueFor(8, 0x34));
-  for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
+  for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE}) {
     ASSERT_EQ(f.sim->setBus(address1, BusValue{state}), Simulator::RunResult::Completed);
-    if (state == State::ERROR)
-      expectState(read1, State::ERROR);
-    else {
-      auto merged = valueFor(8, 0x12);
-      merged[2] = merged[6] = State::UNKNOWN;
-      EXPECT_EQ(read1.getCurrentValue(), merged);
-    }
+    auto merged = valueFor(8, 0x12);
+    merged[2] = merged[6] = State::UNKNOWN;
+    EXPECT_EQ(read1.getCurrentValue(), merged);
     EXPECT_EQ(read0.getCurrentValue(), valueFor(8, 0x56));
   }
 }
@@ -1208,7 +1204,8 @@ TEST(RAMTest, CancellationRestoresAllPlanesOfAnUnalignedWideCell)
     const auto clock = ram->writeInputIndex(Memory::WriteInputs::Clock);
     set(clock, BusValue{State::LOW});
     BusValue             mixed(width);
-    constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR};
+    constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
+                                State::HIGH_IMPEDANCE};
     for (std::size_t bit = 0; bit < mixed.size(); ++bit)
       mixed[bit] = states[bit % states.size()];
     set(ram->writeInputIndex(Memory::WriteInputs::Data), mixed);

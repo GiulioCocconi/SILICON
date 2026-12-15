@@ -26,7 +26,7 @@
 namespace reference = SILICON::reference;
 
 namespace {
-constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN, State::ERROR,
+constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
                             State::HIGH_IMPEDANCE};
 
 void expectArithmetic(const BusValue& a, const BusValue& b, bool product = true)
@@ -46,7 +46,7 @@ void expectArithmetic(const BusValue& a, const BusValue& b, bool product = true)
 }
 }  // namespace
 
-TEST(PackedArithmeticTest, ExhaustiveSmallFiveStateValues)
+TEST(PackedArithmeticTest, ExhaustiveSmallFourStateValues)
 {
   std::vector<BusValue> values{BusValue{}};
   std::size_t           patterns = 1;
@@ -99,7 +99,7 @@ TEST(PackedArithmeticTest, CarriesCrossWordsAndRecoverAfterUnknowns)
     a.assign(width, State::UNKNOWN);
     expectArithmetic(a, b, false);
     a.assign(width, State::LOW);
-    for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE, State::ERROR}) {
+    for (const State state : {State::UNKNOWN, State::HIGH_IMPEDANCE}) {
       for (const std::size_t bit : {std::size_t{0}, width / 2, width - 1}) {
         a[bit] = state;
         expectArithmetic(a, b, false);
@@ -125,7 +125,7 @@ TEST(PackedArithmeticTest, CarriesCrossWordsAndRecoverAfterUnknowns)
   }
 }
 
-TEST(PackedArithmeticTest, PlaneShiftsPreserveFiveStatesAndSignedFill)
+TEST(PackedArithmeticTest, PlaneShiftsPreserveFourStatesAndSignedFill)
 {
   std::mt19937 random(0x5A1F7);
   for (std::size_t width = 0; width < 195; ++width) {
@@ -169,7 +169,7 @@ TEST(PackedArithmeticTest, IntegerConversionsKeepWidthSignAndValidation)
                   reference::fromInteger(integer, target));
     }
     if (!value.empty()) {
-      for (const auto state : {State::UNKNOWN, State::ERROR}) {
+      for (const auto state : {State::UNKNOWN, State::HIGH_IMPEDANCE}) {
         value.back() = state;
         EXPECT_THROW((void)integerFromBusValue(value), std::invalid_argument);
       }

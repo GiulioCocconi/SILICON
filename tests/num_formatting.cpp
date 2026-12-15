@@ -70,11 +70,12 @@ TEST(NumFormattingTest, ParsesFourStateRawValuesAsMsbFirst)
   EXPECT_EQ(binaryFormat, BusValueFormat::Raw);
   EXPECT_EQ(binaryValue, busValueFromBits("1010"));
 
-  const auto [value, format] = valueFromStr("10xE");
+  const auto [value, format] = valueFromStr("10xz");
   EXPECT_EQ(format, BusValueFormat::Raw);
-  EXPECT_EQ(value, BusValue({State::ERROR, State::UNKNOWN, State::LOW, State::HIGH}));
-  EXPECT_EQ(formatValue(value, BusValueFormat::Raw), "10XE");
-  EXPECT_EQ(formatValue(value, BusValueFormat::Hex), "10XE");
+  EXPECT_EQ(value,
+            BusValue({State::HIGH_IMPEDANCE, State::UNKNOWN, State::LOW, State::HIGH}));
+  EXPECT_EQ(formatValue(value, BusValueFormat::Raw), "10XZ");
+  EXPECT_EQ(formatValue(value, BusValueFormat::Hex), "10XZ");
 }
 
 TEST(NumFormattingTest, RejectsInvalidInput)
@@ -82,6 +83,7 @@ TEST(NumFormattingTest, RejectsInvalidInput)
   EXPECT_EQ(valueFromStr("").format, BusValueFormat::Unknown);
   EXPECT_EQ(valueFromStr("0b102").format, BusValueFormat::Unknown);
   EXPECT_EQ(valueFromStr("10Q1").format, BusValueFormat::Unknown);
+  EXPECT_EQ(valueFromStr("10E1").format, BusValueFormat::Unknown);
   EXPECT_EQ(valueFromStr("-0x2a").format, BusValueFormat::Unknown);
   EXPECT_THROW((void)busValueFromBits("10Q1"), std::invalid_argument);
 }
@@ -287,7 +289,7 @@ TEST(NumFormattingTest, RejectsNonbinaryBusValuesWhenConvertingToIntegers)
 {
   EXPECT_THROW((void)integerFromBusValue(busValueFromBits("10X1")),
                std::invalid_argument);
-  EXPECT_THROW((void)integerFromBusValue(busValueFromBits("10E1")),
+  EXPECT_THROW((void)integerFromBusValue(busValueFromBits("10Z1")),
                std::invalid_argument);
 }
 

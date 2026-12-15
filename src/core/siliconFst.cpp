@@ -163,7 +163,6 @@ char CircuitWriter::stateToFstValue(const State state)
     case State::LOW: return '0';
     case State::HIGH: return '1';
     case State::UNKNOWN: return 'x';
-    case State::ERROR: return 'x';
     case State::HIGH_IMPEDANCE: return 'z';
   }
 

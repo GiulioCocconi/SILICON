@@ -17,11 +17,11 @@ using namespace SILICON::simulation;
 
 namespace {
 constexpr State L = State::LOW, H = State::HIGH, X = State::UNKNOWN,
-                Z = State::HIGH_IMPEDANCE, E = State::ERROR;
-constexpr std::array states{L, H, X, Z, E};
-// Rows and columns: 0, 1, X, Z, E.
-constexpr State resolution[5][5] = {
-    {L, X, X, L, E}, {X, H, X, H, E}, {X, X, X, X, E}, {L, H, X, Z, E}, {E, E, E, E, E}};
+                Z = State::HIGH_IMPEDANCE;
+constexpr std::array states{L, H, X, Z};
+// Rows and columns: 0, 1, X, Z.
+constexpr State resolution[4][4] = {
+    {L, X, X, L}, {X, H, X, H}, {X, X, X, X}, {L, H, X, Z}};
 
 ComponentRegistry& registeredComponents()
 {
@@ -98,7 +98,7 @@ TEST(HighImpedance, TriBufferHandlesEveryDataAndEnableStateWithoutDelay)
       input->forceSetCurrentState(data);
       enable->forceSetCurrentState(enabled);
       gate->simulate(sim);
-      const auto expected = enabled == L ? Z : enabled == H ? data : enabled == E ? E : X;
+      const auto expected = enabled == L ? Z : enabled == H ? data : X;
       EXPECT_EQ(output->getCurrentState(), expected);
       EXPECT_EQ(sim.getCurrentTime(), 0);
     }
@@ -313,7 +313,7 @@ TEST(HighImpedance, CyclicStagingRetainsEveryDriverAndLastWrite)
   for (std::size_t i = 0; i < drivers.size(); ++i) {
     drivers[i] = std::make_shared<Probe>(std::vector<Bus>{net}, std::vector<Bus>{net});
     drivers[i]->action = [&, i](Simulator& sim, const Context&) {
-      sim.updateWire(net[0], E, 0, drivers[i]);
+      sim.updateWire(net[0], X, 0, drivers[i]);
       sim.updateWire(net[0], values[i], 0, drivers[i]);
     };
     components.insert(drivers[i]);
@@ -397,8 +397,8 @@ TEST(HighImpedance, NativeSerializationAndSessionRestartPreserveIndependentInput
 
 TEST(HighImpedance, RawValuesAndEditableScalarZFillTheBus)
 {
-  EXPECT_EQ(busValueFromBits("01xZe"), (BusValue{E, Z, X, H, L}));
-  EXPECT_EQ(formatValue(busValueFromBits("01XZE"), BusValueFormat::Hex), "01XZE");
+  EXPECT_EQ(busValueFromBits("01xz"), (BusValue{Z, X, H, L}));
+  EXPECT_EQ(formatValue(busValueFromBits("01XZ"), BusValueFormat::Hex), "01XZ");
   EXPECT_EQ(resizeParsedValue(valueFromStr("z"), 129), BusValue(129, Z));
   ConstantComponent constant(Bus(65), BusValue{Z});
   EXPECT_EQ(constant.getPropertyValue<BusValue>("value"), BusValue(65, Z));
