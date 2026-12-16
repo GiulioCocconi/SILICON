@@ -17,8 +17,8 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
-#include <utility>
 
 #include <ui/circuit/diagram/grid.hpp>
 #include <ui/circuit/diagram/portGeometry.hpp>
@@ -39,6 +39,18 @@ inline constexpr int EXTERNAL_PORT_SPACING_GRID = 2;
           firstPortY + static_cast<int>(index) * spacing};
 }
 
+/** Places distinct, grid-aligned ports even when the SVG is shorter than the column. */
+[[nodiscard]] inline QPoint automaticSvgPortPosition(const QSize& size, bool input,
+                                                     std::size_t index, std::size_t count)
+{
+  const auto point     = automaticPortPosition(size, input, index, count);
+  const int  y         = gridToPixels(pixelsToNearestGrid(point.y()));
+  const int  overflow  = std::max({0, -y, y - size.height()});
+  const int  extension = gridToPixels(EXTERNAL_PORT_MARGIN_GRID) + overflow;
+  const int  x         = input ? -extension : size.width() + extension;
+  return {gridToPixels(pixelsToNearestGrid(x)), y};
+}
+
 [[nodiscard]] inline QRect shapeRect(const QSize& size)
 {
   return {QPoint(0, 0), size};
@@ -50,13 +62,14 @@ inline constexpr int EXTERNAL_PORT_SPACING_GRID = 2;
 {
   const auto [side, projection] =
       nearestPortSide(gridToPixels(pixelsToNearestGrid(position)), rect);
-  const int extension = gridToPixels(EXTERNAL_PORT_MARGIN_GRID);
+  const int extension      = gridToPixels(EXTERNAL_PORT_MARGIN_GRID);
+  QPoint    positionOnSide = projection;
   switch (side) {
-    case PortSide::LEFT: return projection + QPoint(-extension, 0);
-    case PortSide::RIGHT: return projection + QPoint(extension, 0);
-    case PortSide::UP: return projection + QPoint(0, -extension);
-    case PortSide::DOWN: return projection + QPoint(0, extension);
+    case PortSide::LEFT: positionOnSide.rx() -= extension; break;
+    case PortSide::RIGHT: positionOnSide.rx() += extension; break;
+    case PortSide::UP: positionOnSide.ry() -= extension; break;
+    case PortSide::DOWN: positionOnSide.ry() += extension; break;
   }
-  std::unreachable();
+  return gridToPixels(pixelsToNearestGrid(positionOnSide));
 }
 }  // namespace SILICON::ui

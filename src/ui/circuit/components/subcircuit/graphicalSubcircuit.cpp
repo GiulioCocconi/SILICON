@@ -53,8 +53,6 @@ GraphicalSubcircuitComponent::GraphicalSubcircuitComponent(
         false),
     documents(documents)
 {
-  printPortNames = true;
-
   subscribeToDocuments();
   refreshFromMetadata();
 }
@@ -168,7 +166,8 @@ void GraphicalSubcircuitComponent::applyMetadata(
 {
   const QScopedValueRollback guard(refreshSuppressed, true);
   prepareGeometryChange();
-  setItemShape(new SubcircuitRectShape(metadata.widthHeight));
+  printPortNames = metadata.printPortNames;
+  setItemShape(makeSubcircuitShape(metadata));
   if (metadata.inputs.empty() && metadata.outputs.empty())
     clearPorts();
   else

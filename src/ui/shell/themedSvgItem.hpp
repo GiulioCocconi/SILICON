@@ -8,6 +8,8 @@
  */
 #pragma once
 
+#include <memory>
+
 #include <QGraphicsSvgItem>
 
 #include <ui/lifetime.hpp>
@@ -18,12 +20,15 @@ namespace SILICON::ui {
 class ThemedSvgItem : public QGraphicsSvgItem {
 public:
   explicit ThemedSvgItem(QString path, QGraphicsItem* parent = nullptr);
+  ThemedSvgItem(QByteArray source, std::shared_ptr<QSvgRenderer> renderer);
   ~ThemedSvgItem() override;
 
 private:
-  void refreshTheme();
+  void initialize(std::shared_ptr<QSvgRenderer> renderer);
+  void applyRenderer(std::shared_ptr<QSvgRenderer> renderer);
 
-  QString path;
+  QString    path;
+  QByteArray source;
   class RendererLease;
   // QObject child teardown follows QGraphicsSvgItem teardown, preserving the lease
   // throughout the base item's lifetime as required by setSharedRenderer().

@@ -17,11 +17,42 @@
 
 #include "utils.hpp"
 
-#include <QPainter>
+#include <utility>
 
+#include <QPainter>
+#include <QSvgRenderer>
+
+#include <ui/circuit/components/subcircuit/metadata.hpp>
+#include <ui/shell/icons.hpp>
 #include <ui/shell/theme.hpp>
+#include <ui/shell/themedSvgItem.hpp>
 
 namespace SILICON::ui {
+
+namespace {
+  std::shared_ptr<QSvgRenderer>
+  subcircuitSvgRenderer(const GraphicalSubcircuitMetadata& metadata)
+  {
+    return metadata.shapeMode == SubcircuitShapeMode::Svg
+               ? svg::rendererFromData(metadata.svgSource)
+               : nullptr;
+  }
+}  // namespace
+
+QSize subcircuitShapeSize(const GraphicalSubcircuitMetadata& metadata)
+{
+  if (const auto renderer = subcircuitSvgRenderer(metadata))
+    return renderer->defaultSize();
+  return metadata.widthHeight;
+}
+
+QGraphicsItem* makeSubcircuitShape(const GraphicalSubcircuitMetadata& metadata)
+{
+  if (auto renderer = subcircuitSvgRenderer(metadata))
+    return new ThemedSvgItem(metadata.svgSource, std::move(renderer));
+  return new SubcircuitRectShape(metadata.widthHeight);
+}
+
 SubcircuitRectShape::SubcircuitRectShape(const QSize& size, QGraphicsItem* parent)
   : QGraphicsRectItem(0, 0, size.width(), size.height(), parent)
 {
