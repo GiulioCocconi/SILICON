@@ -24,7 +24,7 @@ requirePalette();
 export default defineConfig({
   title: "SILICON User Documentation",
   description: "User documentation for the SILICON digital logic simulator.",
-  base: "/SILICON/docs",
+  base: `${process.env.SILICON_SITE_BASE ?? "/SILICON/"}docs`,
   appearance: true,
   outDir: "../dist/docs",
   cacheDir: "../node_modules/.vitepress-cache/userdocs",

@@ -9,7 +9,7 @@ import { requirePalette, themeBootstrap } from "./palette";
 requirePalette();
 
 export default defineConfig({
-  base: "/SILICON/",
+  base: process.env.SILICON_SITE_BASE ?? "/SILICON/",
   plugins: [{
     name: "silicon-theme-bootstrap",
     transformIndexHtml() {

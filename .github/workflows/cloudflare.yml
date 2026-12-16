@@ -1,0 +1,66 @@
+name: Cloudflare website
+
+on:
+  push:
+    branches: [cloudflare]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: cloudflare
+      url: ${{ steps.deploy.outputs.deployment-url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@v36
+      - name: Install webpage dependencies
+        working-directory: webpage
+        run: nix develop ..#webpage --command bun install --frozen-lockfile
+      - name: Build webpage and user documentation
+        working-directory: webpage
+        env:
+          SILICON_SITE_BASE: /
+          VITE_CLOUDSMITH_OWNER: ${{ vars.CLOUDSMITH_OWNER }}
+          VITE_CLOUDSMITH_RELEASE_REPO: ${{ vars.CLOUDSMITH_RELEASE_REPO }}
+        run: nix develop ..#webpageDocs --command bun run build:all
+      - name: Build SVG normalizer
+        working-directory: webpage
+        run: nix develop ..#webpage --command bun run build:svg-normalizer
+      - name: Generate API documentation
+        run: nix develop .#docs --command doxygen Doxyfile
+      - name: Assemble site
+        run: |
+          mkdir -p dist/internaldocs dist/wasm
+          cp -r webpage/dist/. dist/
+          cp -r docs/html/. dist/internaldocs/
+          printf '%s\n' '{"stable":false,"unstable":false}' > dist/wasm/channels.json
+          if [[ -n "$(find dist -type f -name '*.wasm' -print -quit)" ]]; then
+            echo '::error::WASM binaries are excluded from the Cloudflare test deployment.'
+            exit 1
+          fi
+      - name: Verify the Cloudflare branch is current
+        shell: bash
+        run: |
+          branch_sha="$(git ls-remote --exit-code origin refs/heads/cloudflare | cut -f1)"
+          if [[ "${branch_sha}" != "${GITHUB_SHA}" ]]; then
+            echo "::error::Commit ${GITHUB_SHA} is no longer the tip of cloudflare (${branch_sha})."
+            exit 1
+          fi
+      - name: Deploy to Cloudflare Workers
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

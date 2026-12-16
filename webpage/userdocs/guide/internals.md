@@ -3,7 +3,7 @@
 This page describes how Silicon's major subsystems fit together. It is intended for
 advanced users and contributors, so it focuses on behavior, boundaries, and extension
 points rather than class-by-class API details. For the latter, use the
-<a href="/SILICON/internaldocs/">generated class and member reference</a>.
+<ParentLink to="/internaldocs/">generated class and member reference</ParentLink>.
 
 ## Simulation kernel model
 
@@ -870,4 +870,4 @@ starting patterns. Keep tests focused on observable contracts rather than privat
 functions.
 
 For exact declarations while implementing the checklist, return to the
-<a href="/SILICON/internaldocs/">Doxygen reference</a>.
+<ParentLink to="/internaldocs/">Doxygen reference</ParentLink>.
