@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "webpage/**"
+      - "tools/svg/**"
+      - "resources/app/icons/silicon-icon.svg"
+      - "resources/app/palette.json"
       - "Doxyfile"
       - "README.md"
   workflow_dispatch:
