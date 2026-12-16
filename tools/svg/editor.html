@@ -3,13 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Silicon · SVG palette editor</title>
-  <link rel="stylesheet" href="/editor.css">
-  <script src="/editor.js" defer></script>
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; connect-src 'self'; font-src https://fonts.gstatic.com; frame-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>SILICON SVG normalizer</title>
+  <link rel="icon" type="image/svg+xml" href="silicon-icon.svg">
+  <link rel="stylesheet" href="editor.css">
+  <script src="main.js" type="module"></script>
 </head>
 <body>
   <header>
-    <div class="brand"><span class="brand-mark">Si</span><div><strong>SVG palette editor</strong><small>Silicon design tools</small></div></div>
+    <div class="brand">
+      <img src="silicon-icon.svg" width="40" height="40" alt="">
+      <strong>SILICON SVG normalizer</strong>
+    </div>
     <div class="toolbar">
       <label class="file-button">Open SVGs<input id="open-files" type="file" accept=".svg,image/svg+xml" multiple></label>
       <label class="theme-control">Theme <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>

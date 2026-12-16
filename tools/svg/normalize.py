@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select SVG elements and assign Silicon palette colors in a local browser."""
+"""SILICON SVG normalizer. Assign palette colors to SVG elements in a local browser."""
 
 import argparse
 import io
@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 SVG_NS = "http://www.w3.org/2000/svg"
 SCRIPT_DIR = Path(__file__).resolve().parent
 PALETTE_PATH = SCRIPT_DIR.parents[1] / "resources/app/palette.json"
+ICON_PATH = PALETTE_PATH.parent / "icons/silicon-icon.svg"
 DEFAULT_CONFIG = SCRIPT_DIR / "svgo.config.mjs"
 MAX_SVG_BYTES = 10 * 1024 * 1024
 MAX_REQUEST_BYTES = MAX_SVG_BYTES * 6 + 1024
@@ -216,9 +217,11 @@ def export_archive(files: list, palette: dict, overwrite: bool = False) -> bytes
 
 def make_server(sources: list[dict], palette: dict, config: Path, port: int = 0):
     token = secrets.token_urlsafe(32)
-    assets = {"/": ("editor.html", "text/html; charset=utf-8"),
-              "/editor.js": ("editor.js", "text/javascript; charset=utf-8"),
-              "/editor.css": ("editor.css", "text/css; charset=utf-8")}
+    assets = {"/": (SCRIPT_DIR / "editor.html", "text/html; charset=utf-8"),
+              "/main.js": (SCRIPT_DIR / "main.js", "text/javascript; charset=utf-8"),
+              "/editor.js": (SCRIPT_DIR / "editor.js", "text/javascript; charset=utf-8"),
+              "/editor.css": (SCRIPT_DIR / "editor.css", "text/css; charset=utf-8"),
+              "/silicon-icon.svg": (ICON_PATH, "image/svg+xml")}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -232,8 +235,9 @@ def make_server(sources: list[dict], palette: dict, config: Path, port: int = 0)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; "
-                             "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
-                             "frame-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'")
+                             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                             "connect-src 'self'; font-src https://fonts.gstatic.com; "
+                             "frame-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -256,8 +260,8 @@ def make_server(sources: list[dict], palette: dict, config: Path, port: int = 0)
         def do_GET(self):
             path = urlsplit(self.path).path
             if path in assets:
-                filename, content_type = assets[path]
-                self.reply(200, (SCRIPT_DIR / filename).read_bytes(), content_type)
+                asset, content_type = assets[path]
+                self.reply(200, asset.read_bytes(), content_type)
             elif path == "/api/state" and self.authorized():
                 self.reply(200, json.dumps({"palette": palette, "files": sources,
                                            "svgo": bool(shutil.which("svgo"))}).encode())
@@ -322,7 +326,7 @@ def main() -> int:
     except (OSError, ValueError) as error:
         print(f"normalize.py: {error}", file=sys.stderr)
         return 1
-    print(f"SVG palette editor: {url}", flush=True)
+    print(f"SILICON SVG normalizer: {url}", flush=True)
     print("Press Ctrl+C to stop. SVGs are optimized with SVGO when opened.", flush=True)
     if not shutil.which("svgo"):
         print("SVGO is missing: install it before opening SVGs (npm install -g svgo).", file=sys.stderr)

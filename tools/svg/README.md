@@ -1,4 +1,7 @@
-# SVG palette editor
+# SILICON SVG normalizer
+
+Open the **SVG normalizer** from the SILICON website to optimize and edit files
+in your browser. The hosted editor processes files on your device.
 
 From the repository, enter the Nix development shell and launch the editor:
 
