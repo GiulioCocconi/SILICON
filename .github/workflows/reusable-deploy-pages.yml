@@ -42,6 +42,9 @@ jobs:
           VITE_CLOUDSMITH_RELEASE_REPO: ${{ vars.CLOUDSMITH_RELEASE_REPO }}
           VITE_WASM_DEFAULT_CHANNEL: ${{ vars.WASM_DEFAULT_CHANNEL || 'stable' }}
         run: nix develop ..#webpageDocs --command bun run build:all
+      - name: Build SVG normalizer
+        working-directory: webpage
+        run: nix develop ..#webpage --command bun run build:svg-normalizer
       - name: Assemble site
         run: |
           mkdir -p dist/internaldocs

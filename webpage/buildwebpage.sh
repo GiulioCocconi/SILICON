@@ -13,6 +13,7 @@ bun install --frozen-lockfile
 # Builds the website first, then generates the component reference and renders
 # VitePress through the user_docs CMake target.
 bun run build:all
+bun run build:svg-normalizer
 
 cd -- "$repo_dir"
 doxygen Doxyfile

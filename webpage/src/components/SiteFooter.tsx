@@ -21,6 +21,9 @@ export function SiteFooter() {
           <a href="docs/" className="hover:text-foreground">
             docs
           </a>
+          <a href="tools/svg-normalizer/" className="hover:text-foreground">
+            svg normalizer
+          </a>
           <a href="internaldocs" className="hover:text-foreground">
             api
           </a>

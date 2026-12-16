@@ -39,6 +39,9 @@ export function SiteHeader() {
           <a href="docs/" className="px-3 py-1.5 rounded-md hover:bg-muted">
             docs
           </a>
+          <a href="tools/svg-normalizer/" className="px-3 py-1.5 rounded-md hover:bg-muted">
+            svg normalizer
+          </a>
           <a href="#/download" className="px-3 py-1.5 rounded-md hover:bg-muted">
             download
           </a>
