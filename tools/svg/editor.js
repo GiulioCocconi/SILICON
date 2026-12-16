@@ -2,7 +2,6 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
-const sessionToken = new URLSearchParams(location.search).get("token") || "";
 const documents = [];
 const selectableTags = new Set([
   "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline",
@@ -16,23 +15,11 @@ let previewElements = [];
 let selectionBox;
 let saving = false;
 let frameReady = false;
+let backend;
 
 function status(message, error = false) {
   $("status").textContent = message;
   $("status").dataset.error = String(error);
-}
-
-async function api(path, body) {
-  const response = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "X-Normalize-Token": sessionToken, "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || `Request failed (${response.status})`);
-  }
-  return response;
 }
 
 function elements(root) {
@@ -326,8 +313,7 @@ async function openFiles(event) {
     try {
       status(`Opening ${index + 1}/${files.length}: optimizing ${file.name} with SVGO…`);
       if (file.size > 10 * 1024 * 1024) throw new Error("SVG exceeds the 10 MiB size limit");
-      const response = await api("/api/import", { svg: await file.text() });
-      const imported = await response.json();
+      const imported = await backend.importSVG(await file.text());
       addDocument(file.name, imported.svg, imported.sanitized);
       $("dependency").hidden = true;
     } catch (error) {
@@ -347,7 +333,7 @@ function snapshotDocument(doc) {
   };
 }
 
-function exportName(name, used = new Set(), overwrite = false, reserved = new Set()) {
+export function exportName(name, used = new Set(), overwrite = false, reserved = new Set()) {
   const stem = name.replace(/\.svg$/i, "").replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/[. ]+$/, "") || "document";
   const base = overwrite ? stem : `${stem}.normalized`;
   const extension = overwrite ? (name.match(/\.svg$/i)?.[0] || ".svg") : ".svg";
@@ -396,8 +382,7 @@ async function saveAs() {
       });
     }
     status(`Saving ${doc.name}…`);
-    const response = await api("/api/export", { svg: snapshot.svg });
-    const blob = await response.blob();
+    const blob = await backend.exportSVG(snapshot.svg);
     if (handle) {
       await writeBlob(handle, blob);
       status(`Saved ${doc.name} as an optimized SVG.`);
@@ -436,8 +421,7 @@ async function saveAll() {
       for (const [index, snapshot] of snapshots.entries()) {
         status(`Saving ${index + 1}/${snapshots.length}: ${snapshot.name}…`);
         try {
-          const response = await api("/api/export", { svg: snapshot.svg });
-          const blob = await response.blob();
+          const blob = await backend.exportSVG(snapshot.svg);
           const handle = await directory.getFileHandle(exportName(snapshot.name, used, overwrite, reserved), { create: true });
           await writeBlob(handle, blob);
           snapshot.doc.savedSignature = snapshot.signature;
@@ -451,11 +435,8 @@ async function saveAll() {
         (failures.length ? ` Failed: ${failures.join("; ")}. Edits retained for failed files.` : ""), Boolean(failures.length));
     } else {
       status(`Preparing ${snapshots.length} SVGs for download…`);
-      const response = await api("/api/export-all", {
-        files: snapshots.map(({ name, svg }) => ({ name, svg })),
-        overwrite,
-      });
-      downloadBlob(await response.blob(), "silicon-normalized-svgs.zip");
+      const archive = await backend.exportArchive(snapshots.map(({ name, svg }) => ({ name, svg })), overwrite);
+      downloadBlob(archive, "silicon-normalized-svgs.zip");
       for (const snapshot of snapshots) snapshot.doc.savedSignature = snapshot.signature;
       status(`Download requested: silicon-normalized-svgs.zip (${snapshots.length} optimized SVGs).`);
     }
@@ -468,10 +449,10 @@ async function saveAll() {
   }
 }
 
-async function initialize() {
+export async function startEditor(operations) {
+  backend = operations;
   try {
-    const response = await api("/api/state");
-    const state = await response.json();
+    const state = await backend.loadState();
     palette = state.palette;
     $("dependency").hidden = state.svgo;
     for (const file of state.files) addDocument(file.name, file.svg, file.sanitized);
@@ -512,5 +493,3 @@ async function initialize() {
     status(`Unable to start editor: ${error.message}`, true);
   }
 }
-
-initialize();
