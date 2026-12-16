@@ -24,6 +24,7 @@
 #include <utility>
 
 #include <QCache>
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QFile>
 #include <QIconEngine>
@@ -227,7 +228,7 @@ namespace {
 
 }  // namespace
 
-QByteArray svg::preprocess(const QByteArray& svg)
+static QByteArray preprocessSvg(const QByteArray& svg, bool embedded)
 {
   QXmlStreamReader reader(svg);
   QByteArray       result;
@@ -236,6 +237,16 @@ QByteArray svg::preprocess(const QByteArray& svg)
     reader.readNext();
     if (reader.isStartElement()) {
       auto attributes = reader.attributes();
+      if (embedded) {
+        for (const auto& attribute : attributes) {
+          const auto reference = attribute.value().trimmed();
+          if (attribute.name() == u"href" && !reference.isEmpty()
+              && !reference.startsWith(u'#') && !reference.startsWith(u"data:image/")) {
+            qWarning() << "Embedded SVG contains an external reference";
+            return {};
+          }
+        }
+      }
       if (!resolveAnnotations(attributes))
         return {};
       writer.writeStartElement(reader.qualifiedName().toString());
@@ -258,32 +269,66 @@ QByteArray svg::preprocess(const QByteArray& svg)
   return result;
 }
 
-std::shared_ptr<QSvgRenderer> svg::renderer(const QString& path)
+static std::shared_ptr<QSvgRenderer> cachedRenderer(const QString& identity,
+                                                    const auto& readSource, bool embedded)
 {
   Q_ASSERT(qApp && QThread::currentThread() == qApp->thread());
   static QPointer<SvgCache> cache;
   if (!cache)
     cache = new SvgCache(qApp);
   // Preprocessing bakes in palette colors, so each theme needs its own renderer.
-  const QString key = QString::number(int(ThemeEngine::mode())) + ':' + path;
+  const QString key = QString::number(int(ThemeEngine::mode())) + ':' + identity;
   if (const auto* cached = cache->renderers.object(key))
     return *cached;
-  QFile file(path);
-  if (!file.open(QFile::ReadOnly)) {
-    qWarning() << "Cannot read SVG:" << path << file.errorString();
+  const auto raw = readSource();
+  if (raw.isEmpty())
     return {};
-  }
-  const auto source = preprocess(file.readAll());
+  const auto source = preprocessSvg(raw, embedded);
   if (source.isEmpty())
     return {};
   auto result = std::make_shared<QSvgRenderer>();
   result->setAspectRatioMode(Qt::KeepAspectRatio);
   if (!result->load(source)) {
-    qWarning() << "Cannot load SVG:" << path;
+    qWarning() << "Cannot load SVG:" << identity;
     return {};
+  }
+  if (embedded) {
+    if (result->defaultSize().isEmpty())
+      return {};
+    result->setAspectRatioMode(Qt::KeepAspectRatio);
   }
   cache->renderers.insert(key, new std::shared_ptr<QSvgRenderer>(result));
   return result;
+}
+
+QByteArray svg::preprocess(const QByteArray& svg)
+{
+  return preprocessSvg(svg, false);
+}
+
+std::shared_ptr<QSvgRenderer> svg::renderer(const QString& path)
+{
+  return cachedRenderer(
+      "file:" + path,
+      [&path] {
+        QFile file(path);
+        if (!file.open(QFile::ReadOnly)) {
+          qWarning() << "Cannot read SVG:" << path << file.errorString();
+          return QByteArray{};
+        }
+        return file.readAll();
+      },
+      false);
+}
+
+std::shared_ptr<QSvgRenderer> svg::rendererFromData(const QByteArray& source)
+{
+  if (source.isEmpty())
+    return {};
+  const auto hash = QCryptographicHash::hash(source, QCryptographicHash::Sha256);
+  return cachedRenderer(
+      "embedded:" + QString::fromLatin1(hash.toHex()), [&source] { return source; },
+      true);
 }
 
 Icon::Icon(const QString& commonName)
@@ -307,14 +352,25 @@ ThemedSvgItem::ThemedSvgItem(QString path, QGraphicsItem* parent)
     path(std::move(path)),
     rendererLease(new RendererLease(this))
 {
-  refreshTheme();
-  callbacks.connect(&ThemeEngine::instance(), &ThemeEngine::themeChanged,
-                    [this] { refreshTheme(); });
+  initialize(svg::renderer(this->path));
 }
 
-void ThemedSvgItem::refreshTheme()
+ThemedSvgItem::ThemedSvgItem(QByteArray source, std::shared_ptr<QSvgRenderer> renderer)
+  : source(std::move(source)), rendererLease(new RendererLease(this))
 {
-  auto renderer = svg::renderer(path);
+  initialize(std::move(renderer));
+}
+
+void ThemedSvgItem::initialize(std::shared_ptr<QSvgRenderer> renderer)
+{
+  applyRenderer(std::move(renderer));
+  callbacks.connect(&ThemeEngine::instance(), &ThemeEngine::themeChanged, [this] {
+    applyRenderer(source.isEmpty() ? svg::renderer(path) : svg::rendererFromData(source));
+  });
+}
+
+void ThemedSvgItem::applyRenderer(std::shared_ptr<QSvgRenderer> renderer)
+{
   if (!renderer)
     renderer = std::make_shared<QSvgRenderer>();
   // The item borrows the pointer. Replace it before releasing the previous lease.

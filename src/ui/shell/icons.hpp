@@ -32,6 +32,7 @@ namespace svg {
   // Resolve data-silicon-fill/stroke annotations; invalid XML/tokens return empty.
   QByteArray                    preprocess(const QByteArray& source);
   std::shared_ptr<QSvgRenderer> renderer(const QString& path);
+  std::shared_ptr<QSvgRenderer> rendererFromData(const QByteArray& source);
 }  // namespace svg
 
 // Rasterize lazily for the current theme and device scale. The application logo

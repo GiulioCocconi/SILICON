@@ -25,6 +25,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <QByteArray>
 #include <QPoint>
 #include <QSize>
 
@@ -37,6 +38,8 @@ class CircuitResolver;
 
 namespace SILICON::ui {
 using namespace SILICON::core;
+
+enum class SubcircuitShapeMode { Rectangle, Svg };
 
 enum class PortPositioning { Automatic, Manual };
 
@@ -72,11 +75,17 @@ struct GraphicalSubcircuitPortMetadata {
  * positions to grid units.
  */
 struct GraphicalSubcircuitMetadata {
-  /** @brief Rectangle dimensions in pixels. */
+  /** @brief Renderer selected by the user. */
+  SubcircuitShapeMode shapeMode = SubcircuitShapeMode::Rectangle;
+  /** @brief Embedded SVG file contents, retained when switching modes. */
+  QByteArray svgSource;
+  /** @brief Rectangle dimensions in pixels. SVG mode uses the file's dimensions. */
   QSize widthHeight{GRAPHICAL_SUBCIRCUIT_DEFAULT_SIZE * GRID_SIZE,
                     GRAPHICAL_SUBCIRCUIT_DEFAULT_SIZE* GRID_SIZE};
   /** @brief Derive dimensions from port counts until the user edits the size. */
   bool autoSize = true;
+  /** @brief Draw port names on the shape. */
+  bool printPortNames = true;
   /** @brief One positioning mode for all input and output ports of the shape. */
   PortPositioning positioning = PortPositioning::Automatic;
   /** @brief Input boundary ports in core interface order. */

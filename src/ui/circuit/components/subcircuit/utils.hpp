@@ -23,6 +23,13 @@
 #include <ui/circuit/diagram/grid.hpp>
 
 namespace SILICON::ui {
+struct GraphicalSubcircuitMetadata;
+
+[[nodiscard]] QSize subcircuitShapeSize(const GraphicalSubcircuitMetadata& metadata);
+
+[[nodiscard]] QGraphicsItem*
+makeSubcircuitShape(const GraphicalSubcircuitMetadata& metadata);
+
 class SubcircuitRectShape : public QGraphicsRectItem {
 public:
   explicit SubcircuitRectShape(const QSize& size, QGraphicsItem* parent = nullptr);

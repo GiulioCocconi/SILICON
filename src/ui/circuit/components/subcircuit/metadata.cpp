@@ -33,6 +33,7 @@
 #include <core/circuitDocument.hpp>
 #include <core/serialization/component_registry.hpp>
 #include <ui/circuit/components/subcircuit/geometry.hpp>
+#include <ui/circuit/components/subcircuit/utils.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -169,6 +170,17 @@ namespace {
     return std::nullopt;
   }
 
+  QPoint svgPortPosition(const QSize& size, std::optional<QPoint> savedPosition,
+                         bool inputPort, std::size_t index, std::size_t count)
+  {
+    if (!savedPosition)
+      return automaticSvgPortPosition(size, inputPort, index, count);
+    const auto rect = shapeRect(size);
+    return isPortPositionOutside(*savedPosition, rect)
+               ? *savedPosition
+               : sanitizePortPosition(*savedPosition, rect);
+  }
+
   [[nodiscard]] std::vector<GraphicalSubcircuitPortMetadata>
   synchronizePorts(const std::vector<PortDefinition>& definitions,
                    const GraphicalSubcircuitMetadata& fallbackMetadata,
@@ -179,6 +191,8 @@ namespace {
     std::vector<GraphicalSubcircuitPortMetadata> synchronized;
     synchronized.reserve(definitions.size());
     std::vector<bool> usedFallback(fallbackPorts.size(), false);
+    const bool        usesSvg       = metadata.shapeMode == SubcircuitShapeMode::Svg;
+    const auto        size          = subcircuitShapeSize(metadata);
     const bool        layoutChanged = metadata.widthHeight != fallbackMetadata.widthHeight
                                || definitions.size() != fallbackPorts.size();
     for (std::size_t i = 0; i < definitions.size(); ++i) {
@@ -189,10 +203,17 @@ namespace {
       // reflow when the shape or port count changes; manual positions never reflow.
       const bool placeAutomatically =
           !match || (metadata.positioning == PortPositioning::Automatic && layoutChanged);
-      const QPoint position = placeAutomatically
-                                  ? automaticPortPosition(metadata.widthHeight, inputPort,
-                                                          i, definitions.size())
-                                  : fallbackPorts[*match].position;
+      const auto manualPosition = match && metadata.positioning == PortPositioning::Manual
+                                      ? std::optional(fallbackPorts[*match].position)
+                                      : std::nullopt;
+      QPoint     position;
+      if (usesSvg)
+        position =
+            svgPortPosition(size, manualPosition, inputPort, i, definitions.size());
+      else
+        position = placeAutomatically
+                       ? automaticPortPosition(size, inputPort, i, definitions.size())
+                       : fallbackPorts[*match].position;
       if (match)
         usedFallback[*match] = true;
 
@@ -233,14 +254,24 @@ parseGraphicalSubcircuitMetadata(const nlohmann::json& document)
 
     const auto& graphical = document["graphicalComponent"];
     const auto& shape     = graphical.at("shape");
-    if (!shape.is_object() || shape.value("type", std::string()) != "rectangle")
+    const auto  type      = shape.value("type", std::string());
+    if (type != "rectangle" && type != "svg")
       return std::nullopt;
 
     GraphicalSubcircuitMetadata metadata;
+    if (type == "svg")
+      metadata.shapeMode = SubcircuitShapeMode::Svg;
+    if (const auto source = shape.find("svg");
+        source != shape.end() && source->is_string()) {
+      metadata.svgSource = QByteArray::fromBase64(
+          QByteArray::fromStdString(source->get_ref<const std::string&>()),
+          QByteArray::AbortOnBase64DecodingErrors);
+    }
     metadata.positioning = readLayoutPositioning(graphical);
     // Existing documents with explicit dimensions retain their saved shape.
     metadata.autoSize =
         shape.value("autoSize", !shape.contains("width") && !shape.contains("height"));
+    metadata.printPortNames = shape.value("printPortNames", true);
     metadata.widthHeight =
         QSize(gridToPixels(
                   std::max(1, shape.value("width", GRAPHICAL_SUBCIRCUIT_DEFAULT_SIZE))),
@@ -304,17 +335,24 @@ std::vector<GraphicalSubcircuitPortMetadata> synchronizePortsWithBuses(
 {
   std::vector<GraphicalSubcircuitPortMetadata> synchronized;
   synchronized.reserve(buses.size());
+  const bool usesSvg = metadata.shapeMode == SubcircuitShapeMode::Svg;
+  const auto size    = subcircuitShapeSize(metadata);
 
   for (std::size_t i = 0; i < buses.size(); ++i) {
     const bool hasFallback = i < fallbackPorts.size();
+    const auto manualPosition =
+        hasFallback && metadata.positioning == PortPositioning::Manual
+            ? std::optional(fallbackPorts[i].position)
+            : std::nullopt;
+    const auto position =
+        usesSvg ? svgPortPosition(size, manualPosition, inputPort, i, buses.size())
+                : manualPosition.value_or(
+                      automaticPortPosition(size, inputPort, i, buses.size()));
     synchronized.push_back(
         {.name     = hasFallback && !fallbackPorts[i].name.empty()
                          ? fallbackPorts[i].name
                          : fallbackPortName(inputPort, i),
-         .position = hasFallback && metadata.positioning == PortPositioning::Manual
-                         ? fallbackPorts[i].position
-                         : automaticPortPosition(metadata.widthHeight, inputPort, i,
-                                                 buses.size()),
+         .position = position,
          .busSize  = static_cast<unsigned int>(std::max<std::size_t>(1, buses[i].size())),
          .id       = hasFallback ? fallbackPorts[i].id : 0});
   }
@@ -333,16 +371,20 @@ graphicalSubcircuitMetadataToJson(const GraphicalSubcircuitMetadata& metadata)
   for (const auto& port : metadata.outputs)
     outputs.push_back(portToJson(port));
 
-  return nlohmann::json{
-      {"shape",
-       {{"type", "rectangle"},
-        {"autoSize", metadata.autoSize},
-        {"positioning",
-         metadata.positioning == PortPositioning::Automatic ? "automatic" : "manual"},
-        {"width", pixelsToGrid(metadata.widthHeight.width())},
-        {"height", pixelsToGrid(metadata.widthHeight.height())}}},
-      {"inputs", std::move(inputs)},
-      {"outputs", std::move(outputs)}};
+  nlohmann::json shape = {
+      {"type", metadata.shapeMode == SubcircuitShapeMode::Svg ? "svg" : "rectangle"},
+      {"autoSize", metadata.autoSize},
+      {"printPortNames", metadata.printPortNames},
+      {"positioning",
+       metadata.positioning == PortPositioning::Automatic ? "automatic" : "manual"},
+      {"width", pixelsToGrid(metadata.widthHeight.width())},
+      {"height", pixelsToGrid(metadata.widthHeight.height())}};
+  if (!metadata.svgSource.isEmpty())
+    shape["svg"] = metadata.svgSource.toBase64().toStdString();
+
+  return nlohmann::json{{"shape", std::move(shape)},
+                        {"inputs", std::move(inputs)},
+                        {"outputs", std::move(outputs)}};
 }
 
 }  // namespace SILICON::ui

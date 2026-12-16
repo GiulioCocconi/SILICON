@@ -26,6 +26,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -35,6 +37,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPushButton>
 #include <QResizeEvent>
 #include <QScopedValueRollback>
 #include <QSignalBlocker>
@@ -55,6 +58,8 @@
 #include <ui/circuit/components/subcircuit/utils.hpp>
 #include <ui/circuit/diagram/portGeometry.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
+#include <ui/shell/fileDialogUtils.hpp>
+#include <ui/shell/icons.hpp>
 #include <ui/shell/inputDialogUtils.hpp>
 #include <ui/shell/theme.hpp>
 
@@ -75,15 +80,21 @@ namespace {
 
   void sanitizePortPositions(GraphicalSubcircuitMetadata& metadata)
   {
-    const QRect rect          = shapeRect(metadata.widthHeight);
-    const auto  positionPorts = [&](auto& ports, bool input) {
+    const auto size          = subcircuitShapeSize(metadata);
+    const auto rect          = shapeRect(size);
+    const bool usesSvg       = metadata.shapeMode == SubcircuitShapeMode::Svg;
+    const auto positionPorts = [&](auto& ports, bool input) {
       for (std::size_t i = 0; i < ports.size(); ++i) {
-        auto&        port = ports[i];
-        const QPoint position =
-            metadata.positioning == PortPositioning::Automatic
-                 ? automaticPortPosition(metadata.widthHeight, input, i, ports.size())
-                 : port.position;
-        port.position = sanitizePortPosition(position, rect);
+        auto& port = ports[i];
+        if (usesSvg && metadata.positioning == PortPositioning::Automatic) {
+          port.position = automaticSvgPortPosition(size, input, i, ports.size());
+        } else {
+          const auto position = metadata.positioning == PortPositioning::Automatic
+                                    ? automaticPortPosition(size, input, i, ports.size())
+                                    : port.position;
+          if (!usesSvg || !isPortPositionOutside(position, rect))
+            port.position = sanitizePortPosition(position, rect);
+        }
       }
     };
     positionPorts(metadata.inputs, true);
@@ -128,7 +139,9 @@ namespace {
 
     QRectF boundingRect() const override
     {
-      return markerRect().united(labelRect()).adjusted(-4, -4, 4, 4);
+      const auto bounds =
+          label.isEmpty() ? markerRect() : markerRect().united(labelRect());
+      return bounds.adjusted(-4, -4, 4, 4);
     }
 
     void paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
@@ -146,9 +159,11 @@ namespace {
       painter->setBrush(hovered ? portColor.lighter(125) : portColor);
       painter->drawEllipse(markerRect());
 
-      painter->setPen(ThemeEngine::getColor(theme::ColorToken::Ink));
-      painter->setFont(QFont("NovaMono", 9));
-      painter->drawText(labelRect(), Qt::AlignCenter, label);
+      if (!label.isEmpty()) {
+        painter->setPen(ThemeEngine::getColor(theme::ColorToken::Ink));
+        painter->setFont(QFont("NovaMono", 9));
+        painter->drawText(labelRect(), Qt::AlignCenter, label);
+      }
     }
 
   protected:
@@ -247,7 +262,7 @@ namespace {
 
     void setMetadata(const GraphicalSubcircuitMetadata& metadata)
     {
-      shapeSize = metadata.widthHeight;
+      shapeSize = subcircuitShapeSize(metadata);
       rebuild(metadata);
     }
 
@@ -271,6 +286,9 @@ namespace {
     void drawBackground(QPainter* painter, const QRectF& rect) override
     {
       QGraphicsView::drawBackground(painter, rect);
+      if (transform().m11() * GRID_SIZE < 3)
+        return;
+
       // Paint with the current theme instead of storing colors in scene items.
       const QRectF sceneBounds = scene->sceneRect();
       const QPen   gridPen(ThemeEngine::getColor(theme::ColorToken::Grid), 1);
@@ -293,14 +311,17 @@ namespace {
       inputVisuals.clear();
       outputVisuals.clear();
 
-      const int gridMargin = gridToPixels(EXTERNAL_PORT_MARGIN_GRID + 3);
-      scene->setSceneRect(-gridMargin, -gridMargin, shapeSize.width() + gridMargin * 2,
-                          shapeSize.height() + gridMargin * 2);
       addComponent(metadata);
 
-      addPorts(metadata.inputs, true);
-      addPorts(metadata.outputs, false);
+      addPorts(metadata.inputs, true, metadata.printPortNames);
+      addPorts(metadata.outputs, false, metadata.printPortNames);
       updateComponentPorts();
+      const qreal gridMargin = gridToPixels(EXTERNAL_PORT_MARGIN_GRID + 3);
+      QRectF      bounds(-gridMargin, -gridMargin, shapeSize.width() + gridMargin * 2,
+                         shapeSize.height() + gridMargin * 2);
+      if (metadata.shapeMode == SubcircuitShapeMode::Svg)
+        bounds = bounds.united(scene->itemsBoundingRect());
+      scene->setSceneRect(bounds);
       fitPreview();
     }
 
@@ -308,24 +329,25 @@ namespace {
     {
       component = new GraphicalLogicComponent(
           std::make_shared<PreviewSubcircuitComponent>(metadata),
-          new SubcircuitRectShape(shapeSize), nullptr, false);
+          makeSubcircuitShape(metadata), nullptr, false);
       component->setZValue(1);
       scene->addItem(component);
     }
 
     void addPorts(const std::vector<GraphicalSubcircuitPortMetadata>& ports,
-                  bool                                                inputPort)
+                  bool inputPort, bool printPortNames)
     {
       auto& visuals = inputPort ? inputVisuals : outputVisuals;
       visuals.reserve(ports.size());
 
       for (std::size_t index = 0; index < ports.size(); ++index) {
-        const auto& port  = ports[index];
-        QString     label = QString::fromStdString(port.name);
+        const auto& port = ports[index];
+        const auto  name = QString::fromStdString(port.name);
 
-        auto* item = new PreviewPortItem(label, inputPort, shapeSize);
-        item->setToolTip(QString::fromStdString(port.name));
-        item->setPos(sanitizePortPosition(port.position, shapeRect(shapeSize)));
+        auto* item =
+            new PreviewPortItem(printPortNames ? name : QString{}, inputPort, shapeSize);
+        item->setToolTip(name);
+        item->setPos(port.position);
         item->setConstrainPosition([this](const QPointF& position) {
           return sanitizePortPosition(position, shapeRect(shapeSize));
         });
@@ -473,6 +495,16 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
   auto* form = new QFormLayout();
   controls->addLayout(form);
 
+  auto* shapeMode = new QComboBox(dialog);
+  shapeMode->addItem(QObject::tr("Rectangle"),
+                     static_cast<int>(SubcircuitShapeMode::Rectangle));
+  shapeMode->addItem(QObject::tr("From SVG"), static_cast<int>(SubcircuitShapeMode::Svg));
+  shapeMode->setCurrentIndex(shapeMode->findData(static_cast<int>(draft->shapeMode)));
+  form->addRow(QObject::tr("Shape"), shapeMode);
+
+  auto* uploadSvg = new QPushButton(dialog);
+  form->addRow(uploadSvg);
+
   auto* width = new QSpinBox(dialog);
   width->setRange(1, 100);
   width->setValue(pixelsToGrid(draft->widthHeight.width()));
@@ -481,6 +513,15 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
   height->setValue(pixelsToGrid(draft->widthHeight.height()));
   form->addRow(QObject::tr("Width"), width);
   form->addRow(QObject::tr("Height"), height);
+
+  auto* printPortNames = new QCheckBox(QObject::tr("Print port names"), dialog);
+  printPortNames->setChecked(draft->printPortNames);
+  form->addRow(printPortNames);
+  QObject::connect(printPortNames, &QCheckBox::toggled, dialog,
+                   [draft, preview](bool checked) {
+                     draft->printPortNames = checked;
+                     preview->setMetadata(*draft);
+                   });
 
   auto* inputTable  = makePortPositionTable(draft->inputs, dialog);
   auto* outputTable = makePortPositionTable(draft->outputs, dialog);
@@ -496,12 +537,16 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
 
   const auto markManual = [draft] { draft->positioning = PortPositioning::Manual; };
 
-  auto applySize = [draft, preview, updatePortTables](int widthGrid, int heightGrid) {
-    draft->autoSize    = false;
-    draft->widthHeight = QSize(gridToPixels(widthGrid), gridToPixels(heightGrid));
+  auto refreshPreview = [draft, preview, updatePortTables] {
     sanitizePortPositions(*draft);
     updatePortTables();
     preview->setMetadata(*draft);
+  };
+
+  auto applySize = [draft, refreshPreview](int widthGrid, int heightGrid) {
+    draft->autoSize    = false;
+    draft->widthHeight = QSize(gridToPixels(widthGrid), gridToPixels(heightGrid));
+    refreshPreview();
   };
 
   QObject::connect(width, &QSpinBox::valueChanged, dialog,
@@ -529,7 +574,7 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
     port.position                  = sanitizePortPosition(
         gridToPixels(QPoint(okX ? requestedX : currentGridPosition.x(),
                             okY ? requestedY : currentGridPosition.y())),
-        shapeRect(draft->widthHeight));
+        shapeRect(subcircuitShapeSize(*draft)));
     setPortTablePosition(table, row, port.position);
     preview->setPortPosition(inputPort, static_cast<std::size_t>(row), port.position);
   };
@@ -558,6 +603,46 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
   auto* buttons =
       new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
   layout->addWidget(buttons);
+
+  auto updateSvgControls = [draft, form, uploadSvg, width, height, buttons] {
+    const bool usesSvg = draft->shapeMode == SubcircuitShapeMode::Svg;
+    const bool hasSvg  = usesSvg && svg::rendererFromData(draft->svgSource);
+    form->setRowVisible(uploadSvg, usesSvg);
+    form->setRowVisible(width, !usesSvg);
+    form->setRowVisible(height, !usesSvg);
+    uploadSvg->setText(hasSvg ? QObject::tr("Replace SVG…") : QObject::tr("Choose SVG…"));
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(!usesSvg || hasSvg);
+  };
+  updateSvgControls();
+
+  QObject::connect(shapeMode, &QComboBox::currentIndexChanged, dialog,
+                   [draft, shapeMode, refreshPreview, updateSvgControls] {
+                     draft->shapeMode = static_cast<SubcircuitShapeMode>(
+                         shapeMode->currentData().toInt());
+                     refreshPreview();
+                     updateSvgControls();
+                   });
+  QObject::connect(
+      uploadSvg, &QPushButton::clicked, dialog,
+      [draft, dialog, refreshPreview, updateSvgControls] {
+        fileDialog::openFileContent(
+            dialog, QObject::tr("Choose SVG"), QObject::tr("SVG files (*.svg)"),
+            [draft, dialog, refreshPreview, updateSvgControls](const QString&,
+                                                               const QByteArray& source) {
+              if (!dialog->isVisible() || draft->shapeMode != SubcircuitShapeMode::Svg)
+                return;
+              if (!svg::rendererFromData(source)) {
+                inputDialog::warning(dialog, QObject::tr("Choose SVG"),
+                                     QObject::tr("Could not load this SVG. Choose a "
+                                                 "valid SVG with all artwork embedded."));
+                return;
+              }
+              draft->svgSource = source;
+              refreshPreview();
+              updateSvgControls();
+            });
+      });
+
   QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
   QObject::connect(

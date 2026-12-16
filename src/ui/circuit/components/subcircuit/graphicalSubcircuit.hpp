@@ -36,7 +36,7 @@ using namespace SILICON::core;
  * @brief Graphical component wrapper for a registered subcircuit.
  *
  * The component listens for subcircuit registry changes and redraws its
- * rectangle and ports from the selected subcircuit's graphical metadata.
+ * shape and ports from the selected subcircuit's graphical metadata.
  */
 class GraphicalSubcircuitComponent : public GraphicalLogicComponent {
   Q_OBJECT
