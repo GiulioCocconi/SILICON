@@ -119,6 +119,7 @@ set(COMMON_SOURCE_FILES
         ${src_dir}/core/siliconWaveform.cpp
         ${src_dir}/core/siliconFst.cpp
         ${src_dir}/core/serialization/projectFile.cpp
+        ${src_dir}/core/serialization/projectText.cpp
         ${src_dir}/core/fstWrapper.cpp)
 
 set(EXTRA_COMPONENTS_SOURCE_FILES
@@ -299,8 +300,22 @@ find_package(Boost REQUIRED COMPONENTS ${SILICON_BOOST_COMPONENTS})
 find_package(nlohmann_json REQUIRED)
 find_package(tomlplusplus REQUIRED)
 find_package(libzip CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
 find_package(ogdf CONFIG REQUIRED)
 find_package(Sisl 0.1 CONFIG REQUIRED)
+
+find_package(unofficial-b64 CONFIG QUIET)
+if (TARGET unofficial::b64::b64)
+    set(SILICON_B64_TARGET unofficial::b64::b64)
+else ()
+    find_path(B64_INCLUDE_DIR NAMES b64/cencode.h REQUIRED)
+    find_library(B64_LIBRARY NAMES b64 REQUIRED)
+    add_library(silicon_b64 UNKNOWN IMPORTED)
+    set_target_properties(silicon_b64 PROPERTIES
+            IMPORTED_LOCATION "${B64_LIBRARY}"
+            INTERFACE_INCLUDE_DIRECTORIES "${B64_INCLUDE_DIR}")
+    set(SILICON_B64_TARGET silicon_b64)
+endif ()
 
 if (TARGET libzip::zip)
     set(SILICON_LIBZIP_TARGET libzip::zip)
@@ -412,7 +427,8 @@ target_link_libraries(silicon_core
         silicon_logging
         Sisl::Sisl
         nlohmann_json
-        ${SILICON_LIBZIP_TARGET})
+        ${SILICON_LIBZIP_TARGET}
+        PRIVATE ZLIB::ZLIB ${SILICON_B64_TARGET})
 
 if (NOT EMSCRIPTEN)
     target_link_libraries(silicon_core PRIVATE Boost::process)

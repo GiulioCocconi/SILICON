@@ -15,22 +15,31 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "tests.hpp"
+#include "subcircuitFixtures.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+extern "C" {
+#include <b64/cencode.h>
+}
 #include <core/serialization/projectFile.hpp>
+#include <core/serialization/projectText.hpp>
+#include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <zip.h>
+#include <zlib.h>
 
 using namespace SILICON::core;
 
@@ -105,7 +114,7 @@ void addZipEntry(zip_t* archive, const std::string& name, const std::string_view
   }
 
   // Release source ownership to the archive now that it has been successfully added
-  source.release();
+  std::ignore = source.release();
 }
 
 void writeZip(const std::filesystem::path&                            path,
@@ -123,7 +132,7 @@ void writeZip(const std::filesystem::path&                            path,
   // zip_close commits and deletes the pointer.
   // If it fails, RAII will zip_discard. If it passes, we release ownership.
   ASSERT_EQ(zip_close(archive.get()), 0);
-  archive.release();
+  std::ignore = archive.release();
 }
 
 std::string readZipEntry(const std::filesystem::path& path, const std::string& entryName)
@@ -160,6 +169,74 @@ std::string readZipEntry(const std::filesystem::path& path, const std::string& e
 void readProjectFileIgnoringResult(const std::filesystem::path& path)
 {
   [[maybe_unused]] const auto projectFile = SILICON::project::readProjectFile(path);
+}
+
+void expectProjectTextRoundTrip(const ProjectFile& project)
+{
+  const auto text = encodeProjectText(project);
+  testing::Test::RecordProperty("project_text_length", text.size());
+  ASSERT_FALSE(text.empty());
+  EXPECT_EQ(text.find_first_not_of(
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"),
+            std::string::npos);
+
+  const auto opened = decodeProjectText(text);
+  EXPECT_EQ(opened.metadata.formatVersion, project.metadata.formatVersion);
+  EXPECT_EQ(opened.metadata.siliconVersion, project.metadata.siliconVersion);
+  EXPECT_EQ(opened.metadata.creationDate, project.metadata.creationDate);
+  EXPECT_EQ(opened.metadata.lastModify, project.metadata.lastModify);
+  EXPECT_EQ(opened.project.name, project.project.name);
+  EXPECT_EQ(opened.project.description, project.project.description);
+  ASSERT_EQ(opened.documents.size(), project.documents.size());
+  for (const auto& document : project.documents) {
+    const auto entry =
+        std::ranges::find(opened.documents, document.getPath(), &Document::getPath);
+    ASSERT_NE(entry, opened.documents.end());
+    ASSERT_EQ(entry->getType(), document.getType());
+    if (document.getType() == DocumentType::RawBinary)
+      EXPECT_EQ(entry->getContents<std::vector<std::uint8_t>>(),
+                document.getContents<std::vector<std::uint8_t>>());
+    else
+      EXPECT_EQ(entry->getContents(), document.getContents());
+  }
+}
+
+std::string projectTextForBytes(const std::string_view bytes,
+                                bool                   appendTrailingByte = false)
+{
+  uLongf      compressedSize = compressBound(bytes.size());
+  std::string payload(compressedSize + 1, '\0');
+  payload.front() = 1;
+  if (compress2(reinterpret_cast<Bytef*>(payload.data() + 1), &compressedSize,
+                reinterpret_cast<const Bytef*>(bytes.data()), bytes.size(), Z_BEST_SPEED)
+      != Z_OK)
+    throw std::runtime_error("Cannot compress test data");
+  payload.resize(compressedSize + 1);
+  if (appendTrailingByte)
+    payload.push_back('\0');
+
+  base64_encodestate state;
+  base64_init_encodestate(&state);
+  state.chars_per_line = 0;
+  std::string text(base64_encode_length(payload.size(), &state), '\0');
+  const auto  length =
+      base64_encode_block(payload.data(), payload.size(), text.data(), &state);
+  text.resize(length + base64_encode_blockend(text.data() + length, &state));
+  text.resize(text.find_last_not_of('=') + 1);
+  std::ranges::replace(text, '+', '-');
+  std::ranges::replace(text, '/', '_');
+  return text;
+}
+
+void expectRejectedProjectText(std::string_view text, std::string_view message)
+{
+  try {
+    const auto project = decodeProjectText(text);
+    ADD_FAILURE() << "Accepted invalid project text";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(std::string_view(error.what()).find(message), std::string_view::npos)
+        << error.what();
+  }
 }
 
 }  // namespace
@@ -200,6 +277,7 @@ TEST(ProjectFileTest, WritesAndReadsProjectArchive)
   EXPECT_EQ(loaded.documents.front().getPath(), SILICON::project::DEFAULT_CIRCUIT_PATH);
   EXPECT_EQ(loaded.documents.front().getContents(),
             projectFile.documents.front().getContents());
+  expectProjectTextRoundTrip(projectFile);
 }
 
 TEST(ProjectFileTest, RejectsObsoleteProjectFields)
@@ -237,7 +315,7 @@ TEST(ProjectFileTest, WritesAndReadsProjectArchiveWithMultipleCircuits)
 
   SILICON::project::writeProjectFile(path, projectFile);
 
-  EXPECT_EQ(readZipEntry(path, SILICON::project::DEFAULT_CIRCUIT_PATH.data()), mainJson);
+  EXPECT_EQ(readZipEntry(path, SILICON::project::DEFAULT_CIRCUIT_PATH), mainJson);
   EXPECT_EQ(readZipEntry(path, "circuits/controller.json"), controllerJson);
 
   const auto loaded = SILICON::project::readProjectFile(path);
@@ -252,6 +330,7 @@ TEST(ProjectFileTest, WritesAndReadsProjectArchiveWithMultipleCircuits)
   ASSERT_NE(controllerIt, loaded.documents.end());
   EXPECT_EQ(mainIt->getContents(), mainJson);
   EXPECT_EQ(controllerIt->getContents(), controllerJson);
+  expectProjectTextRoundTrip(projectFile);
 }
 
 TEST(ProjectFileTest, RejectsEntriesCollidingWithCircuitNamespace)
@@ -322,6 +401,7 @@ TEST(ProjectFileTest, RoundTripsCodeDocuments)
   EXPECT_EQ(loaded.documents[1].getContents(), source);
   EXPECT_EQ(loaded.documents[3].getType(), SILICON::project::DocumentType::Sisl);
   EXPECT_EQ(loaded.documents[3].getContents(), isaSource);
+  expectProjectTextRoundTrip(projectFile);
 }
 
 TEST(ProjectFileTest, RoundTripsRawBinaryDocumentsByteForByte)
@@ -340,6 +420,97 @@ TEST(ProjectFileTest, RoundTripsRawBinaryDocumentsByteForByte)
   ASSERT_EQ(loaded.documents.size(), 2);
   EXPECT_EQ(loaded.documents[1].getType(), SILICON::project::DocumentType::RawBinary);
   EXPECT_EQ(loaded.documents[1].getContents<std::vector<std::uint8_t>>(), raw);
+  expectProjectTextRoundTrip(projectFile);
+}
+
+TEST(ProjectTextTest, RejectsMalformedText)
+{
+  for (const auto text : {"", "A", "AQ==", "A+", "A/", "A%51", "AQ\n", "AR", "AQB"}) {
+    SCOPED_TRACE(text);
+    expectRejectedProjectText(text, "Invalid Base64URL");
+  }
+}
+
+TEST(ProjectTextTest, RoundTripsAnAndGateSubcircuit)
+{
+  const ProjectFile project{
+      .metadata  = metadataForNewFile(),
+      .project   = {.name = "AND gate", .description = ""},
+      .documents = {{"circuits/and-subcircuit.json", andSubcircuitDocument()}}};
+  expectProjectTextRoundTrip(project);
+}
+
+TEST(ProjectTextTest, RejectsUnsupportedVersions)
+{
+  expectRejectedProjectText("Ag", "Unsupported project text version");
+}
+
+TEST(ProjectTextTest, RejectsBadCompressedStreams)
+{
+  expectRejectedProjectText("AQ", "no compressed data");
+  expectRejectedProjectText("AAAA", "Unsupported project text version");
+  expectRejectedProjectText("AQAA", "Cannot decompress");
+  expectRejectedProjectText("AXja", "Cannot decompress");
+  expectRejectedProjectText(projectTextForBytes("not a ZIP archive", true),
+                            "trailing compressed data");
+}
+
+TEST(ProjectTextTest, BoundsTheEncodedInput)
+{
+  const std::string text(MAX_PROJECT_TEXT_LENGTH + 1, 'A');
+  expectRejectedProjectText(text, "compressed size limit");
+}
+
+TEST(ProjectTextTest, EnforcesTheDecompressionBoundary)
+{
+  std::string bytes(MAX_PROJECT_TEXT_ARCHIVE_BYTES, '\0');
+  expectRejectedProjectText(projectTextForBytes(bytes),
+                            "Cannot open the shared project archive");
+  bytes.push_back('\0');
+  expectRejectedProjectText(projectTextForBytes(bytes), "decompression limit");
+}
+
+TEST(ProjectTextTest, RejectsOversizedProjectsDuringEncoding)
+{
+  const ProjectFile project{
+      .metadata  = metadataForNewFile(),
+      .project   = {},
+      .documents = {
+          {DEFAULT_CIRCUIT_PATH, "{}"},
+          {"bin/rom", std::vector<std::uint8_t>(MAX_PROJECT_TEXT_ARCHIVE_BYTES, 0)}}};
+  EXPECT_THROW((void)encodeProjectText(project), std::runtime_error);
+}
+
+TEST(ProjectTextTest, RejectsInvalidProjectArchives)
+{
+  expectRejectedProjectText(projectTextForBytes("not a ZIP archive"),
+                            "Cannot open the shared project archive");
+
+  const auto  path = tempProjectPath("invalid_project_text");
+  FileCleanup cleanup{path};
+  writeZip(path, {{"mimetype", "unrelated archive"}});
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes(std::istreambuf_iterator<char>{file}, {});
+  expectRejectedProjectText(projectTextForBytes(bytes), "unexpected mimetype");
+}
+
+TEST(ProjectTextTest, RejectsNestedCompression)
+{
+  const auto        path = tempProjectPath("nested_compression");
+  FileCleanup       cleanup{path};
+  const ProjectFile project{
+      .metadata  = metadataForNewFile(),
+      .project   = {},
+      .documents = {{DEFAULT_CIRCUIT_PATH, "{}"},
+                    {"bin/rom", std::vector<std::uint8_t>(32 * 1024, 0)}}};
+  writeProjectFile(path, project);
+  EXPECT_EQ(readProjectFile(path).documents.size(), 2);
+
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes(std::istreambuf_iterator<char>{file}, {});
+  expectRejectedProjectText(projectTextForBytes(bytes), "invalid entry");
 }
 
 TEST(ProjectFileTest, RejectsNonDocumentEntries)

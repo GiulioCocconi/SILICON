@@ -239,6 +239,13 @@ SiliconWindow::SiliconWindow()
   uiLog.info("Qt logging sideview initialized");
 }
 
+#ifdef __EMSCRIPTEN__
+void SiliconWindow::loadProjectFromBrowser()
+{
+  fileController->loadProjectFromBrowser();
+}
+#endif
+
 void SiliconWindow::wireActions()
 {
   connect(actionSet->project.newProject, &QAction::triggered, fileController.get(),
@@ -247,6 +254,10 @@ void SiliconWindow::wireActions()
           &ProjectFileController::open);
   callbacks.connect(actionSet->project.save, &QAction::triggered,
                     [this] { fileController->save(); });
+  connect(actionSet->project.exportProject, &QAction::triggered, fileController.get(),
+          &ProjectFileController::exportProject);
+  connect(actionSet->project.importProjectText, &QAction::triggered, fileController.get(),
+          &ProjectFileController::importProjectText);
   callbacks.connect(actionSet->project.exportImage, &QAction::triggered,
                     [this] { exportImage(); });
   callbacks.connect(actionSet->project.exit, &QAction::triggered, [this] { close(); });

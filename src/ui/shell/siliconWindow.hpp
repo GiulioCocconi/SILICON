@@ -66,6 +66,10 @@ public:
    */
   SiliconWindow();
 
+#ifdef __EMSCRIPTEN__
+  void loadProjectFromBrowser();
+#endif
+
   /** @brief Releases scoped callbacks and UI owners in dependency order. */
   ~SiliconWindow() override;
 

@@ -33,6 +33,8 @@ public:
   [[nodiscard]] const CircuitDependencyGraph& circuitDependencies() const noexcept;
 
   void setDocuments(std::vector<Document> documents);
+  /** Installs an already validated project while keeping this store's listeners. */
+  void replaceDocuments(ProjectContext&& prepared) noexcept;
   void upsertDocument(Document document);
   void insertDocument(Document document, std::size_t index);
   /** Renames a document and rewrites project document references to its slug. */

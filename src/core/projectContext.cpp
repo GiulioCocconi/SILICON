@@ -113,6 +113,12 @@ void ProjectContext::setDocuments(std::vector<Document> nextDocuments)
          {.kind = DocumentChangeKind::Reset, .path = std::nullopt});
 }
 
+void ProjectContext::replaceDocuments(ProjectContext&& prepared) noexcept
+{
+  commit(std::move(prepared.documentStore.documents), std::move(prepared.dependencyGraph),
+         {.kind = DocumentChangeKind::Reset, .path = std::nullopt});
+}
+
 void ProjectContext::upsertDocument(Document document)
 {
   auto       nextDocuments = documentStore.getDocuments();

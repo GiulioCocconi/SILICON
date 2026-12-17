@@ -19,19 +19,33 @@
 
 #include <format>
 #include <functional>
-#include <memory>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 #include <QByteArray>
+#include <QClipboard>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QTemporaryFile>
+#include <QVBoxLayout>
+
+#ifdef __EMSCRIPTEN__
+  #include <cstdlib>
+  #include <emscripten/emscripten.h>
+  #include <memory>
+#endif
 
 #include <nlohmann/json.hpp>
 
 #include <core/circuit.hpp>
 #include <core/serialization/projectFile.hpp>
+#include <core/serialization/projectText.hpp>
 
 #include <logging/logger.hpp>
 
@@ -49,12 +63,88 @@
 #include <ui/project/projectDocumentController.hpp>
 #include <ui/project/projectDocumentPolicy.hpp>
 #include <ui/project/projectSession.hpp>
+#include <ui/serialization/gui_component_factory.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
 
+#ifdef __EMSCRIPTEN__
+// The JavaScript hashchange listener calls Module['_siliconProjectHashChanged'].
+// C linkage prevents C++ name mangling, and EMSCRIPTEN_KEEPALIVE exports the callback.
+// https://developer.mozilla.org/en-US/docs/WebAssembly/Guides/C_to_Wasm#calling_a_custom_function_defined_in_c
+extern "C" EMSCRIPTEN_KEEPALIVE void
+siliconProjectHashChanged(ProjectFileController* controller)
+{
+  controller->loadProjectFromBrowser();
+}
+#endif
+
 namespace {
   const SILICON::logging::Logger uiLog("ui");
+
+#ifdef __EMSCRIPTEN__
+  constexpr std::string_view PROJECT_FRAGMENT_PREFIX = "#project=";
+  EM_JS_DEPS(projectTextBrowser,
+             "$lengthBytesUTF8,$stringToUTF8,$UTF8ToString,$stringToNewUTF8");
+
+  EM_JS(int, browserProjectFragment, (int limit, char* buffer, int capacity), {
+    const fragment = window.location.hash;
+    if (!fragment.startsWith("#project="))
+      return 0;
+    // Check the JS string length before transferring the fragment into Wasm memory.
+    if (fragment.length > limit)
+      return -1;
+    const length = lengthBytesUTF8(fragment);
+    if (length > limit)
+      return -1;
+    if (buffer && length < capacity)
+      stringToUTF8(fragment, buffer, capacity);
+    return length;
+  })
+
+  EM_JS(char*, exportBrowserProjectLink, (const char* prefix, const char* text), {
+    try {
+      const url = new URL(window.location.href);
+      url.hash  = UTF8ToString(prefix) + UTF8ToString(text);
+      return stringToNewUTF8(url.href);
+    } catch (error) {
+      return 0;
+    }
+  })
+
+  EM_JS(void, watchProjectHash, (ProjectFileController * controller), {
+    Module['siliconProjectHashListener'] = function()
+    {
+      Module['_siliconProjectHashChanged'](controller);
+    };
+    window.addEventListener("hashchange", Module['siliconProjectHashListener']);
+  })
+
+  EM_JS(void, unwatchProjectHash, (), {
+    window.removeEventListener("hashchange", Module['siliconProjectHashListener']);
+    delete Module['siliconProjectHashListener'];
+  })
+
+  EM_JS(bool, clearBrowserProjectFragment, (), {
+    if (!window.location.hash.startsWith("#project="))
+      return true;
+    try {
+      const url = new URL(window.location.href);
+      url.hash  = "";
+      window.history.replaceState(window.history.state, "", url);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  })
+
+  void consumeBrowserProjectLink()
+  {
+    if (!clearBrowserProjectFragment())
+      uiLog.warning("Could not clear the browser project link");
+  }
+#endif
+
 }  // namespace
 
 ProjectFileController::ProjectFileController(ProjectSession&            session,
@@ -68,11 +158,21 @@ ProjectFileController::ProjectFileController(ProjectSession&            session,
     undoStack(undoStack),
     dialogParent(dialogParent)
 {
+#ifdef __EMSCRIPTEN__
+  watchProjectHash(this);
+#endif
 }
 
-void ProjectFileController::setFileName(const QString& fn)
+ProjectFileController::~ProjectFileController()
 {
-  session.currentFileName       = fn;
+#ifdef __EMSCRIPTEN__
+  unwatchProjectHash();
+#endif
+}
+
+void ProjectFileController::setFileName(const QString& fileName)
+{
+  session.currentFileName       = fileName;
   const QString displayFileName = QFileInfo(session.currentFileName).fileName();
 
   if (!displayFileName.isEmpty())
@@ -118,27 +218,7 @@ void ProjectFileController::loadProjectContent(const QString&    fileName,
     const QString archivePath = archive.fileName();
     archive.close();
 
-    auto projectFile = SILICON::project::readProjectFile(archivePath.toStdString());
-
-    session.currentProjectMetadata = std::move(projectFile.metadata);
-    workspace.reset();
-    session.currentProjectInfo = std::move(projectFile.project);
-    session.projectContext.setDocuments(std::move(projectFile.documents));
-    const auto initialCircuit = session.firstCircuitPath();
-    if (!initialCircuit)
-      throw std::runtime_error("Project has no circuit document");
-    session.activeDocumentPath = *initialCircuit;
-
-    const auto* document =
-        session.projectContext.documents().find(session.activeDocumentPath);
-    if (!document)
-      throw std::runtime_error("Initial circuit payload is missing");
-
-    workspace.loadDocument(*document);
-    documents.notifyActiveDocumentActivated();
-    setFileName(fileName);
-    this->documents.rebuildTree();
-    emit projectChanged();
+    applyProject(SILICON::project::readProjectFile(archivePath.toStdString()), fileName);
   } catch (const nlohmann::json::exception& e) {
     SILICON::ui::inputDialog::critical(
         dialogParent, tr("Corrupted File"),
@@ -149,6 +229,92 @@ void ProjectFileController::loadProjectContent(const QString&    fileName,
         tr("Failed to load the project:\n%1").arg(e.what()));
   }
 }
+
+void ProjectFileController::applyProject(SILICON::project::ProjectFile projectFile,
+                                         const QString&                fileName)
+{
+  ProjectSession incoming;
+  incoming.projectContext.setDocuments(std::move(projectFile.documents));
+  auto initialCircuit = incoming.firstCircuitPath();
+  if (!initialCircuit)
+    throw std::runtime_error("Project has no circuit document");
+
+  const auto*  document = incoming.projectContext.documents().find(*initialCircuit);
+  DiagramScene preparationScene;
+  preparationScene.setDocumentStore(&incoming.projectContext.documents());
+  preparationScene.setCircuitResolver(&incoming.circuitResolver);
+  auto prepared = preparationScene.prepareDeserialize(document->getContents(),
+                                                      GUIComponentFactory::instance(),
+                                                      ComponentRegistry::instance());
+
+  workspace.reset();
+  session.currentProjectMetadata = std::move(projectFile.metadata);
+  session.currentProjectInfo     = std::move(projectFile.project);
+  session.activeDocumentPath     = std::move(*initialCircuit);
+  session.projectContext.replaceDocuments(std::move(incoming.projectContext));
+  workspace.circuitEditor().applyScene(prepared);
+  documents.notifyActiveDocumentActivated();
+  setFileName(fileName);
+  documents.rebuildTree();
+  emit projectChanged();
+}
+
+#ifdef __EMSCRIPTEN__
+void ProjectFileController::loadProjectFromBrowser()
+{
+  if (browserLoadState != BrowserLoadState::Idle) {
+    browserLoadState = BrowserLoadState::NavigationPending;
+    return;
+  }
+  if (browserProjectFragment(0, nullptr, 0) == 0)
+    return;
+
+  browserLoadState = BrowserLoadState::InProgress;
+  confirmSaveIfDirty(
+      [this] {
+        // Read the current fragment, including any navigation during the prompt.
+        browserLoadState = BrowserLoadState::InProgress;
+        importBrowserProjectLink();
+        // The layout of a legacy circuit can process browser events during import.
+        if (std::exchange(browserLoadState, BrowserLoadState::Idle)
+            == BrowserLoadState::NavigationPending)
+          loadProjectFromBrowser();
+      },
+      [this] {
+        consumeBrowserProjectLink();
+        browserLoadState = BrowserLoadState::Idle;
+      });
+}
+
+void ProjectFileController::importBrowserProjectLink()
+{
+  constexpr auto limit = static_cast<int>(PROJECT_FRAGMENT_PREFIX.size()
+                                          + SILICON::project::MAX_PROJECT_TEXT_LENGTH);
+  try {
+    const int length = browserProjectFragment(limit, nullptr, 0);
+    if (length == 0)
+      return;
+    if (length < 0) {
+      consumeBrowserProjectLink();
+      throw std::runtime_error("The project link exceeds the compressed size limit");
+    }
+
+    QByteArray fragment(length + 1, Qt::Uninitialized);
+    if (browserProjectFragment(limit, fragment.data(), fragment.size()) != length)
+      throw std::runtime_error("Cannot read the browser project link");
+    consumeBrowserProjectLink();
+    const std::string_view urlFragment(fragment.constData(), length);
+    applyProject(SILICON::project::decodeProjectText(
+                     urlFragment.substr(PROJECT_FRAGMENT_PREFIX.size())),
+                 {});
+    uiLog.info("Opened a shared project");
+  } catch (const std::exception& e) {
+    SILICON::ui::inputDialog::critical(
+        dialogParent, tr("Project Link Error"),
+        tr("Failed to open the shared project:\n%1").arg(e.what()));
+  }
+}
+#endif
 
 void ProjectFileController::open()
 {
@@ -188,20 +354,9 @@ bool ProjectFileController::save()
 #endif
 
   try {
-    auto metadata =
-        session.currentProjectMetadata.value_or(SILICON::project::metadataForNewFile());
-    metadata.formatVersion  = SILICON::project::FORMAT_VERSION;
-    metadata.siliconVersion = SILICON_VERSION;
-    metadata.lastModify     = SILICON::project::currentUtcTimestamp();
-
-    auto project = session.currentProjectInfo.value_or(SILICON::project::ProjectInfo{});
-    if (project.name.empty())
-      project.name = QFileInfo(destinationFileName).baseName().toStdString();
-    session.currentProjectInfo = project;
     projectDocumentPolicy::ensureProjectDocuments(session.projectContext);
-    const auto documents = session.projectContext.documents().getDocuments();
-    SILICON::project::ProjectFile projectFile{
-        .metadata = metadata, .project = project, .documents = documents};
+    auto projectFile           = snapshotProject(destinationFileName);
+    session.currentProjectInfo = projectFile.project;
 
 #ifdef __EMSCRIPTEN__
     QTemporaryFile archive;
@@ -226,7 +381,7 @@ bool ProjectFileController::save()
     SILICON::project::writeProjectFile(destinationFileName.toStdString(), projectFile);
     setFileName(destinationFileName);
 #endif
-    session.currentProjectMetadata = std::move(metadata);
+    session.currentProjectMetadata = std::move(projectFile.metadata);
     this->documents.rebuildTree();
     undoStack.setClean();
     workspace.resetEditorDirtyState();
@@ -239,7 +394,109 @@ bool ProjectFileController::save()
   }
 }
 
-void ProjectFileController::confirmSaveIfDirty(std::function<void()> continuation)
+SILICON::project::ProjectFile
+ProjectFileController::snapshotProject(const QString& destinationFileName) const
+{
+  auto metadata =
+      session.currentProjectMetadata.value_or(SILICON::project::metadataForNewFile());
+  metadata.formatVersion  = SILICON::project::FORMAT_VERSION;
+  metadata.siliconVersion = SILICON_VERSION;
+  metadata.lastModify     = SILICON::project::currentUtcTimestamp();
+
+  auto project = session.currentProjectInfo.value_or(SILICON::project::ProjectInfo{});
+  if (project.name.empty())
+    project.name = QFileInfo(destinationFileName).baseName().toStdString();
+  return {.metadata  = std::move(metadata),
+          .project   = std::move(project),
+          .documents = session.projectContext.documents().getDocuments()};
+}
+
+void ProjectFileController::exportProject()
+{
+  try {
+    workspace.flushActiveDocument();
+    const auto fileName = session.currentFileName.isEmpty()
+                              ? QStringLiteral("project.sil")
+                              : session.currentFileName;
+    const auto payload  = SILICON::project::encodeProjectText(snapshotProject(fileName));
+#ifdef __EMSCRIPTEN__
+    const std::unique_ptr<char, decltype(&std::free)> link(
+        exportBrowserProjectLink(PROJECT_FRAGMENT_PREFIX.data(), payload.c_str()),
+        std::free);
+    if (!link)
+      throw std::runtime_error("Cannot create the browser project link");
+    const auto text      = QString::fromUtf8(link.get());
+    const auto title     = tr("Export Link");
+    const auto fieldName = tr("Project link");
+#else
+    const auto text      = QString::fromStdString(payload);
+    const auto title     = tr("Export Project Text");
+    const auto fieldName = tr("Compressed project text");
+#endif
+
+    auto* dialog = new QDialog(dialogParent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(title);
+    auto* layout = new QVBoxLayout(dialog);
+    auto* field  = new QLineEdit(dialog);
+    field->setAccessibleName(fieldName);
+    field->setMaxLength(static_cast<int>(text.size()));
+    field->setReadOnly(true);
+    field->setText(text);
+    layout->addWidget(field);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    auto* copy    = buttons->addButton(tr("Copy"), QDialogButtonBox::ActionRole);
+    connect(copy, &QPushButton::clicked, field,
+            [field] { QGuiApplication::clipboard()->setText(field->text()); });
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog->open();
+    field->setFocus();
+    field->selectAll();
+  } catch (const std::exception& e) {
+    SILICON::ui::inputDialog::critical(
+        dialogParent, tr("Project Export Error"),
+        tr("Failed to export the project:\n%1").arg(e.what()));
+  }
+}
+
+void ProjectFileController::importProjectText()
+{
+  SILICON::ui::inputDialog::getText(
+      dialogParent, tr("Import Project Text"), tr("Paste the compressed project text."),
+      {},
+      [this](const QString& input) {
+        const auto text = input.trimmed().toLatin1();
+        loadProjectText(std::string_view(text.constData(), text.size()));
+      },
+      this,
+      // Allow the decoder to reject a paste that exceeds its limit.
+      static_cast<int>(SILICON::project::MAX_PROJECT_TEXT_LENGTH + 1), tr("Import"));
+}
+
+void ProjectFileController::loadProjectText(std::string_view text)
+{
+  try {
+    auto projectFile = SILICON::project::decodeProjectText(text);
+    confirmSaveIfDirty([this, projectFile = std::move(projectFile)]() mutable {
+      try {
+        applyProject(std::move(projectFile), {});
+        uiLog.info("Opened a shared project");
+      } catch (const std::exception& e) {
+        SILICON::ui::inputDialog::critical(
+            dialogParent, tr("Project Import Error"),
+            tr("Failed to import the project text:\n%1").arg(e.what()));
+      }
+    });
+  } catch (const std::exception& e) {
+    SILICON::ui::inputDialog::critical(
+        dialogParent, tr("Project Import Error"),
+        tr("Failed to import the project text:\n%1").arg(e.what()));
+  }
+}
+
+void ProjectFileController::confirmSaveIfDirty(std::function<void()> continuation,
+                                               std::function<void()> cancelled)
 {
   if (!workspace.hasUnsavedChanges()) {
     continuation();
@@ -250,12 +507,14 @@ void ProjectFileController::confirmSaveIfDirty(std::function<void()> continuatio
       dialogParent, tr("Unsaved Changes"),
       tr("The current project has unsaved changes. Do you want to save them?"),
       tr("Save"), tr("Discard"),
-      [this, continuation =
-                 std::move(continuation)](const SILICON::ui::inputDialog::Choice choice) {
-        if (choice == SILICON::ui::inputDialog::Choice::Cancel)
+      [this, continuation = std::move(continuation),
+       cancelled = std::move(cancelled)](const SILICON::ui::inputDialog::Choice choice) {
+        if (choice == SILICON::ui::inputDialog::Choice::Cancel
+            || (choice == SILICON::ui::inputDialog::Choice::Primary && !save())) {
+          if (cancelled)
+            cancelled();
           return;
-        if (choice == SILICON::ui::inputDialog::Choice::Primary && !save())
-          return;
+        }
 
         continuation();
       },

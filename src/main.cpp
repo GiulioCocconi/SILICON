@@ -162,6 +162,8 @@ int siliconMain(int argc, char** argv)
       uiLog.info("SILICON UI started");
 
 #ifdef __EMSCRIPTEN__
+      mainWindow->loadProjectFromBrowser();
+
       // Qt's exec() preserves the stack by throwing a JS 'unwind'. Native Wasm
       // exceptions run C++ destructors during that unwind, destroying the UI.
       // The browser already drives Qt's dispatcher. Keep the entire ownership

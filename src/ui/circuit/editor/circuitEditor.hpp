@@ -24,6 +24,7 @@ namespace SILICON::ui {
 
 class DiagramScene;
 class DiagramView;
+class SceneLoadPlan;
 struct ProjectSession;
 
 /** Owns the circuit scene and its view. */
@@ -40,6 +41,7 @@ public:
   [[nodiscard]] std::shared_ptr<PreparedEditorDocument>
                      prepare(const SILICON::project::Document& document) override;
   void               apply(const PreparedEditorDocument& prepared) override;
+  void               applyScene(const std::shared_ptr<SceneLoadPlan>& plan);
   void               flush(const std::string& path) override;
   [[nodiscard]] bool isDirty() const override;
   void               resetDirtyState() noexcept override;

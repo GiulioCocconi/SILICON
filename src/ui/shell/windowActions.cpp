@@ -102,6 +102,8 @@ void WindowActions::createMenus()
   newMenu->addAction(documents.newBinaryFile);
   fileMenu->addAction(project.open);
   fileMenu->addAction(project.save);
+  fileMenu->addAction(project.importProjectText);
+  fileMenu->addAction(project.exportProject);
   fileMenu->addAction(project.exportImage);
   fileMenu->addAction(waveform.toggleTrace);
   fileMenu->addSeparator();
@@ -282,6 +284,17 @@ void WindowActions::createActions()
                             tr("Open an existing silicon file"));
   project.save =
       makeAction(&window, Icon("save"), tr("&Save"), tr("Save the project to disk"));
+  project.importProjectText =
+      makeAction(&window, Icon("open"), tr("Import Project Text..."),
+                 tr("Open a project from compressed text"));
+#ifdef __EMSCRIPTEN__
+  project.exportProject = makeAction(&window, Icon("link"), tr("Export Link..."),
+                                     tr("Create a link that opens the current project"));
+#else
+  project.exportProject =
+      makeAction(&window, Icon("export"), tr("Export Project Text..."),
+                 tr("Export the project as compressed text"));
+#endif
   project.exportImage = makeAction(&window, Icon("export"), tr("&Export..."),
                                    tr("Export the circuit as an image"));
   project.exit =
