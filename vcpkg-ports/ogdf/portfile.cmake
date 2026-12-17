@@ -4,6 +4,9 @@ vcpkg_from_github(
     REF foxglove-202510
     SHA512 7a711033790b545e0010d1c83fbe19a4481edf62eb9f62f7cf819f11154e33f41d250cf3f61064cf5b9ac4a03ad150cda36be02b05d860b796e12e1a3a541d9f
     HEAD_REF master
+    
+    # Patch from PR #307
+    PATCHES march.patch
 )
 
 # EMSCRIPTEN Fix
@@ -22,11 +25,6 @@ vcpkg_replace_string("${SOURCE_PATH}/cmake/ogdf.cmake"
     "$<INSTALL_INTERFACE:include/ogdf-$<IF:${ogdf_uses_debug_library},debug,release>>"
 )
 
-# Architecture/Mach Fix (Only applies x86-64-v2 if building for an x64 target)
-set(OGDF_OPTIONS "")
-if(VCPKG_TARGET_ARCHITECTURE STREQUAL "x64")
-    list(APPEND OGDF_OPTIONS -DOGDF_ARCH:STRING=x86-64-v2)
-endif()
 
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
