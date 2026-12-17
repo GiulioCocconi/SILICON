@@ -18,6 +18,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 
 #include <QString>
 #include <QStringList>
@@ -38,7 +39,8 @@ QWidget* parentWidgetForGraphicsItem(const QGraphicsItem* item);
 
 void getText(QWidget* parent, const QString& title, const QString& label,
              const QString& defaultText, TextCallback callback,
-             QObject* context = nullptr);
+             QObject* context = nullptr, std::optional<int> maxLength = std::nullopt,
+             const QString& acceptText = {});
 
 void getItem(QWidget* parent, const QString& title, const QString& label,
              const QStringList& items, int current, bool editable, TextCallback callback,

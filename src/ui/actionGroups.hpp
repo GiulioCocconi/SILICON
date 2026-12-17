@@ -15,13 +15,15 @@ namespace SILICON::ui {
 
 /** Project-wide commands: files, application settings, and the about box. */
 struct ProjectActions {
-  QAction* newProject  = nullptr;
-  QAction* open        = nullptr;
-  QAction* save        = nullptr;
-  QAction* exportImage = nullptr;
-  QAction* exit        = nullptr;
-  QAction* settings    = nullptr;
-  QAction* about       = nullptr;
+  QAction* newProject        = nullptr;
+  QAction* open              = nullptr;
+  QAction* save              = nullptr;
+  QAction* exportProject     = nullptr;
+  QAction* importProjectText = nullptr;
+  QAction* exportImage       = nullptr;
+  QAction* exit              = nullptr;
+  QAction* settings          = nullptr;
+  QAction* about             = nullptr;
 };
 
 /** Commands adding to, or converting, the documents of a project. */

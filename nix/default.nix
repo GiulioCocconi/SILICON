@@ -25,6 +25,7 @@ let
     qt6.qtsvg
     boost
     libzip
+    libb64
     pegtl
     nlohmann_json
     tomlplusplus

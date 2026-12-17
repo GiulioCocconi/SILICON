@@ -41,28 +41,35 @@ QWidget* parentWidgetForGraphicsItem(const QGraphicsItem* item)
 }
 
 void getText(QWidget* parent, const QString& title, const QString& label,
-             const QString& defaultText, TextCallback callback, QObject* context)
+             const QString& defaultText, TextCallback callback, QObject* context,
+             std::optional<int> maxLength, const QString& acceptText)
 {
   callback = guardCallback(context ? context : parent, std::move(callback));
 #ifdef __EMSCRIPTEN__
   auto* dialog = new QInputDialog(parent);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
+#else
+  QInputDialog desktopDialog(parent);
+  auto*        dialog = &desktopDialog;
+#endif
   dialog->setWindowTitle(title);
   dialog->setLabelText(label);
   dialog->setInputMode(QInputDialog::TextInput);
   dialog->setTextEchoMode(QLineEdit::Normal);
+  if (auto* field = dialog->findChild<QLineEdit*>(); maxLength && field)
+    field->setMaxLength(*maxLength);
+  if (!acceptText.isEmpty())
+    dialog->setOkButtonText(acceptText);
   dialog->setTextValue(defaultText);
 
+#ifdef __EMSCRIPTEN__
   QObject::connect(
       dialog, &QInputDialog::accepted, dialog,
       [dialog, callback = std::move(callback)] { callback(dialog->textValue()); });
   dialog->open();
 #else
-  bool          ok = false;
-  const QString text =
-      QInputDialog::getText(parent, title, label, QLineEdit::Normal, defaultText, &ok);
-  if (ok)
-    callback(text);
+  if (dialog->exec() == QDialog::Accepted)
+    callback(dialog->textValue());
 #endif
 }
 

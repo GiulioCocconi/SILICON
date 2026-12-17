@@ -16,6 +16,7 @@
  */
 
 #include "projectFile.hpp"
+#include "projectArchive.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -23,12 +24,14 @@
 #include <cstring>
 #include <format>
 #include <memory>
-#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
+
+#include <core/serialization/projectText.hpp>
 
 #include <nlohmann/json.hpp>
 #include <zip.h>
@@ -116,7 +119,7 @@ namespace {
       throw std::runtime_error(
           std::format("Cannot add {} to project archive", entryName));
 
-    source.release();  // Ownership successfully transferred to libzip
+    std::ignore = source.release();  // Ownership successfully transferred to libzip
 
     if (storeUncompressed
         && zip_set_file_compression(archive, index, ZIP_CM_STORE, 0) != 0)
@@ -268,6 +271,56 @@ namespace {
     return {{"name", p.name}, {"description", p.description}};
   }
 
+  [[nodiscard]] ProjectFile readArchive(zip_t* archive)
+  {
+    validateUniqueArchiveEntries(archive);
+    if (readEntry(archive, "mimetype") != MIME_TYPE)
+      throw std::runtime_error("Silicon project archive has an unexpected mimetype");
+
+    auto metadata = parseMetadata(archive);
+    auto project  = parseProjectInfo(archive);
+
+    const auto            documentPaths = documentEntries(archive);
+    std::vector<Document> documents;
+    documents.reserve(documentPaths.size());
+    for (const auto& documentPath : documentPaths) {
+      if (documentTypeForPath(documentPath) == DocumentType::RawBinary)
+        documents.emplace_back(documentPath, readBytes(archive, documentPath));
+      else
+        documents.emplace_back(documentPath, readEntry(archive, documentPath));
+    }
+
+    validateDocuments(documents);
+    return ProjectFile{.metadata  = std::move(metadata),
+                       .project   = std::move(project),
+                       .documents = std::move(documents)};
+  }
+
+  void writeEntries(zip_t* archive, const ProjectFile& projectFile,
+                    bool storeUncompressed)
+  {
+    addEntry(archive, "mimetype", MIME_TYPE, true);
+    addEntry(archive, std::string(METADATA_PATH),
+             metadataToJson(projectFile.metadata).dump(2), storeUncompressed);
+    addEntry(archive, std::string(PROJECT_PATH),
+             projectInfoToJson(projectFile.project).dump(2), storeUncompressed);
+
+    for (const auto& document : projectFile.documents) {
+      if (document.getType() == DocumentType::RawBinary)
+        addEntry(archive, document.getPath(),
+                 document.getContents<std::vector<std::uint8_t>>(), storeUncompressed);
+      else
+        addEntry(archive, document.getPath(), document.getContents(), storeUncompressed);
+    }
+  }
+
+  void finishArchive(UniqueZip& archive)
+  {
+    if (zip_close(archive.get()) != 0)
+      throw std::runtime_error("Cannot finalize Silicon project archive");
+    std::ignore = archive.release();
+  }
+
 }  // namespace
 
 std::string currentUtcTimestamp()
@@ -294,28 +347,7 @@ ProjectFile readProjectFile(const std::filesystem::path& path)
     throw std::runtime_error(
         std::format("Cannot open Silicon project archive: ZIP error code {}", errorCode));
 
-  validateUniqueArchiveEntries(archive.get());
-  if (readEntry(archive.get(), "mimetype") != MIME_TYPE)
-    throw std::runtime_error("Silicon project archive has an unexpected mimetype");
-
-  auto metadata = parseMetadata(archive.get());
-  auto project  = parseProjectInfo(archive.get());
-
-  const auto            documentPaths = documentEntries(archive.get());
-  std::vector<Document> documents;
-  documents.reserve(documentPaths.size());
-  for (const auto& documentPath : documentPaths) {
-    if (documentTypeForPath(documentPath) == DocumentType::RawBinary)
-      documents.emplace_back(documentPath, readBytes(archive.get(), documentPath));
-    else
-      documents.emplace_back(documentPath, readEntry(archive.get(), documentPath));
-  }
-
-  validateDocuments(documents);
-
-  return ProjectFile{.metadata  = std::move(metadata),
-                     .project   = std::move(project),
-                     .documents = std::move(documents)};
+  return readArchive(archive.get());
 }
 
 void writeProjectFile(const std::filesystem::path& path, const ProjectFile& projectFile)
@@ -330,24 +362,90 @@ void writeProjectFile(const std::filesystem::path& path, const ProjectFile& proj
         "Cannot create Silicon project archive, ZIP error code: {}", errorCode));
   }
 
-  addEntry(archive.get(), "mimetype", MIME_TYPE, true);
-  addEntry(archive.get(), std::string(METADATA_PATH),
-           metadataToJson(projectFile.metadata).dump(2));
-  addEntry(archive.get(), std::string(PROJECT_PATH),
-           projectInfoToJson(projectFile.project).dump(2));
-
-  for (const auto& document : projectFile.documents) {
-    if (document.getType() == DocumentType::RawBinary)
-      addEntry(archive.get(), document.getPath(),
-               document.getContents<std::vector<std::uint8_t>>());
-    else
-      addEntry(archive.get(), document.getPath(), document.getContents());
-  }
-
-  if (zip_close(archive.get()) != 0)
-    throw std::runtime_error("Cannot finalize Silicon project archive");
-
-  archive.release();
+  writeEntries(archive.get(), projectFile, false);
+  finishArchive(archive);
 }
 
+namespace detail {
+
+  std::string writeStoredProjectArchive(const ProjectFile& projectFile)
+  {
+    validateDocuments(projectFile.documents);
+
+    // Reject large documents before copying their contents into the archive.
+    std::size_t remaining = MAX_PROJECT_TEXT_ARCHIVE_BYTES;
+    for (const auto& document : projectFile.documents) {
+      const auto size = document.getType() == DocumentType::RawBinary
+                            ? document.getContents<std::vector<std::uint8_t>>().size()
+                            : document.getContents().size();
+      if (size > remaining)
+        throw std::runtime_error("The project exceeds the text export size limit");
+      remaining -= size;
+    }
+
+    UniqueZipSource source(zip_source_buffer_create(nullptr, 0, 0, nullptr));
+    if (!source)
+      throw std::runtime_error("Cannot allocate the shared project archive");
+    UniqueZip archive(zip_open_from_source(source.get(), ZIP_CREATE, nullptr));
+    if (!archive)
+      throw std::runtime_error("Cannot create the shared project archive");
+    zip_source_keep(source.get());  // Read the result after the archive closes.
+
+    writeEntries(archive.get(), projectFile, true);
+    finishArchive(archive);
+
+    zip_stat_t stat;
+    zip_stat_init(&stat);
+    if (zip_source_stat(source.get(), &stat) != 0 || (stat.valid & ZIP_STAT_SIZE) == 0)
+      throw std::runtime_error("Cannot inspect the shared project archive");
+    if (stat.size > MAX_PROJECT_TEXT_ARCHIVE_BYTES)
+      throw std::runtime_error("The project exceeds the text export size limit");
+    if (zip_source_open(source.get()) != 0)
+      throw std::runtime_error("Cannot open the shared project archive");
+
+    std::string bytes(stat.size, '\0');
+    const auto  bytesRead = zip_source_read(source.get(), bytes.data(), bytes.size());
+    if (bytesRead != static_cast<zip_int64_t>(bytes.size())
+        || zip_source_close(source.get()) != 0)
+      throw std::runtime_error("Cannot read the shared project archive");
+    return bytes;
+  }
+
+  ProjectFile readStoredProjectArchive(std::string_view bytes)
+  {
+    if (bytes.size() > MAX_PROJECT_TEXT_ARCHIVE_BYTES)
+      throw std::runtime_error("The project text exceeds the decompression limit");
+
+    UniqueZipSource source(
+        zip_source_buffer_create(bytes.data(), bytes.size(), 0, nullptr));
+    if (!source)
+      throw std::runtime_error("Cannot allocate the shared project archive");
+    UniqueZip archive(
+        zip_open_from_source(source.get(), ZIP_RDONLY | ZIP_CHECKCONS, nullptr));
+    if (!archive)
+      throw std::runtime_error("Cannot open the shared project archive");
+    std::ignore = source.release();  // Ownership transferred to the archive.
+
+    const auto count = zip_get_num_entries(archive.get(), 0);
+    if (count < 0)
+      throw std::runtime_error("Cannot inspect the shared project archive");
+
+    std::size_t remaining = bytes.size();
+    for (zip_uint64_t i = 0; i < static_cast<zip_uint64_t>(count); ++i) {
+      zip_stat_t stat;
+      zip_stat_init(&stat);
+      constexpr auto required = ZIP_STAT_SIZE | ZIP_STAT_COMP_SIZE | ZIP_STAT_COMP_METHOD
+                                | ZIP_STAT_ENCRYPTION_METHOD;
+      if (zip_stat_index(archive.get(), i, 0, &stat) != 0
+          || (stat.valid & required) != required || stat.comp_method != ZIP_CM_STORE
+          || stat.encryption_method != ZIP_EM_NONE || stat.comp_size != stat.size
+          || stat.size > remaining)
+        throw std::runtime_error("The shared project archive contains an invalid entry");
+      remaining -= stat.size;
+    }
+
+    return readArchive(archive.get());
+  }
+
+}  // namespace detail
 }  // namespace SILICON::project

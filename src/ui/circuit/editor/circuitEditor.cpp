@@ -107,9 +107,14 @@ void CircuitEditor::apply(const PreparedEditorDocument& prepared)
   const auto* circuit = dynamic_cast<const PreparedCircuit*>(&prepared);
   if (!circuit || !circuit->plan)
     throw std::logic_error("Prepared circuit document has no load plan");
+  applyScene(circuit->plan);
+}
+
+void CircuitEditor::applyScene(const std::shared_ptr<SceneLoadPlan>& plan)
+{
   diagramScene->clear(false, false);
   diagramScene->setSubcircuitDocumentMode(true);
-  diagramScene->applyDeserialize(circuit->plan);
+  diagramScene->applyDeserialize(plan);
 
   // The editor can be hidden while another document type is active. Center after the
   // workspace has made this view current, when its viewport has its final geometry.

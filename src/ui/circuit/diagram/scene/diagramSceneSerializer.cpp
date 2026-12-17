@@ -39,6 +39,7 @@
 #include <core/circuit.hpp>
 #include <core/io.hpp>
 #include <core/serialization/component_registry.hpp>
+#include <core/subcircuit.hpp>
 #include <ui/circuit/components/graphicalIO.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
 #include <ui/circuit/components/graphicalMemory.hpp>
@@ -49,6 +50,7 @@
 #include <ui/circuit/diagram/graphicalComponent.hpp>
 #include <ui/circuit/diagram/graphicalWire.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
+#include <ui/circuit/diagram/wireRouting.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
 
 namespace SILICON::ui {
@@ -247,6 +249,10 @@ namespace {
 
       if (segmentPoints.size() < 2)
         continue;
+      if (!isOrthogonalRoute(segmentPoints)
+          || orthogonalRouteSelfIntersects(segmentPoints))
+        throw std::invalid_argument(
+            "A committed wire route must be orthogonal and simple");
 
       const uint64_t wireId = wireJson.contains("wireId")
                                   ? wireJson["wireId"].get<uint64_t>()
@@ -335,8 +341,8 @@ namespace {
  */
 class SceneLoadPlan {
 public:
-  /** @brief Factory that built the detached graphical items. */
-  GUIComponentFactory* factory = nullptr;
+  const SILICON::project::DocumentStore* documents = nullptr;
+  const CircuitResolver*                 resolver  = nullptr;
   /** @brief True when the payload carries logical simulation properties. */
   bool hasCircuitPart = false;
   /** @brief True when the payload carries a stored drawing. */
@@ -511,7 +517,8 @@ DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
   auto j = nlohmann::json::parse(jsonStr);
 
   auto plan           = std::make_shared<SceneLoadPlan>();
-  plan->factory       = &guiFactory;
+  plan->documents     = scene.documentStore();
+  plan->resolver      = scene.circuitResolver();
   plan->hasVisualPart = j.contains("visual");
 
   if (!j.contains("circuit") && !plan->hasVisualPart)
@@ -521,8 +528,12 @@ DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
   if (plan->hasCircuitPart)
     plan->circuit = deserializeCircuitPayload(j, coreRegistry, scene.circuitResolver());
 
-  if (!plan->hasVisualPart)
+  if (!plan->hasVisualPart) {
+    plan->components = createAutoplacedVisualComponents(plan->circuit, guiFactory);
+    for (const auto& component : plan->components)
+      attachProjectContext(component.get(), scene);
     return plan;
+  }
 
   // Graphical items are built detached from the scene, so an unknown component type or
   // a malformed wire fails here instead of leaving a half-deserialized drawing behind.
@@ -537,15 +548,39 @@ void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> pla
   if (!plan)
     throw std::invalid_argument("applyDeserialize requires a prepared scene plan");
 
+  const auto* resolver        = scene.circuitResolver();
+  const bool  resolverChanged = plan->resolver != resolver;
+  if (resolverChanged || plan->documents != scene.documentStore()) {
+    for (const auto& component : plan->components)
+      attachProjectContext(component.get(), scene);
+  }
+
+  // Subcircuits without graphical items also need the live project's resolver.
+  if (resolverChanged && plan->circuit) {
+    const auto& graph = plan->circuit->getGraph();
+    for (const auto vertex : boost::make_iterator_range(boost::vertices(graph))) {
+      if (auto* subcircuit =
+              dynamic_cast<SubcircuitComponent*>(graph[vertex].component.get()))
+        subcircuit->setCircuitResolver(resolver);
+    }
+  }
+
   if (!plan->hasCircuitPart)
     QMessageBox::warning(QApplication::activeWindow(),
                          QObject::tr("Visual circuit warning"),
                          QObject::tr("Simulation properties are not present in the "
                                      "deserialized file; defaults will be used"));
+  if (!plan->hasVisualPart)
+    scene.clear(false, false);
+
   scene.setDocumentCircuit(plan->circuit);
 
   if (!plan->hasVisualPart) {
-    loadCircuit(std::move(plan->circuit), *plan->factory);
+    const bool hasComponents = !plan->components.empty();
+    addVisualComponents(scene, std::move(plan->components), false);
+    if (hasComponents)
+      scene.autoPlaceCircuit();
+    scene.setInteractionMode(InteractionMode::NORMAL_MODE);
     return;
   }
 

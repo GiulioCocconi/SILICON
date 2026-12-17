@@ -10,6 +10,7 @@
 #pragma once
 
 #include <functional>
+#include <string_view>
 
 #include <QObject>
 
@@ -17,6 +18,10 @@ class QByteArray;
 class QUndoStack;
 class QWidget;
 class QString;
+
+namespace SILICON::project {
+struct ProjectFile;
+}
 
 namespace SILICON::ui {
 
@@ -32,11 +37,18 @@ public:
   ProjectFileController(ProjectSession& session, EditorWorkspace& workspace,
                         ProjectDocumentController& documents, QUndoStack& undoStack,
                         QWidget* dialogParent);
+  ~ProjectFileController() override;
 
   void newFile();
   void open();
   bool save();
-  void confirmSaveIfDirty(std::function<void()> continuation);
+  void exportProject();
+  void importProjectText();
+#ifdef __EMSCRIPTEN__
+  void loadProjectFromBrowser();
+#endif
+  void confirmSaveIfDirty(std::function<void()> continuation,
+                          std::function<void()> cancelled = {});
   void resetProjectState();
   void setFileName(const QString& fileName);
 
@@ -44,7 +56,16 @@ signals:
   void projectChanged();
 
 private:
+  void loadProjectText(std::string_view text);
+#ifdef __EMSCRIPTEN__
+  enum class BrowserLoadState { Idle, InProgress, NavigationPending };
+  void             importBrowserProjectLink();
+  BrowserLoadState browserLoadState = BrowserLoadState::Idle;
+#endif
   void loadProjectContent(const QString& fileName, const QByteArray& fileContent);
+  void applyProject(SILICON::project::ProjectFile projectFile, const QString& fileName);
+  [[nodiscard]] SILICON::project::ProjectFile
+  snapshotProject(const QString& destinationFileName) const;
 
   ProjectSession&            session;
   EditorWorkspace&           workspace;
