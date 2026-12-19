@@ -176,7 +176,7 @@ void WindowActions::updateCodeAction()
   if (!documents.codeConversion)
     return;
   const auto* document =
-      session.projectContext.documents().find(session.activeDocumentPath);
+      session.projectContext().documents().find(session.activeDocumentPath);
   const auto converters = document ? documentConvertersFor(document->getType())
                                    : std::vector<const DocumentConverter*>{};
   const auto available =

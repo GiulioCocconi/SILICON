@@ -22,21 +22,18 @@
 class QUndoStack;
 class QWidget;
 
-namespace SILICON::project {
-class ProjectContext;
-}
-
 namespace SILICON::ui {
+
+struct ProjectSession;
 
 /**
  * @brief Opens the modal editor for a project subcircuit's graphical shape.
  * @param slug Project-local subcircuit slug to edit.
- * @param project Project context containing the subcircuit metadata.
+ * @param session Editor session containing the subcircuit metadata.
  * @param undoStack Optional undo stack used to route metadata changes.
  * @param parent Optional parent widget for the dialog and warnings.
  */
-void editGraphicalSubcircuitShape(const std::string&                slug,
-                                  SILICON::project::ProjectContext& project,
+void editGraphicalSubcircuitShape(const std::string& slug, ProjectSession& session,
                                   QUndoStack* undoStack, QWidget* parent = nullptr);
 
 }  // namespace SILICON::ui

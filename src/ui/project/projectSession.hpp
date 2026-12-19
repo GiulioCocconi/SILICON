@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,12 +30,44 @@ struct ProjectSession {
   std::optional<SILICON::project::ProjectInfo>     currentProjectInfo;
   std::string                                      activeDocumentPath;
 
-  SILICON::project::ProjectContext         projectContext;
-  SILICON::project::ProjectCircuitResolver circuitResolver{
-      projectContext, SILICON::core::ComponentRegistry::instance()};
+  [[nodiscard]] SILICON::project::ProjectContext& projectContext() noexcept
+  {
+    return projectState->context;
+  }
+  [[nodiscard]] const SILICON::project::ProjectContext& projectContext() const noexcept
+  {
+    return projectState->context;
+  }
+  [[nodiscard]] const SILICON::project::ProjectCircuitResolver&
+  circuitResolver() const noexcept
+  {
+    return projectState->resolver;
+  }
+  [[nodiscard]] std::weak_ptr<SILICON::project::ProjectContext>
+  projectContextHandle() noexcept
+  {
+    return std::shared_ptr<SILICON::project::ProjectContext>(projectState,
+                                                             &projectState->context);
+  }
+
+  /** Swap ownership while preserving the address of each project's context and resolver.
+   */
+  void swapProjectContext(ProjectSession& other) noexcept
+  {
+    projectState.swap(other.projectState);
+  }
 
   [[nodiscard]] std::optional<std::string>
   firstCircuitPath(std::string_view excludedPath = {}) const;
+
+private:
+  struct ProjectState {
+    SILICON::project::ProjectContext         context;
+    SILICON::project::ProjectCircuitResolver resolver{
+        context, SILICON::core::ComponentRegistry::instance()};
+  };
+
+  std::shared_ptr<ProjectState> projectState = std::make_shared<ProjectState>();
 };
 
 }  // namespace SILICON::ui

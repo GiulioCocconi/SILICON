@@ -188,7 +188,7 @@ void EditorWorkspace::flushActiveDocument()
     session.activeDocumentPath = *fallback;
   }
   const auto* document =
-      session.projectContext.documents().find(session.activeDocumentPath);
+      session.projectContext().documents().find(session.activeDocumentPath);
   if (!document)
     throw std::runtime_error("Active project document is missing");
   if (!activeDocumentEditor)

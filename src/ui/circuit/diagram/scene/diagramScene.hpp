@@ -420,6 +420,7 @@ public:
 
   /**
    * @brief Replaces the scene contents with a prepared plan.
+   * The scene must use the document store and resolver used to prepare the plan.
    *
    * @param plan Plan produced by @ref prepareDeserialize, consumed by this call
    */

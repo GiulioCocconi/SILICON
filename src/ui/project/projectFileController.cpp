@@ -200,7 +200,7 @@ void ProjectFileController::resetProjectState()
   session.activeDocumentPath = projectDocumentPolicy::defaultCircuitPath();
   auto document              = projectDocumentPolicy::defaultCircuitDocument();
   document.setContents(workspace.circuitEditor().scene()->serialize());
-  session.projectContext.setDocuments({std::move(document)});
+  session.projectContext().setDocuments({std::move(document)});
   documents.notifyActiveDocumentActivated();
 }
 
@@ -234,15 +234,15 @@ void ProjectFileController::applyProject(SILICON::project::ProjectFile projectFi
                                          const QString&                fileName)
 {
   ProjectSession incoming;
-  incoming.projectContext.setDocuments(std::move(projectFile.documents));
+  incoming.projectContext().setDocuments(std::move(projectFile.documents));
   auto initialCircuit = incoming.firstCircuitPath();
   if (!initialCircuit)
     throw std::runtime_error("Project has no circuit document");
 
-  const auto*  document = incoming.projectContext.documents().find(*initialCircuit);
+  const auto*  document = incoming.projectContext().documents().find(*initialCircuit);
   DiagramScene preparationScene;
-  preparationScene.setDocumentStore(&incoming.projectContext.documents());
-  preparationScene.setCircuitResolver(&incoming.circuitResolver);
+  preparationScene.setDocumentStore(&incoming.projectContext().documents());
+  preparationScene.setCircuitResolver(&incoming.circuitResolver());
   auto prepared = preparationScene.prepareDeserialize(document->getContents(),
                                                       GUIComponentFactory::instance(),
                                                       ComponentRegistry::instance());
@@ -251,7 +251,7 @@ void ProjectFileController::applyProject(SILICON::project::ProjectFile projectFi
   session.currentProjectMetadata = std::move(projectFile.metadata);
   session.currentProjectInfo     = std::move(projectFile.project);
   session.activeDocumentPath     = std::move(*initialCircuit);
-  session.projectContext.replaceDocuments(std::move(incoming.projectContext));
+  session.swapProjectContext(incoming);
   workspace.circuitEditor().applyScene(prepared);
   documents.notifyActiveDocumentActivated();
   setFileName(fileName);
@@ -354,7 +354,7 @@ bool ProjectFileController::save()
 #endif
 
   try {
-    projectDocumentPolicy::ensureProjectDocuments(session.projectContext);
+    projectDocumentPolicy::ensureProjectDocuments(session.projectContext());
     auto projectFile           = snapshotProject(destinationFileName);
     session.currentProjectInfo = projectFile.project;
 
@@ -408,7 +408,7 @@ ProjectFileController::snapshotProject(const QString& destinationFileName) const
     project.name = QFileInfo(destinationFileName).baseName().toStdString();
   return {.metadata  = std::move(metadata),
           .project   = std::move(project),
-          .documents = session.projectContext.documents().getDocuments()};
+          .documents = session.projectContext().documents().getDocuments()};
 }
 
 void ProjectFileController::exportProject()

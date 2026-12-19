@@ -77,15 +77,6 @@ public:
   serializeItems(const std::vector<QGraphicsItem*>& sceneItems) const;
 
   /**
-   * @brief Deserializes a full scene from persisted JSON.
-   * @param jsonStr JSON string to load
-   * @param guiFactory Factory for graphical component construction
-   * @param coreRegistry Registry for core component construction
-   */
-  void deserialize(const std::string& jsonStr, GUIComponentFactory& guiFactory,
-                   const ComponentRegistry& coreRegistry);
-
-  /**
    * @brief Parses a scene payload without touching the host scene.
    *
    * Every operation that can fail on an invalid payload happens here: the JSON is
@@ -104,10 +95,12 @@ public:
                      const ComponentRegistry& coreRegistry);
 
   /**
-   * @brief Replaces the host scene with a plan built by @ref prepareDeserialize.
+   * @brief Installs a plan built by @ref prepareDeserialize.
    *
-   * This is the only step that clears the scene, so callers can validate a document
-   * before committing to it.
+   * Saved drawings are added to the host scene. Circuit-only plans clear the scene
+   * before autoplacement.
+   * The host scene must use the same document store and resolver as the preparation
+   * scene.
    *
    * @param plan Plan produced by @ref prepareDeserialize, consumed by this call
    */

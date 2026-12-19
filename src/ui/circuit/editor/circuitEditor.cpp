@@ -68,8 +68,7 @@ CircuitEditor::CircuitEditor(ProjectSession& session, QWidget* parent,
     diagramScene(std::make_unique<DiagramScene>()),
     diagramView(std::make_unique<DiagramView>(parent))
 {
-  diagramScene->setDocumentStore(&session.projectContext.documents());
-  diagramScene->setCircuitResolver(&session.circuitResolver);
+  bindProjectContext();
   diagramView->setScene(diagramScene.get());
 
   // Selection and interaction mode both decide which diagram commands apply, so the scene
@@ -86,6 +85,12 @@ CircuitEditor::CircuitEditor(ProjectSession& session, QWidget* parent,
 }
 
 CircuitEditor::~CircuitEditor() = default;
+
+void CircuitEditor::bindProjectContext() noexcept
+{
+  diagramScene->setDocumentStore(&session.projectContext().documents());
+  diagramScene->setCircuitResolver(&session.circuitResolver());
+}
 
 QWidget* CircuitEditor::widget() const noexcept
 {
@@ -113,6 +118,7 @@ void CircuitEditor::apply(const PreparedEditorDocument& prepared)
 void CircuitEditor::applyScene(const std::shared_ptr<SceneLoadPlan>& plan)
 {
   diagramScene->clear(false, false);
+  bindProjectContext();
   diagramScene->setSubcircuitDocumentMode(true);
   diagramScene->applyDeserialize(plan);
 
@@ -125,7 +131,7 @@ void CircuitEditor::flush(const std::string& path)
 {
   diagramScene->cancelComponentResize();
   auto serialized = diagramScene->serialize();
-  if (const auto* existing = session.projectContext.documents().find(path)) {
+  if (const auto* existing = session.projectContext().documents().find(path)) {
     try {
       auto       json = nlohmann::json::parse(serialized);
       const auto fallback =
@@ -134,12 +140,12 @@ void CircuitEditor::flush(const std::string& path)
               .value_or(GraphicalSubcircuitMetadata{});
       json["graphicalComponent"] =
           graphicalSubcircuitMetadataToJson(synchronizeGraphicalSubcircuitMetadata(
-              json, fallback, &session.circuitResolver));
+              json, fallback, &session.circuitResolver()));
       serialized = json.dump(2);
     } catch (const nlohmann::json::exception&) {
     }
   }
-  session.projectContext.upsertDocument({path, std::move(serialized)});
+  session.projectContext().upsertDocument({path, std::move(serialized)});
 }
 
 bool CircuitEditor::isDirty() const

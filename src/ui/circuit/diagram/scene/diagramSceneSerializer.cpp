@@ -39,7 +39,6 @@
 #include <core/circuit.hpp>
 #include <core/io.hpp>
 #include <core/serialization/component_registry.hpp>
-#include <core/subcircuit.hpp>
 #include <ui/circuit/components/graphicalIO.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
 #include <ui/circuit/components/graphicalMemory.hpp>
@@ -341,10 +340,6 @@ namespace {
  */
 class SceneLoadPlan {
 public:
-  const SILICON::project::DocumentStore* documents = nullptr;
-  const CircuitResolver*                 resolver  = nullptr;
-  /** @brief True when the payload carries logical simulation properties. */
-  bool hasCircuitPart = false;
   /** @brief True when the payload carries a stored drawing. */
   bool hasVisualPart = false;
   /** @brief Authoritative circuit the drawing was deserialized against. */
@@ -502,13 +497,6 @@ nlohmann::ordered_json DiagramSceneSerializer::serializeItems(
   return payload;
 }
 
-void DiagramSceneSerializer::deserialize(const std::string&       jsonStr,
-                                         GUIComponentFactory&     guiFactory,
-                                         const ComponentRegistry& coreRegistry)
-{
-  applyDeserialize(prepareDeserialize(jsonStr, guiFactory, coreRegistry));
-}
-
 std::shared_ptr<SceneLoadPlan>
 DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
                                            GUIComponentFactory&     guiFactory,
@@ -517,16 +505,11 @@ DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
   auto j = nlohmann::json::parse(jsonStr);
 
   auto plan           = std::make_shared<SceneLoadPlan>();
-  plan->documents     = scene.documentStore();
-  plan->resolver      = scene.circuitResolver();
   plan->hasVisualPart = j.contains("visual");
+  plan->circuit = deserializeCircuitPayload(j, coreRegistry, scene.circuitResolver());
 
-  if (!j.contains("circuit") && !plan->hasVisualPart)
+  if (!plan->circuit && !plan->hasVisualPart)
     throw std::runtime_error("Cannot read the file: it has no circuit or visual data");
-
-  plan->hasCircuitPart = j.contains("circuit");
-  if (plan->hasCircuitPart)
-    plan->circuit = deserializeCircuitPayload(j, coreRegistry, scene.circuitResolver());
 
   if (!plan->hasVisualPart) {
     plan->components = createAutoplacedVisualComponents(plan->circuit, guiFactory);
@@ -548,54 +531,32 @@ void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> pla
   if (!plan)
     throw std::invalid_argument("applyDeserialize requires a prepared scene plan");
 
-  const auto* resolver        = scene.circuitResolver();
-  const bool  resolverChanged = plan->resolver != resolver;
-  if (resolverChanged || plan->documents != scene.documentStore()) {
-    for (const auto& component : plan->components)
-      attachProjectContext(component.get(), scene);
-  }
-
-  // Subcircuits without graphical items also need the live project's resolver.
-  if (resolverChanged && plan->circuit) {
-    const auto& graph = plan->circuit->getGraph();
-    for (const auto vertex : boost::make_iterator_range(boost::vertices(graph))) {
-      if (auto* subcircuit =
-              dynamic_cast<SubcircuitComponent*>(graph[vertex].component.get()))
-        subcircuit->setCircuitResolver(resolver);
-    }
-  }
-
-  if (!plan->hasCircuitPart)
+  if (!plan->circuit)
     QMessageBox::warning(QApplication::activeWindow(),
                          QObject::tr("Visual circuit warning"),
                          QObject::tr("Simulation properties are not present in the "
                                      "deserialized file; defaults will be used"));
+
   if (!plan->hasVisualPart)
     scene.clear(false, false);
 
   scene.setDocumentCircuit(plan->circuit);
+  const bool hasComponents = !plan->components.empty();
+  addVisualComponents(scene, std::move(plan->components), false);
 
   if (!plan->hasVisualPart) {
-    const bool hasComponents = !plan->components.empty();
-    addVisualComponents(scene, std::move(plan->components), false);
     if (hasComponents)
       scene.autoPlaceCircuit();
-    scene.setInteractionMode(InteractionMode::NORMAL_MODE);
     return;
   }
 
-  const bool hasWires = !plan->wires.empty();
-  addVisualComponents(scene, std::move(plan->components), false);
-  addVisualWires(scene, scene.getWireManager(), std::move(plan->wires), false);
-
-  // Once a visual scene exists, its grouped wires define the editable topology. Rebuild
-  // component connections immediately so bus widths and wire identities agree before
-  // the first simulation or export.
-  scene.getWireManager().calculateJunctions();
+  // Rebuild editable connectivity from the saved geometry before simulation or export.
+  auto&      wireManager = scene.getWireManager();
+  const bool hasWires    = !plan->wires.empty();
+  addVisualWires(scene, wireManager, std::move(plan->wires), false);
+  wireManager.calculateJunctions();
   if (!hasWires)
     scene.updateSceneAfterEdit();
-
-  scene.setInteractionMode(InteractionMode::NORMAL_MODE);
 }
 
 void DiagramSceneSerializer::loadCircuit(std::shared_ptr<Circuit> circuit,

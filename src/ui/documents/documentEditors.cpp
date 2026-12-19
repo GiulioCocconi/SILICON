@@ -98,7 +98,8 @@ void CodeDocumentEditor::apply(const PreparedEditorDocument& prepared)
 }
 void CodeDocumentEditor::flush(const std::string& path)
 {
-  session.projectContext.upsertDocument({path, codeEditor->toPlainText().toStdString()});
+  session.projectContext().upsertDocument(
+      {path, codeEditor->toPlainText().toStdString()});
   codeEditor->document()->setModified(false);
 }
 bool CodeDocumentEditor::isDirty() const
@@ -216,7 +217,7 @@ void BinaryDocumentEditor::flush(const std::string& path)
     return;
   const auto& data  = binaryEditor->data();
   const auto* first = reinterpret_cast<const std::uint8_t*>(data.constData());
-  session.projectContext.upsertDocument(
+  session.projectContext().upsertDocument(
       {path, std::vector<std::uint8_t>(first, first + data.size())});
   binaryEditor->setModified(false);
 }
@@ -296,7 +297,7 @@ ArchitectureDocumentEditor::prepare(const SILICON::project::Document& document)
 {
   auto result  = std::make_shared<PreparedArchitecture>();
   result->plan = architectureWorkspace->prepareLoadPlan(
-      document, session.projectContext.documents());
+      document, session.projectContext().documents());
   return result;
 }
 void ArchitectureDocumentEditor::apply(const PreparedEditorDocument& prepared)
@@ -312,7 +313,7 @@ void ArchitectureDocumentEditor::flush(const std::string& path)
   auto*      editor = type ? architectureWorkspace->editor(*type) : nullptr;
   if (!editor)
     throw std::invalid_argument("Architecture component has no editor");
-  session.projectContext.upsertDocument({path, editor->toPlainText().toStdString()});
+  session.projectContext().upsertDocument({path, editor->toPlainText().toStdString()});
   editor->document()->setModified(false);
 }
 bool ArchitectureDocumentEditor::isDirty() const

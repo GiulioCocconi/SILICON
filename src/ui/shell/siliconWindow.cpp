@@ -138,8 +138,7 @@ SiliconWindow::SiliconWindow()
 
   layout->addWidget(workspace.get());
   componentCatalogOverlay = new ComponentCatalogOverlay(
-      circuitEditor->scene(), projectSession.projectContext.documents(),
-      &projectSession.circuitResolver, circuitEditor->view()->viewport());
+      circuitEditor->scene(), projectSession, circuitEditor->view()->viewport());
   viewportFilter.reset(circuitEditor->view()->viewport(), this);
   updateComponentCatalogGeometry();
   initializeProjectTree();
@@ -384,6 +383,7 @@ void SiliconWindow::updatePropertyDock()
 
 void SiliconWindow::refreshActiveDocumentUi()
 {
+  componentCatalogOverlay->dismiss();
   actionSet->updateSubcircuitShapeAction();
   actionSet->updateEditActions();
   actionSet->updateHistoryActions();
@@ -473,7 +473,7 @@ void SiliconWindow::showProjectTreeContextMenu(const QPoint& position)
                      : tr("Delete %1").arg(documentTypeName(selection->type)),
         documentController.get(), &ProjectDocumentController::deleteSelectedDocument);
     const auto circuitCount = std::ranges::count_if(
-        projectSession.projectContext.documents().getDocuments(),
+        projectSession.projectContext().documents().getDocuments(),
         [](const auto& document) {
           return document.getType() == SILICON::project::DocumentType::Circuit;
         });

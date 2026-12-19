@@ -28,13 +28,6 @@
 #include <core/component.hpp>
 #include <core/serialization/component_registry.hpp>
 
-namespace SILICON::project {
-class DocumentStore;
-}
-namespace SILICON::core {
-class CircuitResolver;
-}
-
 class QLineEdit;
 class QTableWidget;
 
@@ -42,6 +35,7 @@ namespace SILICON::ui {
 using namespace SILICON::core;
 
 class DiagramScene;
+struct ProjectSession;
 
 class ComponentCatalogOverlay : public QWidget {
 public:
@@ -51,9 +45,7 @@ public:
     PropertyMap                          initialProperties;
   };
 
-  explicit ComponentCatalogOverlay(DiagramScene*                          scene,
-                                   const SILICON::project::DocumentStore& documents,
-                                   const CircuitResolver*                 resolver,
+  explicit ComponentCatalogOverlay(DiagramScene* scene, const ProjectSession& session,
                                    QWidget* parent = nullptr);
 
   void open();
@@ -71,13 +63,12 @@ private:
   void resizeCatalogColumns();
   [[nodiscard]] static QStringList searchableFields(const CatalogRow& rowData);
 
-  DiagramScene*                          diagramScene = nullptr;
-  const SILICON::project::DocumentStore& documents;
-  const CircuitResolver*                 resolver;
-  QLineEdit*                             searchInput = nullptr;
-  QTableWidget*                          table       = nullptr;
-  std::vector<CatalogRow>                catalogRows;
-  CallbackScope                          callbacks;
+  DiagramScene*           diagramScene = nullptr;
+  const ProjectSession&   session;
+  QLineEdit*              searchInput = nullptr;
+  QTableWidget*           table       = nullptr;
+  std::vector<CatalogRow> catalogRows;
+  CallbackScope           callbacks;
 };
 
 }  // namespace SILICON::ui

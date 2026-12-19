@@ -59,7 +59,7 @@ void ProjectDocumentController::createArchitecture()
         }
         const auto path = SILICON::project::documentPathForSlug(
             SILICON::project::DocumentType::Sisl, name);
-        if (session.projectContext.documents().contains(path)) {
+        if (session.projectContext().documents().contains(path)) {
           SILICON::ui::inputDialog::warning(
               dialogParent, tr("New ISA Architecture"),
               tr("An architecture named '%1' already exists.")
@@ -102,13 +102,13 @@ void ProjectDocumentController::showArchitectureTabContextMenu(const QPoint& pos
 
 void ProjectDocumentController::deleteArchitectureComponent(const std::string& path)
 {
-  if (!session.projectContext.documents().contains(path))
+  if (!session.projectContext().documents().contains(path))
     return;
   SILICON::ui::inputDialog::question(
       dialogParent, tr("Delete Architecture File"),
       tr("Delete %1? If it is the last file, the architecture will also be removed.")
           .arg(QString::fromStdString(SILICON::project::documentFileName(
-              *session.projectContext.documents().find(path)))),
+              *session.projectContext().documents().find(path)))),
       [this, path] {
         this->removeProjectDocuments({path}, tr("Delete Architecture File"));
       },
@@ -131,7 +131,7 @@ void ProjectDocumentController::renameArchitecture(const std::string& name)
           return;
         const auto oldPrefix = SILICON::project::architectureDirectory(name);
         const auto newPrefix = SILICON::project::architectureDirectory(newName);
-        for (const auto& document : session.projectContext.documents().getDocuments()) {
+        for (const auto& document : session.projectContext().documents().getDocuments()) {
           if (document.getPath().starts_with(newPrefix)) {
             SILICON::ui::inputDialog::warning(
                 dialogParent, title,
@@ -143,7 +143,7 @@ void ProjectDocumentController::renameArchitecture(const std::string& name)
 
         try {
           workspace.flushActiveDocument();
-          const auto before = session.projectContext.documents().getDocuments();
+          const auto before = session.projectContext().documents().getDocuments();
           auto       after  = before;
           for (auto& document : after) {
             if (!document.getPath().starts_with(oldPrefix))
@@ -175,7 +175,7 @@ void ProjectDocumentController::deleteArchitecture(const std::string& name)
 {
   const auto               prefix = SILICON::project::architectureDirectory(name);
   std::vector<std::string> paths;
-  for (const auto& document : session.projectContext.documents().getDocuments()) {
+  for (const auto& document : session.projectContext().documents().getDocuments()) {
     if (document.getPath().starts_with(prefix))
       paths.push_back(document.getPath());
   }

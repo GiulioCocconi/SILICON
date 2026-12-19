@@ -46,6 +46,7 @@
 #include <ui/circuit/components/subcircuit/metadata.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/editor/componentSearchMatcher.hpp>
+#include <ui/project/projectSession.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
 #include <ui/shell/theme.hpp>
 
@@ -141,10 +142,10 @@ namespace {
 
 }  // namespace
 
-ComponentCatalogOverlay::ComponentCatalogOverlay(
-    DiagramScene* scene, const SILICON::project::DocumentStore& documents,
-    const CircuitResolver* resolver, QWidget* parent)
-  : QWidget(parent), diagramScene(scene), documents(documents), resolver(resolver)
+ComponentCatalogOverlay::ComponentCatalogOverlay(DiagramScene*         scene,
+                                                 const ProjectSession& session,
+                                                 QWidget*              parent)
+  : QWidget(parent), diagramScene(scene), session(session)
 {
   setObjectName(QStringLiteral("componentCatalogOverlay"));
   setAutoFillBackground(true);
@@ -185,8 +186,9 @@ ComponentCatalogOverlay::ComponentCatalogOverlay(
         continue;
       const int index = name->data(Qt::UserRole + 1).toInt();
       if (index >= 0 && static_cast<std::size_t>(index) < catalogRows.size())
-        preview->setPixmap(
-            componentPreviewPixmap(catalogRows[index], this->documents, this->resolver));
+        preview->setPixmap(componentPreviewPixmap(
+            catalogRows[index], this->session.projectContext().documents(),
+            &this->session.circuitResolver()));
     }
   });
   callbacks.connect(table, &QTableWidget::cellDoubleClicked,
@@ -196,16 +198,18 @@ ComponentCatalogOverlay::ComponentCatalogOverlay(
       activateRow(item->row());
   });
 
-  catalogRows = componentCatalogRows(
-      diagramScene && diagramScene->isSubcircuitDocumentMode(), documents);
+  catalogRows =
+      componentCatalogRows(diagramScene && diagramScene->isSubcircuitDocumentMode(),
+                           session.projectContext().documents());
   rebuildRows();
   hide();
 }
 
 void ComponentCatalogOverlay::open()
 {
-  catalogRows = componentCatalogRows(
-      diagramScene && diagramScene->isSubcircuitDocumentMode(), documents);
+  catalogRows =
+      componentCatalogRows(diagramScene && diagramScene->isSubcircuitDocumentMode(),
+                           session.projectContext().documents());
   QSignalBlocker blocker(searchInput);
   searchInput->clear();
   blocker.unblock();
@@ -323,7 +327,8 @@ void ComponentCatalogOverlay::addComponentRow(const CatalogRow& rowData)
   const int row = table->rowCount();
   table->insertRow(row);
 
-  QPixmap previewPixmap = componentPreviewPixmap(rowData, documents, resolver);
+  QPixmap previewPixmap = componentPreviewPixmap(
+      rowData, session.projectContext().documents(), &session.circuitResolver());
   auto*   preview       = new QLabel(table);
   preview->setFixedSize(previewPixmap.size());
   preview->setAlignment(Qt::AlignCenter);

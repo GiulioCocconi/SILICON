@@ -47,10 +47,8 @@
 #include <QUndoStack>
 #include <QVBoxLayout>
 
-#include <core/projectCircuitResolver.hpp>
 #include <core/projectContext.hpp>
 #include <core/projectDocument.hpp>
-#include <core/serialization/component_registry.hpp>
 #include <core/subcircuit.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
 #include <ui/circuit/components/subcircuit/geometry.hpp>
@@ -58,6 +56,7 @@
 #include <ui/circuit/components/subcircuit/utils.hpp>
 #include <ui/circuit/diagram/portGeometry.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
+#include <ui/project/projectSession.hpp>
 #include <ui/shell/fileDialogUtils.hpp>
 #include <ui/shell/icons.hpp>
 #include <ui/shell/inputDialogUtils.hpp>
@@ -455,8 +454,7 @@ namespace {
 
 }  // namespace
 
-void editGraphicalSubcircuitShape(const std::string&                slug,
-                                  SILICON::project::ProjectContext& project,
+void editGraphicalSubcircuitShape(const std::string& slug, ProjectSession& session,
                                   QUndoStack* undoStack, QWidget* parent)
 {
   if (slug.empty())
@@ -464,7 +462,7 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
 
   const auto path = SILICON::project::documentPathForSlug(
       SILICON::project::DocumentType::Circuit, slug);
-  const auto* document = project.documents().find(path);
+  const auto* document = session.projectContext().documents().find(path);
   if (!document)
     return;
 
@@ -472,9 +470,8 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
   auto       metadata = parseGraphicalSubcircuitMetadata(json);
   if (!metadata)
     return;
-  const SILICON::project::ProjectCircuitResolver resolver(project,
-                                                          ComponentRegistry::instance());
-  metadata   = synchronizeGraphicalSubcircuitMetadata(json, *metadata, &resolver);
+  metadata =
+      synchronizeGraphicalSubcircuitMetadata(json, *metadata, &session.circuitResolver());
   auto draft = std::make_shared<GraphicalSubcircuitMetadata>(*metadata);
   sanitizePortPositions(*draft);
 
@@ -646,9 +643,15 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
   QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
   QObject::connect(
-      dialog, &QDialog::accepted, dialog, [draft, path, undoStack, parent, &project] {
+      dialog, &QDialog::accepted, dialog,
+      [draft, path, undoStack, parent, &session,
+       projectHandle = session.projectContextHandle()] {
         try {
-          const auto* currentDocument = project.documents().find(path);
+          const auto project = projectHandle.lock();
+          if (project.get() != &session.projectContext())
+            return;
+
+          const auto* currentDocument = project->documents().find(path);
           if (!currentDocument)
             return;
 
@@ -662,14 +665,15 @@ void editGraphicalSubcircuitShape(const std::string&                slug,
           // Shape edits are registry document edits, so route them through the window
           // undo stack.
           if (undoStack) {
-            auto apply = [path, &project](const std::string& sceneJson) {
-              project.upsertDocument(SILICON::project::Document(path, sceneJson));
+            auto apply = [path, projectHandle](const std::string& sceneJson) {
+              if (const auto project = projectHandle.lock())
+                project->upsertDocument(SILICON::project::Document(path, sceneJson));
             };
             undoStack->push(new MetadataEditCommand(QObject::tr("Edit Subcircuit Shape"),
                                                     oldSceneJson, newSceneJson,
                                                     std::move(apply)));
           } else {
-            project.upsertDocument(SILICON::project::Document(path, newSceneJson));
+            project->upsertDocument(SILICON::project::Document(path, newSceneJson));
           }
         } catch (const std::exception& e) {
           SILICON::ui::inputDialog::warning(parent, QObject::tr("Edit shape"), e.what());

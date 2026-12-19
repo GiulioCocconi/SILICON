@@ -2047,7 +2047,7 @@ void DiagramScene::deserialize(const std::string&       jsonStr,
                                GUIComponentFactory&     guiFactory,
                                const ComponentRegistry& coreRegistry)
 {
-  serializer->deserialize(jsonStr, guiFactory, coreRegistry);
+  applyDeserialize(prepareDeserialize(jsonStr, guiFactory, coreRegistry));
 }
 
 std::shared_ptr<SceneLoadPlan>
@@ -2061,6 +2061,7 @@ DiagramScene::prepareDeserialize(const std::string&       jsonStr,
 void DiagramScene::applyDeserialize(std::shared_ptr<SceneLoadPlan> plan)
 {
   serializer->applyDeserialize(std::move(plan));
+  setInteractionMode(InteractionMode::NORMAL_MODE);
 }
 
 void DiagramScene::loadCircuit(std::shared_ptr<Circuit> circuit,

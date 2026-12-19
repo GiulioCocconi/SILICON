@@ -199,7 +199,7 @@ namespace {
 void ProjectDocumentController::convertActiveDocument()
 {
   const auto* source =
-      session.projectContext.documents().find(session.activeDocumentPath);
+      session.projectContext().documents().find(session.activeDocumentPath);
   if (!source)
     return;
 
@@ -237,7 +237,7 @@ void ProjectDocumentController::convertActiveDocumentTo(
   try {
     workspace.flushActiveDocument();
     const auto  sourcePath = session.activeDocumentPath;
-    const auto& store      = session.projectContext.documents();
+    const auto& store      = session.projectContext().documents();
     const auto* source     = store.find(sourcePath);
     if (!source)
       throw std::runtime_error("The active document no longer exists");
@@ -247,7 +247,7 @@ void ProjectDocumentController::convertActiveDocumentTo(
 
     auto prepared = prepareDocumentConversion(
         *source, target, store.getDocuments(),
-        SILICON::core::ComponentRegistry::instance(), session.circuitResolver);
+        SILICON::core::ComponentRegistry::instance(), session.circuitResolver());
     auto selected = selectConversionChoices(dialogParent, prepared.choices);
     if (!selected)
       return;

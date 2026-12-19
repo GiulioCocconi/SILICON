@@ -65,6 +65,7 @@ public:
   [[nodiscard]] EditorEditState editState() const override;
 
 private:
+  void bindProjectContext() noexcept;
   bool copySelectionToClipboard();
 
   ProjectSession&               session;

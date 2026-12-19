@@ -152,7 +152,7 @@ void DiagramInteractionController::editActiveSubcircuitShape()
 
   try {
     circuit.flush(session.activeDocumentPath);
-    editGraphicalSubcircuitShape(*slug, session.projectContext, &undoStack, &window);
+    editGraphicalSubcircuitShape(*slug, session, &undoStack, &window);
   } catch (const std::exception& e) {
     inputDialog::warning(
         &window, window.tr("Edit shape"),

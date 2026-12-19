@@ -50,7 +50,7 @@ const std::string& ProjectDocumentController::currentDocumentPath() const noexce
 bool ProjectDocumentController::activateDocument(const std::string& documentPath)
 {
   if (!SILICON::project::documentTypeForPath(documentPath)
-      || !session.projectContext.documents().contains(documentPath))
+      || !session.projectContext().documents().contains(documentPath))
     return false;
 
   if (documentPath == session.activeDocumentPath) {
@@ -73,16 +73,16 @@ void ProjectDocumentController::restoreProjectDocuments(
   // Circuit payloads resolve their subcircuits against the project store, so the snapshot
   // has to be published before it is deserialized. Both the store and the active path are
   // put back when the snapshot cannot be loaded, leaving the workspace on its document.
-  const auto previousDocuments = session.projectContext.documents().getDocuments();
+  const auto previousDocuments = session.projectContext().documents().getDocuments();
   const auto previousActive    = session.activeDocumentPath;
 
-  session.projectContext.setDocuments(documents);
+  session.projectContext().setDocuments(documents);
   session.activeDocumentPath = activePath;
   try {
     const auto prepared = workspace.prepareDocument(*active);
     workspace.activateDocument(*prepared);
   } catch (...) {
-    session.projectContext.setDocuments(previousDocuments);
+    session.projectContext().setDocuments(previousDocuments);
     session.activeDocumentPath = previousActive;
     throw;
   }
@@ -120,7 +120,7 @@ void ProjectDocumentController::reportLoadFailure(
 bool ProjectDocumentController::switchToDocument(const std::string& path,
                                                  const bool         selectInTree)
 {
-  const auto& store  = session.projectContext.documents();
+  const auto& store  = session.projectContext().documents();
   const auto* target = store.find(path);
   if (!target)
     return false;
@@ -181,7 +181,7 @@ bool ProjectDocumentController::switchToDocument(const std::string& path,
 
 void ProjectDocumentController::removeDocument(const std::string& path)
 {
-  const auto& store    = session.projectContext.documents();
+  const auto& store    = session.projectContext().documents();
   const auto* document = store.find(path);
   if (!document)
     return;
@@ -192,7 +192,7 @@ void ProjectDocumentController::removeDocument(const std::string& path)
       return;
   }
 
-  session.projectContext.removeDocument(path);
+  session.projectContext().removeDocument(path);
   rebuildTree();
   selectDocument(session.activeDocumentPath);
   emit projectDocumentsChanged();
@@ -202,17 +202,17 @@ void ProjectDocumentController::insertDocument(
     SILICON::project::Document document, const std::optional<std::ptrdiff_t> insertAt,
     const bool activate)
 {
-  const auto& store = session.projectContext.documents();
+  const auto& store = session.projectContext().documents();
   const auto  path  = document.getPath();
   if (store.contains(path))
     return;
 
   if (insertAt)
-    session.projectContext.insertDocument(
+    session.projectContext().insertDocument(
         std::move(document),
         static_cast<std::size_t>(std::max<std::ptrdiff_t>(0, *insertAt)));
   else
-    session.projectContext.upsertDocument(std::move(document));
+    session.projectContext().upsertDocument(std::move(document));
 
   rebuildTree();
   emit projectDocumentsChanged();
@@ -222,10 +222,10 @@ void ProjectDocumentController::insertDocument(
 
 void ProjectDocumentController::rebuildTree()
 {
-  projectDocumentPolicy::ensureProjectDocuments(session.projectContext);
+  projectDocumentPolicy::ensureProjectDocuments(session.projectContext());
   const auto project = session.currentProjectInfo.value_or(
       projectDocumentPolicy::defaultProjectInfo(session.currentFileName));
-  const auto& store = session.projectContext.documents();
+  const auto& store = session.projectContext().documents();
   projectTree->rebuild(project, store.getDocuments(), session.activeDocumentPath);
 }
 

@@ -106,7 +106,7 @@ void ProjectDocumentController::exportSelectedDocument()
     if (selection->path == session.activeDocumentPath)
       workspace.flushActiveDocument();
 
-    const auto* document = session.projectContext.documents().find(selection->path);
+    const auto* document = session.projectContext().documents().find(selection->path);
     if (!document)
       throw std::runtime_error("The selected document no longer exists");
 
@@ -174,7 +174,7 @@ void ProjectDocumentController::createCodeFile()
           return;
         }
         const auto path = SILICON::project::documentPathForSlug(type, slug);
-        if (session.projectContext.documents().contains(path)) {
+        if (session.projectContext().documents().contains(path)) {
           SILICON::ui::inputDialog::warning(dialogParent, tr("New Code File"),
                                             tr("A code file named '%1' already exists.")
                                                 .arg(QString::fromStdString(path)));
@@ -225,7 +225,7 @@ void ProjectDocumentController::createBinaryFile()
 
         const auto path = SILICON::project::documentPathForSlug(
             SILICON::project::DocumentType::RawBinary, slug);
-        if (session.projectContext.documents().contains(path)) {
+        if (session.projectContext().documents().contains(path)) {
           SILICON::ui::inputDialog::warning(dialogParent, tr("New Binary File"),
                                             tr("A binary file named '%1' already exists.")
                                                 .arg(QString::fromStdString(path)));
@@ -256,7 +256,7 @@ void ProjectDocumentController::createDocument(const SILICON::project::DocumentT
         const auto trimmed     = requestedName.trimmed();
         const auto displayName = trimmed.isEmpty() ? noun : trimmed;
         const auto path        = projectDocumentPolicy::uniqueDocumentPath(
-            session.projectContext, type, displayName);
+            session.projectContext(), type, displayName);
         const auto sceneJson = projectDocumentPolicy::emptyGraphicalDocumentJson(type);
 
         SILICON::project::Document document(path, sceneJson);
@@ -311,7 +311,7 @@ void ProjectDocumentController::renameSelectedDocument()
             SILICON::project::documentPathForSlug(selection.type, newSlug);
         if (newPath == selection.path)
           return;
-        if (session.projectContext.documents().contains(newPath)) {
+        if (session.projectContext().documents().contains(newPath)) {
           SILICON::ui::inputDialog::warning(
               dialogParent, title,
               tr("A %1 named '%2' already exists.")
@@ -321,7 +321,7 @@ void ProjectDocumentController::renameSelectedDocument()
 
         try {
           workspace.flushActiveDocument();
-          const auto before       = session.projectContext.documents().getDocuments();
+          const auto before       = session.projectContext().documents().getDocuments();
           const auto beforeActive = session.activeDocumentPath;
           SILICON::project::ProjectContext renamed;
           renamed.setDocuments(before);
@@ -342,7 +342,7 @@ void ProjectDocumentController::removeProjectDocuments(
 {
   try {
     workspace.flushActiveDocument();
-    const auto before = session.projectContext.documents().getDocuments();
+    const auto before = session.projectContext().documents().getDocuments();
     auto       after  = before;
     std::erase_if(after, [&paths](const auto& document) {
       return std::ranges::find(paths, document.getPath()) != paths.end();
@@ -402,7 +402,7 @@ void ProjectDocumentController::deleteSelectedDocument()
 
   if (selection->type == SILICON::project::DocumentType::Circuit) {
     const auto circuitCount = std::ranges::count_if(
-        session.projectContext.documents().getDocuments(), [](const auto& document) {
+        session.projectContext().documents().getDocuments(), [](const auto& document) {
           return document.getType() == SILICON::project::DocumentType::Circuit;
         });
     if (circuitCount <= 1)
@@ -423,7 +423,7 @@ void ProjectDocumentController::deleteSelectedDocument()
 
   if (selection->type == SILICON::project::DocumentType::Circuit) {
     const auto dependents =
-        session.projectContext.circuitDependencies().dependentsOf(selection->path);
+        session.projectContext().circuitDependencies().dependentsOf(selection->path);
     if (!dependents.empty()) {
       QStringList names;
       for (const auto& dependent : dependents)
@@ -439,7 +439,7 @@ void ProjectDocumentController::deleteSelectedDocument()
   SILICON::ui::inputDialog::question(
       dialogParent, title, tr("Delete %1 \"%2\"?").arg(noun.toLower(), item->text(0)),
       [this, path = selection->path, title] {
-        const auto& store          = session.projectContext.documents();
+        const auto& store          = session.projectContext().documents();
         const auto* storedDocument = store.find(path);
         const auto  storedIndex    = store.indexOf(path);
         if (!storedDocument || !storedIndex)
@@ -465,14 +465,14 @@ void ProjectDocumentController::commitDocumentChanges(
 {
   QStringList conflicts;
   for (const auto& document : documents) {
-    if (session.projectContext.documents().contains(document.getPath()))
+    if (session.projectContext().documents().contains(document.getPath()))
       conflicts.push_back(QString::fromStdString(document.getPath()));
   }
 
   auto commit = [this, documents = std::move(documents), sourcePath, activatePath,
                  commandText, errorTitle]() mutable {
     try {
-      const auto& store           = session.projectContext.documents();
+      const auto& store           = session.projectContext().documents();
       auto        beforeDocuments = store.getDocuments();
       auto        afterDocuments  = beforeDocuments;
 
