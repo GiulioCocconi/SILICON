@@ -65,6 +65,7 @@ private:
 };
 
 /** Asynchronous read ports with an optional masked, positive-edge write port.
+ * High-impedance write data is stored as UNKNOWN.
  * Unknown read addresses merge all possible words bit by bit. */
 class Memory final : public Component {
 public:
@@ -102,6 +103,13 @@ public:
   [[nodiscard]] std::size_t    capacityBits() const noexcept;
   [[nodiscard]] std::string    initializationError() const;
   void                         validateInitialization() const;
+
+  /** Current packed LSB-first contents, including UNKNOWN bits.
+   * Read only while the simulator is idle. */
+  [[nodiscard]] BusValue      contentsSnapshot() const;
+  [[nodiscard]] std::uint64_t inspectionRevision() const noexcept { return revision; }
+  /** Addresses touched by the latest enabled write, even if its data was unchanged. */
+  [[nodiscard]] const std::vector<std::size_t>& lastWrittenAddresses() const noexcept;
 
   [[nodiscard]] std::shared_ptr<const MemoryImage> memoryImageSnapshot() const noexcept
   {
@@ -164,6 +172,9 @@ private:
   bool                                          shapedWritable = false;
   MemoryStorage                                 words;
   std::vector<std::pair<std::size_t, BusValue>> previousWords;
+  std::vector<std::size_t>                      lastWrite;
+  std::vector<std::size_t>                      previousWrite;
+  std::uint64_t                                 revision = 0;
 
   void                   initializeWords();
   [[nodiscard]] BusValue readWord(std::size_t address) const;

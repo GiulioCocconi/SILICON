@@ -91,9 +91,10 @@ public:
     return *this;
   }
 
-  [[nodiscard]] bool        empty() const noexcept { return depth == 0; }
-  [[nodiscard]] std::size_t size() const noexcept { return depth; }
-  [[nodiscard]] std::size_t wordWidth() const noexcept { return width; }
+  [[nodiscard]] bool            empty() const noexcept { return depth == 0; }
+  [[nodiscard]] std::size_t     size() const noexcept { return depth; }
+  [[nodiscard]] std::size_t     wordWidth() const noexcept { return width; }
+  [[nodiscard]] const BusValue& bits() const noexcept { return data; }
 
   /**
    * @brief Extracts an independent value containing the addressed cell.
