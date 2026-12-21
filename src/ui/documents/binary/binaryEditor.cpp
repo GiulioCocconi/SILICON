@@ -46,6 +46,22 @@ namespace {
 
   constexpr std::size_t BYTES_PER_ROW = 16;
 
+  QByteArray packedBytes(const SILICON::core::BusValue& states)
+  {
+    QByteArray result;
+    result.reserve(static_cast<qsizetype>((states.size() + 7) / 8));
+    for (std::size_t offset = 0; offset < states.size(); offset += 8) {
+      unsigned char byte     = 0;
+      const auto    bitCount = std::min<std::size_t>(8, states.size() - offset);
+      for (std::size_t bit = 0; bit < bitCount; ++bit) {
+        if (states[offset + bit] == SILICON::core::State::HIGH)
+          byte |= 1u << bit;
+      }
+      result.append(static_cast<char>(byte));
+    }
+    return result;
+  }
+
   [[nodiscard]] QFont monospacedFont()
   {
     auto font = QFont("NovaMono");
@@ -83,10 +99,11 @@ public:
     recalculateGeometry();
   }
 
-  void dataChanged()
+  void dataChanged(bool revealCaret = true)
   {
     recalculateGeometry();
-    ensureCaretVisible();
+    if (revealCaret)
+      ensureCaretVisible();
     viewport()->update();
   }
 
@@ -142,26 +159,49 @@ protected:
         const auto byteIndex = rowStart + column;
         const auto byte      = static_cast<unsigned char>(
             editor->bytes.at(static_cast<qsizetype>(byteIndex)));
-        const QString value =
-            QStringLiteral("%1").arg(byte, 2, 16, QLatin1Char('0')).toUpper();
-        const int byteX = hexX + static_cast<int>(column * 3) * charWidth;
+        const QString value = editor->hexByteText(byteIndex);
+        const bool    known = editor->byteIsKnown(byteIndex);
+        const int     byteX = hexX + static_cast<int>(column * 3) * charWidth;
 
         const QRect cell(byteX, top, 2 * charWidth, rowHeight);
-        if (byteIndex == editor->selectedByte) {
+        const bool  written = editor->isByteHighlighted(byteIndex);
+        if (written) {
+          painter.fillRect(cell, ThemeEngine::getColor(theme::ColorToken::Orange));
+          painter.setPen(ThemeEngine::getColor(theme::ColorToken::OnAccent));
+        } else if (byteIndex == editor->selectedByte) {
           painter.fillRect(cell, palette().brush(QPalette::Highlight));
           painter.setPen(palette().color(QPalette::HighlightedText));
         } else {
           painter.setPen(byte == 0 ? ThemeEngine::getColor(theme::ColorToken::Grey)
                                    : palette().color(QPalette::Text));
         }
-        painter.drawText(cell.left(), textBaseline, value);
+        const auto foreground = painter.pen();
+        for (qsizetype digit = 0; digit < value.size(); ++digit) {
+          painter.setPen(value[digit] == QLatin1Char('X')
+                             ? QPen(ThemeEngine::getColor(theme::ColorToken::Violet))
+                             : foreground);
+          painter.drawText(cell.left() + static_cast<int>(digit) * charWidth,
+                           textBaseline, QString(value[digit]));
+        }
+        if (written && byteIndex == editor->selectedByte) {
+          painter.setPen(palette().color(QPalette::Text));
+          painter.drawRect(cell.adjusted(0, 0, -1, -1));
+        }
 
         const QRect asciiCell(asciiX + static_cast<int>(column) * charWidth, top,
                               charWidth, rowHeight);
-        painter.setPen(palette().color(QPalette::Text));
-        const QChar character = byte >= 0x20 && byte <= 0x7e
+        if (written) {
+          painter.fillRect(asciiCell, ThemeEngine::getColor(theme::ColorToken::Orange));
+          painter.setPen(ThemeEngine::getColor(theme::ColorToken::OnAccent));
+        } else {
+          painter.setPen(palette().color(QPalette::Text));
+        }
+        const QChar character = !known ? QLatin1Char('?')
+                                : byte >= 0x20 && byte <= 0x7e
                                     ? QChar(static_cast<char>(byte))
                                     : QLatin1Char('.');
+        if (!known)
+          painter.setPen(ThemeEngine::getColor(theme::ColorToken::Violet));
         painter.drawText(asciiCell.left(), textBaseline, QString(character));
       }
     }
@@ -432,6 +472,10 @@ BinaryEditor::BinaryEditor(QWidget* parent)
     highHexDigitEntered = false;
     updateEditorState();
   });
+  callbacks.connect(&ThemeEngine::instance(), &ThemeEngine::themeChanged, [this] {
+    hexView->viewport()->update();
+    refreshInspectorColors();
+  });
   refreshInspectors();
   refreshOffset();
 }
@@ -449,6 +493,8 @@ void BinaryEditor::zoomBy(int steps)
 
 void BinaryEditor::setData(QByteArray data)
 {
+  logicStates.reset();
+  highlightedBytes.clear();
   bytes               = std::move(data);
   selectedByte        = 0;
   highHexDigitEntered = false;
@@ -461,6 +507,63 @@ void BinaryEditor::setData(QByteArray data)
 const QByteArray& BinaryEditor::data() const noexcept
 {
   return bytes;
+}
+
+void BinaryEditor::setSnapshot(SILICON::core::BusValue data,
+                               std::vector<ByteRange>  ranges)
+{
+  bytes                  = packedBytes(data);
+  const auto paddedWidth = static_cast<std::size_t>(bytes.size()) * 8;
+  data.resize(paddedWidth, SILICON::core::State::LOW);
+  logicStates         = std::move(data);
+  highlightedBytes    = std::move(ranges);
+  selectedByte        = bytes.isEmpty()
+                            ? 0
+                            : std::min(selectedByte, static_cast<std::size_t>(bytes.size()) - 1);
+  highHexDigitEntered = false;
+  undoHistory->clear();
+  hexView->dataChanged(false);
+  refreshInspectors();
+  refreshOffset();
+}
+
+void BinaryEditor::setReadOnly(const bool enabled)
+{
+  readOnly = enabled;
+  for (auto& inspector : inspectors)
+    inspector.edit->setReadOnly(enabled);
+}
+
+bool BinaryEditor::isByteHighlighted(const std::size_t offset) const
+{
+  const auto next = std::upper_bound(
+      highlightedBytes.begin(), highlightedBytes.end(), offset,
+      [](std::size_t byte, const ByteRange& range) { return byte < range.begin; });
+  return next != highlightedBytes.begin() && offset < std::prev(next)->end;
+}
+
+bool BinaryEditor::byteIsKnown(const std::size_t offset) const
+{
+  return !logicStates || logicStates->slice(offset * 8, 8).isBinary();
+}
+
+QString BinaryEditor::hexByteText(const std::size_t offset) const
+{
+  const auto byte = static_cast<unsigned char>(bytes.at(static_cast<qsizetype>(offset)));
+  auto       text = QStringLiteral("%1").arg(byte, 2, 16, QLatin1Char('0')).toUpper();
+  if (logicStates) {
+    for (std::size_t nibble = 0; nibble < 2; ++nibble) {
+      const auto states = logicStates->slice(offset * 8 + nibble * 4, 4);
+      if (!states.isBinary())
+        text[static_cast<qsizetype>(1 - nibble)] =
+            std::ranges::all_of(
+                states,
+                [](auto state) { return state == SILICON::core::State::HIGH_IMPEDANCE; })
+                ? QLatin1Char('Z')
+                : QLatin1Char('X');
+    }
+  }
+  return text;
 }
 
 bool BinaryEditor::setByteOffset(const std::size_t offset)
@@ -485,6 +588,8 @@ std::optional<std::uint64_t> BinaryEditor::readValue(const std::size_t bitWidth)
 {
   if (!canReadValue(bitWidth))
     return std::nullopt;
+  if (logicStates && !logicStates->slice(selectedByte * 8, bitWidth).isBinary())
+    return std::nullopt;
 
   std::uint64_t result = 0;
   for (std::size_t byteIndex = 0; byteIndex < bitWidth / 8; ++byteIndex) {
@@ -498,7 +603,7 @@ std::optional<std::uint64_t> BinaryEditor::readValue(const std::size_t bitWidth)
 bool BinaryEditor::overwriteValue(const std::uint64_t value, const std::size_t bitWidth,
                                   const QString& undoText)
 {
-  if (!canReadValue(bitWidth))
+  if (readOnly || !canReadValue(bitWidth))
     return false;
   std::vector<unsigned> nibbles;
   nibbles.reserve(bitWidth / 4);
@@ -515,7 +620,7 @@ bool BinaryEditor::overwriteValue(const std::uint64_t value, const std::size_t b
 
 bool BinaryEditor::overwriteHexDigit(const unsigned digit)
 {
-  if (digit > 0x0f || bytes.isEmpty())
+  if (readOnly || digit > 0x0f || bytes.isEmpty())
     return false;
   const bool enteringLowDigit = highHexDigitEntered;
   const auto editOffset       = selectedByte * 2 + (enteringLowDigit ? 1 : 0);
@@ -565,6 +670,9 @@ void BinaryEditor::applyNibbles(const std::size_t            offset,
     else
       byte = static_cast<unsigned char>((byte & 0xf0U) | values[index]);
     bytes[byteIndex] = static_cast<char>(byte);
+    if (logicStates)
+      logicStates->replace(nibbleOffset * 4,
+                           SILICON::core::busValueFromInteger(values[index], 4));
   }
   updateEditorState();
 }
@@ -584,7 +692,7 @@ void BinaryEditor::pushNibbleEdit(const std::size_t offset, std::vector<unsigned
 
 void BinaryEditor::commitInspector(Inspector& inspector)
 {
-  if (!inspector.edit->isEnabled() || !inspector.edit->isModified())
+  if (readOnly || !inspector.edit->isEnabled() || !inspector.edit->isModified())
     return;
   const auto parsed = SILICON::core::parseInteger(inspector.edit->text().toStdString(),
                                                   inspector.format, inspector.width);
@@ -603,17 +711,36 @@ void BinaryEditor::commitInspector(Inspector& inspector)
 void BinaryEditor::refreshInspectors()
 {
   for (auto& inspector : inspectors) {
-    const auto value = readValue(inspector.width);
-    inspector.edit->setEnabled(value.has_value());
+    const auto value     = readValue(inspector.width);
+    const bool available = canReadValue(inspector.width);
+    inspector.edit->setEnabled(available);
     inspector.edit->setToolTip({});
     auto text = value ? QString::fromStdString(SILICON::core::formatInteger(
                             *value, inspector.format, inspector.width))
                       : QString();
+    if (available && !value && logicStates) {
+      text = inspector.format == SILICON::core::BusValueFormat::Bin
+                 ? QString::fromStdString(SILICON::core::formatValue(
+                       logicStates->slice(selectedByte * 8, inspector.width),
+                       SILICON::core::BusValueFormat::Raw))
+                 : tr("Unknown");
+    }
     if (value && inspector.format == SILICON::core::BusValueFormat::Hex)
       text = text.rightJustified(static_cast<int>((inspector.width + 3) / 4),
                                  QLatin1Char('0'));
     inspector.edit->setText(text);
     inspector.edit->setModified(false);
+  }
+  refreshInspectorColors();
+}
+
+void BinaryEditor::refreshInspectorColors()
+{
+  for (auto& inspector : inspectors) {
+    auto colors = palette();
+    if (canReadValue(inspector.width) && !readValue(inspector.width))
+      colors.setColor(QPalette::Text, ThemeEngine::getColor(theme::ColorToken::Violet));
+    inspector.edit->setPalette(colors);
   }
 }
 
