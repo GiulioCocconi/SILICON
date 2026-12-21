@@ -76,21 +76,25 @@ SubcircuitDefinition parseCircuitDocument(const std::string_view   contents,
                                           const ComponentRegistry& registry,
                                           const CircuitResolver*   resolver)
 {
-  auto circuit = deserializeCircuitDocument(contents, registry, resolver);
-  auto inputs  = circuit.getInputPorts();
-  auto outputs = circuit.getOutputPorts();
+  auto circuit        = deserializeCircuitDocument(contents, registry, resolver);
+  auto inputs         = circuit.getInputPorts();
+  auto outputs        = circuit.getOutputPorts();
+  auto sourceVertices = circuit.getComponentToVertex();
 
   std::vector<Component_ptr> boundaryComponents;
   for (const auto& [component, _vertex] : circuit.getComponentToVertex()) {
     if (component && component->metadata().portRole != PortRole::None)
       boundaryComponents.push_back(circuit.getComponentByVertexId(_vertex));
   }
-  for (const auto& component : boundaryComponents)
+  for (const auto& component : boundaryComponents) {
+    sourceVertices.erase(component.get());
     circuit.removeComponent(component);
+  }
 
-  return {.circuit = std::move(circuit),
-          .inputs  = std::move(inputs),
-          .outputs = std::move(outputs)};
+  return {.circuit        = std::move(circuit),
+          .inputs         = std::move(inputs),
+          .outputs        = std::move(outputs),
+          .sourceVertices = std::move(sourceVertices)};
 }
 
 }  // namespace SILICON::core

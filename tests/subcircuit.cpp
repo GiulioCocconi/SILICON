@@ -535,7 +535,7 @@ TEST_F(SubcircuitTest, ElaboratesPrimitiveCircuitWithoutHierarchy)
 
   SILICON::simulation::CircuitElaborator elaborator(ComponentRegistry::instance(),
                                                     &resolver);
-  auto                                   runtime = elaborator.elaborate(source);
+  auto                                   runtime = elaborator.elaborate(source).circuit;
 
   ASSERT_EQ(source.getComponentToVertex().size(), 1);
   ASSERT_EQ(runtime->getComponentToVertex().size(), 1);
@@ -544,6 +544,77 @@ TEST_F(SubcircuitTest, ElaboratesPrimitiveCircuitWithoutHierarchy)
   EXPECT_NE(runtimeComponent, gate.get());
   EXPECT_EQ(runtimeComponent->getInputs()[0][0], input);
   EXPECT_EQ(runtimeComponent->getOutputs()[0][0], output);
+}
+
+TEST_F(SubcircuitTest,
+       RuntimeIdentitiesPreserveNestedSourceVerticesAndIsolateRamInstances)
+{
+  auto ram = std::make_shared<Memory>();
+  ram->setProperty("type", std::string("RAM"));
+  ram->setProperty("initialization", std::string(Memory::Zero));
+  auto boundary = std::make_shared<DummyInputComponent>();
+  boundary->setOutput(0, ram->inputBuses()[0]);
+  // Removing the boundary changes the RAM's graph vertex from 1 to 0.
+  Circuit leaf(std::vector<Component_ptr>{boundary, ram}, false);
+  project.upsertDocument(subcircuitDocument("leaf", leaf.serialize()));
+
+  auto nested = std::make_shared<SubcircuitComponent>(&resolver);
+  nested->setProperty("slug", std::string("leaf"));
+  auto outerBoundary = std::make_shared<DummyInputComponent>();
+  outerBoundary->setOutput(0, nested->inputBuses()[0]);
+  Circuit wrapper(std::vector<Component_ptr>{outerBoundary, nested}, false);
+  project.upsertDocument(subcircuitDocument("wrapper", wrapper.serialize()));
+
+  auto first  = std::make_shared<SubcircuitComponent>(&resolver);
+  auto second = std::make_shared<SubcircuitComponent>(&resolver);
+  first->setProperty("slug", std::string("wrapper"));
+  second->setProperty("slug", std::string("wrapper"));
+  auto source =
+      std::make_shared<Circuit>(std::vector<Component_ptr>{ram, first, second}, false);
+  const auto               saved = source->serialize();
+  const RuntimeComponentId rootId{{0}}, firstId{{1, 1, 1}}, secondId{{2, 1, 1}};
+  Session                  session(source, {}, &resolver);
+  ASSERT_EQ(session.runtimeComponents().size(), 3);
+  EXPECT_EQ(session.runtimeComponentId(ram.get()), rootId);
+  EXPECT_FALSE(session.runtimeComponentId(first.get()));
+  EXPECT_FALSE(session.runtimeComponentId(boundary.get()));
+  EXPECT_EQ(session.runtimeComponent(ram.get()), session.runtimeComponent(rootId));
+  EXPECT_EQ(session.runtimeComponent(RuntimeComponentId{{1, 0, 0}}), nullptr);
+  EXPECT_EQ(session.runtimeComponents().at(firstId).hierarchicalName,
+            "wrapper[1] / leaf[1] / Memory[1]");
+  EXPECT_EQ(session.runtimeComponents().at(secondId).hierarchicalName,
+            "wrapper[2] / leaf[1] / Memory[1]");
+
+  const auto firstRam =
+      std::dynamic_pointer_cast<const Memory>(session.runtimeComponent(firstId));
+  const auto secondRam =
+      std::dynamic_pointer_cast<const Memory>(session.runtimeComponent(secondId));
+  ASSERT_NE(firstRam, nullptr);
+  ASSERT_NE(secondRam, nullptr);
+  EXPECT_NE(firstRam, secondRam);
+  const auto set = [&](Memory::WriteInputs port, uint64_t value) {
+    const auto bus = firstRam->inputBuses()[firstRam->writeInputIndex(port)];
+    EXPECT_EQ(session.setBus(bus, valueFor(bus, value)), Simulator::RunResult::Completed);
+  };
+  set(Memory::WriteInputs::Clock, 0);
+  set(Memory::WriteInputs::Address, 1);
+  set(Memory::WriteInputs::Data, 0xA5);
+  set(Memory::WriteInputs::Enable, 0xFF);
+  set(Memory::WriteInputs::Clock, 1);
+  EXPECT_EQ(firstRam->contentsSnapshot(), valueFor(16, 0xA500));
+  EXPECT_EQ(secondRam->contentsSnapshot(), valueFor(16, 0));
+  EXPECT_EQ(ram->contentsSnapshot(), valueFor(16, 0));
+  EXPECT_EQ(source->serialize(), saved);
+
+  // A resolver reparses definitions on every call. Identity must survive those
+  // temporary source objects and must not depend on newly allocated clone pointers.
+  const auto rebuilt = CircuitElaborator(registry, &resolver).elaborate(*source);
+  ASSERT_EQ(rebuilt.components.size(), 3);
+  for (const auto& [id, runtime] : session.runtimeComponents()) {
+    ASSERT_TRUE(rebuilt.components.contains(id));
+    EXPECT_EQ(rebuilt.components.at(id).hierarchicalName, runtime.hierarchicalName);
+    EXPECT_NE(rebuilt.components.at(id).component, runtime.component);
+  }
 }
 
 TEST_F(SubcircuitTest, RuntimeElaborationLeavesSavedCircuitUnchanged)
@@ -567,7 +638,7 @@ TEST_F(SubcircuitTest, RuntimeElaborationLeavesSavedCircuitUnchanged)
   auto circuit = Circuit::deserialize(json, ComponentRegistry::instance(), &resolver);
   SILICON::simulation::CircuitElaborator elaborator(ComponentRegistry::instance(),
                                                     &resolver);
-  auto                                   elaborated = elaborator.elaborate(circuit);
+  auto elaborated = elaborator.elaborate(circuit).circuit;
 
   const auto savedJson = nlohmann::json::parse(circuit.serialize());
   ASSERT_EQ(savedJson["components"].size(), 1);
@@ -643,7 +714,7 @@ TEST_F(SubcircuitTest, ClonesInternalWiresForEverySubcircuitInstance)
   Circuit                                source(Component_set{first, second}, false);
   SILICON::simulation::CircuitElaborator elaborator(ComponentRegistry::instance(),
                                                     &resolver);
-  auto                                   runtime = elaborator.elaborate(source);
+  auto                                   runtime = elaborator.elaborate(source).circuit;
 
   const std::set<const Wire*> interfaceWires{firstInput.get(), firstOutput.get(),
                                              secondInput.get(), secondOutput.get()};
@@ -922,7 +993,7 @@ TEST_F(SubcircuitTest, HydratesRomSnapshotsInNestedResolvedDefinitions)
   Circuit source(root, false);
 
   CircuitElaborator elaborator(registry, &resolver);
-  auto              runtime = elaborator.elaborate(source);
+  auto              runtime = elaborator.elaborate(source).circuit;
 
   ASSERT_EQ(runtime->getComponentToVertex().size(), 1);
   const auto rom = std::dynamic_pointer_cast<Memory>(runtime->getComponentByVertexId(0));
@@ -1061,7 +1132,7 @@ TEST_F(SubcircuitTest, ElaboratesMultipleGraphicalSubcircuits)
   auto source = std::make_shared<Circuit>(Component_set{graphical, inverter}, false);
   SILICON::simulation::CircuitElaborator elaborator(ComponentRegistry::instance(),
                                                     &resolver);
-  auto                                   runtime = elaborator.elaborate(*source);
+  auto                                   runtime = elaborator.elaborate(*source).circuit;
 
   std::size_t andCount = 0;
   std::size_t notCount = 0;

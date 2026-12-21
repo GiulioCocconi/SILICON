@@ -17,7 +17,11 @@
 
 #pragma once
 
+#include <compare>
+#include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <core/circuit.hpp>
 
@@ -30,6 +34,27 @@ namespace SILICON::simulation {
 using namespace SILICON::core;
 
 namespace core = SILICON::core;
+
+/** Source vertices from the root through each instance to a primitive. Identity is
+ * scoped to a fixed source snapshot, independent of pointers and display names. */
+struct RuntimeComponentId {
+  std::vector<VertexDescriptor> path;
+  auto                          operator<=>(const RuntimeComponentId&) const = default;
+};
+
+/** Debugger metadata for one elaborated primitive, including nested instances. */
+struct RuntimeComponent {
+  std::string                      hierarchicalName;
+  std::shared_ptr<const Component> component;
+};
+
+using RuntimeComponents = std::map<RuntimeComponentId, RuntimeComponent>;
+
+/** Runtime topology and its source correspondence are produced together. */
+struct ElaboratedCircuit {
+  std::shared_ptr<Circuit> circuit;
+  RuntimeComponents        components;
+};
 
 /**
  * @brief Converts source designs into simulator-ready runtime circuits.
@@ -66,11 +91,12 @@ public:
    * @brief Builds a simulator-ready runtime circuit from a source design.
    *
    * @param sourceCircuit Editable/source circuit to elaborate.
-   * @return New runtime circuit containing simulator-executable components.
+   * @return Runtime circuit and identities for all primitive instances. Paths use
+   * source vertices, preserving document vertices when boundary I/O is stripped.
    * @throws std::runtime_error if a component type, subcircuit target, or recursive
    * subcircuit dependency cannot be resolved.
    */
-  [[nodiscard]] std::shared_ptr<Circuit> elaborate(const Circuit& sourceCircuit) const;
+  [[nodiscard]] ElaboratedCircuit elaborate(const Circuit& sourceCircuit) const;
 
 private:
   const core::ComponentRegistry& registry;

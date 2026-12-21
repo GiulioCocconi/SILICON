@@ -32,12 +32,15 @@ using namespace SILICON::waveform::fst;
 Session::Session(std::shared_ptr<Circuit>              sourceCircuit,
                  Simulator::CancellationCheck          isCancelled,
                  const SILICON::core::CircuitResolver* resolver, const ExecutionMode mode)
+  : sourceCircuit(std::move(sourceCircuit))
 {
-  if (!sourceCircuit)
+  if (!this->sourceCircuit)
     throw std::invalid_argument("Session requires a valid Circuit pointer");
 
   CircuitElaborator elaborator(ComponentRegistry::instance(), resolver);
-  auto              runtime = elaborator.elaborate(*sourceCircuit);
+  auto              elaborated = elaborator.elaborate(*this->sourceCircuit);
+  auto              runtime    = std::move(elaborated.circuit);
+  components                   = std::move(elaborated.components);
   if (mode == ExecutionMode::RunToSettle) {
     for (const auto& [component, vertex] : runtime->getComponentToVertex()) {
       if (component->isAutonomous())
@@ -132,6 +135,34 @@ std::optional<uint64_t> Session::nextEventTime()
 uint64_t Session::getCurrentTime() const
 {
   return runtimeSimulator->getCurrentTime();
+}
+
+const RuntimeComponents& Session::runtimeComponents() const
+{
+  return components;
+}
+
+std::shared_ptr<const Component>
+Session::runtimeComponent(const RuntimeComponentId& id) const
+{
+  const auto found = components.find(id);
+  return found == components.end() ? nullptr : found->second.component;
+}
+
+std::optional<RuntimeComponentId>
+Session::runtimeComponentId(const Component* source) const
+{
+  const auto vertex = sourceCircuit->getVertexId(source);
+  if (!vertex)
+    return std::nullopt;
+  RuntimeComponentId id{{*vertex}};
+  return components.contains(id) ? std::optional(id) : std::nullopt;
+}
+
+std::shared_ptr<const Component> Session::runtimeComponent(const Component* source) const
+{
+  const auto id = runtimeComponentId(source);
+  return id ? runtimeComponent(*id) : nullptr;
 }
 
 }  // namespace SILICON::simulation

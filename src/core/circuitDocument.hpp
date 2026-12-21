@@ -40,6 +40,9 @@ struct SubcircuitDefinition {
   Circuit                  circuit;
   std::vector<CircuitPort> inputs;
   std::vector<CircuitPort> outputs;
+  /** Original document vertices, before boundary stripping reindexes the graph.
+   * Keys borrow components owned by circuit. Empty for programmatic definitions. */
+  std::unordered_map<const Component*, VertexDescriptor> sourceVertices = {};
 };
 
 /**

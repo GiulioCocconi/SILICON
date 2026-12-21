@@ -716,7 +716,7 @@ TEST(YosysToolTest, VerilogConversionNamesParameterizedModulesAndPreservesRefere
   ASSERT_TRUE(input);
   ASSERT_TRUE(output);
   CircuitElaborator elaborator(registry, &resolver);
-  const auto        runtime = elaborator.elaborate(*circuit);
+  const auto        runtime = elaborator.elaborate(*circuit).circuit;
   for (unsigned int a : {0u, 1u, 15u, 128u, 255u}) {
     input->setBusValue(valueFor(8, a));
     Simulator simulator(runtime);
@@ -808,7 +808,7 @@ TEST(YosysToolTest, VerilogConversionPreservesHierarchyWithUnusedOutputs)
     ASSERT_TRUE(input);
     ASSERT_TRUE(output);
     CircuitElaborator elaborator(registry, &resolver);
-    auto              runtime = elaborator.elaborate(*circuit);
+    auto              runtime = elaborator.elaborate(*circuit).circuit;
     for (unsigned int a = 0; a < 16; ++a) {
       input->setBusValue(valueFor(4, a));
       Simulator simulator(runtime);

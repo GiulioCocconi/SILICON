@@ -52,7 +52,7 @@ std::shared_ptr<Circuit> nativeRoundTrip(const Circuit& circuit)
   ComponentRegistry registry;
   registerAllComponents(registry);
   const auto restored = Circuit::deserialize(circuit.serialize(), registry);
-  return CircuitElaborator(registry).elaborate(restored);
+  return CircuitElaborator(registry).elaborate(restored).circuit;
 }
 
 void setMuxData(const std::shared_ptr<Circuit>& circuit)
