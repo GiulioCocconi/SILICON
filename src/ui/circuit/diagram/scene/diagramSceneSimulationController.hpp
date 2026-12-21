@@ -34,6 +34,7 @@
 
 #include <QList>
 #include <QPair>
+#include <QPointer>
 #include <QStringList>
 
 #include <chrono>
@@ -53,6 +54,7 @@ using namespace SILICON::waveform;
 using namespace SILICON::waveform::fst;
 
 class DiagramScene;
+class MemoryInspectorDialog;
 
 /**
  * @class DiagramSceneSimulationController
@@ -114,6 +116,10 @@ public:
    * @brief Refreshes the visual state of all graphical outputs from bus values.
    */
   void refreshGraphicalOutputs();
+  /** Open the simulation debugger, optionally selecting a root schematic memory. */
+  void openMemoryInspector(const Component_ptr& source = {});
+  /** Refresh open memory inspectors while the runtime worker is idle. */
+  void refreshMemoryInspectors();
 
   /**
    * @brief Clears waveform state after the scene has been fully emptied.
@@ -202,6 +208,8 @@ private:
 
   /** @brief Runtime simulation session active only during simulation mode */
   std::unique_ptr<SILICON::simulation::Session> simulator;
+  QPointer<MemoryInspectorDialog>               memoryInspector;
+  std::weak_ptr<const Component>                pendingMemorySelection;
 
   /** @brief Optional output file used for live FST tracing */
   std::optional<std::string> fstTraceFile;

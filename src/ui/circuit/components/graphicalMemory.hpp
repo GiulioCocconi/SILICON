@@ -44,6 +44,7 @@ public:
   void setDocumentStore(const SILICON::project::DocumentStore* documents);
 
 protected:
+  void mousePressEvent(QGraphicsSceneMouseEvent* event) override;
   void mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event) override;
 
 private:

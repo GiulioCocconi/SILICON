@@ -29,7 +29,9 @@
 #include <vector>
 
 #include <QCursor>
+#include <QGraphicsSceneContextMenuEvent>
 #include <QLineF>
+#include <QMenu>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QScopedValueRollback>
@@ -1712,6 +1714,24 @@ void DiagramScene::simulateEditedWaveform(const qulonglong    duration,
                                           std::vector<Sample> inputSnapshots)
 {
   simulationController->simulateEditedWaveform(duration, std::move(inputSnapshots));
+}
+
+void DiagramScene::openMemoryInspector(const Component_ptr& source)
+{
+  if (getInteractionMode() == InteractionMode::SIMULATION_MODE)
+    simulationController->openMemoryInspector(source);
+}
+
+void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
+{
+  if (getInteractionMode() != InteractionMode::SIMULATION_MODE) {
+    QGraphicsScene::contextMenuEvent(event);
+    return;
+  }
+  QMenu menu;
+  menu.addAction(tr("Inspect memories..."), this, [this] { openMemoryInspector(); });
+  menu.exec(event->screenPos());
+  event->accept();
 }
 
 namespace {

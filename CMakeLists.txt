@@ -165,6 +165,7 @@ set(UI_SOURCE_FILES
         ${src_dir}/ui/circuit/components/graphicalFlipFlops.cpp
         ${src_dir}/ui/circuit/components/graphicalRegister.cpp
         ${src_dir}/ui/circuit/components/graphicalMemory.cpp
+        ${src_dir}/ui/circuit/components/memoryInspectorDialog.cpp
         ${src_dir}/ui/circuit/components/subcircuit/componentShapeEditor.cpp
         ${src_dir}/ui/circuit/components/subcircuit/graphicalSubcircuit.cpp
         ${src_dir}/ui/circuit/components/subcircuit/metadata.cpp
