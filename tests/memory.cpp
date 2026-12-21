@@ -702,6 +702,73 @@ struct RamFixture {
 
 }  // namespace
 
+TEST(RAMTest, InspectionTracksLatestEnabledWriteAndPreservesUnknownBits)
+{
+  RamFixture f(10, 3, {0xA5, 0x3C});
+  EXPECT_TRUE(f.ram->lastWrittenAddresses().empty());
+  EXPECT_EQ(f.ram->contentsSnapshot().slice(0, 16), valueFor(16, 0x3CA5));
+  BusValue data{State::HIGH, State::LOW, State::UNKNOWN, State::HIGH_IMPEDANCE,
+                State::HIGH, State::LOW, State::HIGH,    State::LOW,
+                State::HIGH, State::HIGH};
+  f.set(Memory::WriteInputs::Address, 1);
+  f.set(Memory::WriteInputs::Data, data);
+  f.set(Memory::WriteInputs::Enable, 0x3FF);
+  f.pulse();
+  const auto snapshot = f.ram->contentsSnapshot();
+  auto       expected = data;
+  expected[3]         = State::UNKNOWN;
+  EXPECT_EQ(snapshot.size(), 30);
+  EXPECT_EQ(snapshot.slice(10, 10), expected);
+  EXPECT_EQ(f.ram->lastWrittenAddresses(), (std::vector<std::size_t>{1}));
+
+  const auto revision = f.ram->inspectionRevision();
+  f.pulse();  // A repeated write is still the latest writing action.
+  EXPECT_GT(f.ram->inspectionRevision(), revision);
+  f.set(Memory::WriteInputs::Address, 0);
+  f.set(Memory::WriteInputs::Enable, 0);
+  f.pulse();
+  EXPECT_EQ(f.ram->lastWrittenAddresses(), (std::vector<std::size_t>{1}));
+  EXPECT_EQ(f.ram->contentsSnapshot(), snapshot);
+
+  f.set(Memory::WriteInputs::Address, 3);  // Beyond the explicit depth.
+  f.set(Memory::WriteInputs::Enable, 0x3FF);
+  f.pulse();
+  EXPECT_EQ(f.ram->lastWrittenAddresses(), (std::vector<std::size_t>{1}));
+  f.set(Memory::WriteInputs::Address, BusValue(2, State::UNKNOWN));
+  f.pulse();
+  EXPECT_EQ(f.ram->lastWrittenAddresses(), (std::vector<std::size_t>{0, 1, 2}));
+
+  f.ram->setProperty("initialization", std::string(Memory::Zero));
+  EXPECT_TRUE(f.ram->lastWrittenAddresses().empty());
+  EXPECT_EQ(f.ram->contentsSnapshot(), BusValue(30, State::LOW));
+}
+
+TEST(MemoryTest, SessionInspectionUsesRuntimeCloneAndLeavesInitializationUnchanged)
+{
+  registerAllComponents(ComponentRegistry::instance());
+  auto source = configuredRam();
+  source->setBinaryDocument("initial", binarySnapshot({0x12, 0x34}));
+  auto       circuit = std::make_shared<Circuit>(Component_set{source}, false);
+  Session    session(circuit);
+  const auto runtime =
+      std::dynamic_pointer_cast<const Memory>(session.runtimeComponent(source.get()));
+  ASSERT_NE(runtime, nullptr);
+  ASSERT_NE(runtime.get(), source.get());
+  const auto set = [&](Memory::WriteInputs input, std::uint64_t value) {
+    auto bus = source->inputBuses()[source->writeInputIndex(input)];
+    EXPECT_EQ(session.setBus(bus, valueFor(bus, value)), Simulator::RunResult::Completed);
+  };
+  set(Memory::WriteInputs::Clock, 0);
+  set(Memory::WriteInputs::Address, 1);
+  set(Memory::WriteInputs::Data, 0xAB);
+  set(Memory::WriteInputs::Enable, 0xFF);
+  set(Memory::WriteInputs::Clock, 1);
+  EXPECT_EQ(runtime->contentsSnapshot(), valueFor(16, 0xAB12));
+  EXPECT_EQ(runtime->lastWrittenAddresses(), (std::vector<std::size_t>{1}));
+  EXPECT_EQ(source->contentsSnapshot(), valueFor(16, 0x3412));
+  EXPECT_TRUE(source->lastWrittenAddresses().empty());
+}
+
 TEST(RAMTest, PackedWideCellsPreserveImagesMasksAndAdjacentCells)
 {
   for (const int width : {63, 65, 129}) {
@@ -731,7 +798,8 @@ TEST(RAMTest, PackedWideCellsPreserveImagesMasksAndAdjacentCells)
       f.pulse();
       for (std::size_t bit = 0; bit < data.size(); ++bit)
         if (mask[bit] == State::HIGH)
-          reference[address][bit] = data[bit];
+          reference[address][bit] =
+              data[bit] == State::HIGH_IMPEDANCE ? State::UNKNOWN : data[bit];
       for (std::size_t candidate = 0; candidate < 3; ++candidate) {
         f.set(0, candidate);
         EXPECT_EQ(f.output().getCurrentValue(), reference[candidate]);
@@ -916,7 +984,7 @@ TEST(RAMTest, WritesOnlyOnClockEdgesAndDoesNotResetDuringFullEvaluation)
   EXPECT_EQ(f.output().getCurrentValue(), valueFor(8, 0x34));
 }
 
-TEST(RAMTest, UnknownMasksAndDataPreserveFourStates)
+TEST(RAMTest, UnknownMasksMergeDataAndHighImpedanceIsStoredAsUnknown)
 {
   RamFixture f(4, 1, {0x05});
   f.set(Memory::WriteInputs::Data,
@@ -924,14 +992,37 @@ TEST(RAMTest, UnknownMasksAndDataPreserveFourStates)
   f.set(Memory::WriteInputs::Enable,
         BusValue{State::UNKNOWN, State::UNKNOWN, State::HIGH, State::HIGH});
   f.pulse();
-  EXPECT_EQ(
-      f.output().getCurrentValue(),
-      (BusValue{State::HIGH, State::UNKNOWN, State::UNKNOWN, State::HIGH_IMPEDANCE}));
+  EXPECT_EQ(f.output().getCurrentValue(),
+            (BusValue{State::HIGH, State::UNKNOWN, State::UNKNOWN, State::UNKNOWN}));
   f.set(Memory::WriteInputs::Data, 0);
   f.set(Memory::WriteInputs::Enable,
         BusValue{State::HIGH_IMPEDANCE, State::LOW, State::LOW, State::LOW});
   f.pulse();
   EXPECT_EQ(f.output().getCurrentValue()[0], State::UNKNOWN);
+}
+
+TEST(RAMTest, HighImpedanceDataRespectsWriteMasksAndNeverEntersStorage)
+{
+  RamFixture f(4, 2, {0x05});
+  f.set(Memory::WriteInputs::Data, BusValue(4, State::HIGH_IMPEDANCE));
+  f.set(Memory::WriteInputs::Enable,
+        BusValue{State::LOW, State::HIGH, State::UNKNOWN, State::HIGH_IMPEDANCE});
+  EXPECT_EQ(f.output().getCurrentValue(), valueFor(4, 0x5));
+  f.pulse();
+  const BusValue expected{State::HIGH, State::UNKNOWN, State::UNKNOWN, State::UNKNOWN};
+  EXPECT_EQ(f.output().getCurrentValue(), expected);
+  EXPECT_EQ(f.ram->contentsSnapshot().slice(0, 4), expected);
+  EXPECT_FALSE(f.ram->contentsSnapshot().hasHighImpedance());
+  EXPECT_EQ(f.input(Memory::WriteInputs::Data).getCurrentValue(),
+            BusValue(4, State::HIGH_IMPEDANCE));
+  f.set(0, 1);
+  EXPECT_EQ(f.output().getCurrentValue(), valueFor(4, 0));
+
+  f.set(Memory::WriteInputs::Data, 0xA);
+  f.set(Memory::WriteInputs::Enable, 0xF);
+  f.pulse();
+  f.set(0, 0);
+  EXPECT_EQ(f.output().getCurrentValue(), valueFor(4, 0xA));
 }
 
 TEST(RAMTest, UnknownWriteAddressOnlyAffectsPossibleWordsAndEnabledBits)
@@ -1203,15 +1294,19 @@ TEST(RAMTest, CancellationRestoresAllPlanesOfAnUnalignedWideCell)
     set(ram->writeInputIndex(Memory::WriteInputs::Enable), BusValue(width, State::LOW));
     const auto clock = ram->writeInputIndex(Memory::WriteInputs::Clock);
     set(clock, BusValue{State::LOW});
-    BusValue             mixed(width);
+    BusValue             mixed(width), expected(width);
     constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
                                 State::HIGH_IMPEDANCE};
-    for (std::size_t bit = 0; bit < mixed.size(); ++bit)
-      mixed[bit] = states[bit % states.size()];
+    constexpr std::array storedStates{State::LOW, State::HIGH, State::UNKNOWN,
+                                      State::UNKNOWN};
+    for (std::size_t bit = 0; bit < mixed.size(); ++bit) {
+      mixed[bit]    = states[bit % states.size()];
+      expected[bit] = storedStates[bit % storedStates.size()];
+    }
     set(ram->writeInputIndex(Memory::WriteInputs::Data), mixed);
     set(ram->writeInputIndex(Memory::WriteInputs::Enable), BusValue(width, State::HIGH));
     set(clock, BusValue{State::HIGH});
-    EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), mixed);
+    EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), expected);
     set(clock, BusValue{State::LOW});
     set(ram->writeInputIndex(Memory::WriteInputs::Data), BusValue(width, State::HIGH));
     bool cancel      = false;
@@ -1220,12 +1315,12 @@ TEST(RAMTest, CancellationRestoresAllPlanesOfAnUnalignedWideCell)
                          [&] { return cancel; }),
               Simulator::RunResult::Cancelled);
     observer->cancel = nullptr;
-    EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), mixed);
+    EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), expected);
     set(clock, BusValue{State::LOW});
     for (std::size_t address = 0; address < 3; ++address) {
       set(0, valueFor(2, address));
       EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(),
-                address == 1 ? mixed : BusValue(width, State::LOW));
+                address == 1 ? expected : BusValue(width, State::LOW));
     }
   }
 }
@@ -1256,6 +1351,8 @@ TEST(RAMTest, StateCommitsOnlyReevaluateTheAffectedConeAndCancellationDiscardsWr
             Simulator::RunResult::Cancelled);
   observer->cancel = nullptr;
   EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), valueFor(8, 0x12));
+  EXPECT_TRUE(ram->lastWrittenAddresses().empty());
+  EXPECT_EQ(ram->contentsSnapshot().slice(0, 8), valueFor(8, 0x12));
   set(4, 0);
   set(0, 0);
   EXPECT_EQ(ram->outputBuses()[0].getCurrentValue(), valueFor(8, 0x12));
@@ -1297,13 +1394,13 @@ TEST(RAMTest, FeedbackUsesOneSamplePerClockEdge)
 TEST(RAMTest, CombinationalFeedbackCannotReplaceTheFirstSccWriteSample)
 {
   RamFixture  f(2, 1, {1});
-  const auto& read   = f.ram->outputBuses()[0];
-  const auto  data   = f.input(Memory::WriteInputs::Data);
-  const auto  clock  = f.input(Memory::WriteInputs::Clock)[0];
+  const auto& read  = f.ram->outputBuses()[0];
+  const auto  data  = f.input(Memory::WriteInputs::Data);
+  const auto  clock = f.input(Memory::WriteInputs::Clock)[0];
   // Release the fixture's external data drive before connecting feedback drivers.
   f.set(Memory::WriteInputs::Data, BusValue(2, State::HIGH_IMPEDANCE));
-  auto        invert = std::make_shared<NotGate>(read[0], data[0]);
-  auto gate = std::make_shared<AndGate>(std::vector<Wire_ptr>{read[0], clock}, data[1]);
+  auto invert = std::make_shared<NotGate>(read[0], data[0]);
+  auto gate   = std::make_shared<AndGate>(std::vector<Wire_ptr>{read[0], clock}, data[1]);
   invert->setProperty("delay", 0);
   gate->setProperty("delay", 0);
   f.circuit = std::make_shared<Circuit>(Component_set{f.ram, invert, gate}, false);
@@ -1696,7 +1793,7 @@ TEST(MemoryGeometryTest,
         EXPECT_EQ(inputs[0][bit]->getId(), memory->inputBuses()[0][bit]->getId());
       copy->refreshBinaryContents(memory->binaryContentsSnapshot());
       EXPECT_EQ(copy->inputBuses(), inputs);
-      const auto runtime = elaborator.elaborate(restored);
+      const auto runtime = elaborator.elaborate(restored).circuit;
       const auto clone =
           std::dynamic_pointer_cast<Memory>(runtime->getComponentByVertexId(0));
       EXPECT_EQ(clone->getProperties(), memory->getProperties());

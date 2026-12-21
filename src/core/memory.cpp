@@ -542,6 +542,9 @@ void Memory::reshapeBuses()
   // Release runtime storage too when switching a RAM back to ROM.
   words         = MemoryStorage();
   previousWords = std::vector<std::pair<std::size_t, BusValue>>();
+  lastWrite     = std::vector<std::size_t>();
+  previousWrite = std::vector<std::size_t>();
+  ++revision;
   setInputs(newInputs);
   setOutputs(newOutputs);
 }
@@ -570,6 +573,22 @@ BusValue Memory::readWord(const std::size_t address) const
   if (image)
     return image->word(address);
   return BusValue(static_cast<std::size_t>(configuredDataWidth()), State::UNKNOWN);
+}
+
+BusValue Memory::contentsSnapshot() const
+{
+  if (!words.empty())
+    return words.bits();
+  BusValue result(capacityBits(), State::UNKNOWN);
+  if (image)
+    for (std::size_t bit = 0; bit < image->knownBitCount(); ++bit)
+      result[bit] = image->bits()[bit] ? State::HIGH : State::LOW;
+  return result;
+}
+
+const std::vector<std::size_t>& Memory::lastWrittenAddresses() const noexcept
+{
+  return lastWrite;
 }
 
 BusValue Memory::read(const BusValue& address) const
@@ -615,15 +634,24 @@ void Memory::write(const BusValue& address, const BusValue& data, const BusValue
                    const State clockEnable)
 {
   previousWords.clear();
+  previousWrite = lastWrite;
+  if (clockEnable == State::LOW
+      || std::ranges::all_of(mask, [](State bit) { return bit == State::LOW; }))
+    return;
   std::size_t index  = 0;
   const auto  status = addressState(address, index);
   if (status == State::HIGH && index >= words.size())
     return;
-  const auto first = status == State::HIGH ? index : 0;
-  const auto end   = status == State::HIGH ? index + 1 : words.size();
+  const auto first   = status == State::HIGH ? index : 0;
+  const auto end     = status == State::HIGH ? index + 1 : words.size();
+  bool       written = false;
   for (auto word = first; word < end; ++word) {
     if (status != State::HIGH && !addressMatches(address, word))
       continue;
+    if (!written)
+      lastWrite.clear();
+    written = true;
+    lastWrite.push_back(word);
     auto value = words.read(word);
     bool saved = false;
     for (std::size_t bit = 0; bit < value.size(); ++bit) {
@@ -632,7 +660,8 @@ void Memory::write(const BusValue& address, const BusValue& data, const BusValue
       auto enable = mask[bit] && clockEnable;
       if (status == State::UNKNOWN)
         enable = enable && State::UNKNOWN;
-      const auto next = mergeWrite(value[bit], data[bit], enable);
+      const auto sampledData = SILICON::wireUtils::normalizeBinaryOrUnknown(data[bit]);
+      const auto next        = mergeWrite(value[bit], sampledData, enable);
       if (value[bit] != next && !saved) {
         previousWords.emplace_back(word, value);
         saved = true;
@@ -642,6 +671,8 @@ void Memory::write(const BusValue& address, const BusValue& data, const BusValue
     if (saved)
       words.write(word, value);
   }
+  if (written)
+    ++revision;
 }
 
 void Memory::simulate(SILICON::simulation::Simulator&     sim,
@@ -674,6 +705,8 @@ void Memory::simulate(SILICON::simulation::Simulator&     sim,
             for (auto& [address, value] : previousWords)
               words.write(address, value);
             previousWords.clear();
+            lastWrite.swap(previousWrite);
+            ++revision;
           }))
         write(address, data, mask, enable);
     }
