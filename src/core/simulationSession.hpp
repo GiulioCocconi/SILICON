@@ -21,6 +21,7 @@
 #include <span>
 #include <vector>
 
+#include <core/elaboration.hpp>
 #include <core/simulator.hpp>
 
 namespace SILICON::simulation {
@@ -127,8 +128,22 @@ public:
   [[nodiscard]] uint64_t                getCurrentTime() const;
   [[nodiscard]] std::optional<uint64_t> nextEventTime();
 
+  /** Runtime primitives with hierarchical identities. Inspect only between jobs. */
+  [[nodiscard]] const RuntimeComponents& runtimeComponents() const;
+  [[nodiscard]] std::shared_ptr<const Component>
+  runtimeComponent(const RuntimeComponentId& id) const;
+  /** Root schematic selection translated into a runtime identity. */
+  [[nodiscard]] std::optional<RuntimeComponentId>
+  runtimeComponentId(const Component* source) const;
+
+  /** Root runtime counterpart for inspection. Call only between simulation jobs. */
+  [[nodiscard]] std::shared_ptr<const Component>
+  runtimeComponent(const Component* source) const;
+
 private:
-  std::unique_ptr<Simulator> runtimeSimulator;
+  std::unique_ptr<Simulator>     runtimeSimulator;
+  std::shared_ptr<const Circuit> sourceCircuit;
+  RuntimeComponents              components;
 };
 
 }  // namespace SILICON::simulation

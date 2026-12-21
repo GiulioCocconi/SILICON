@@ -626,7 +626,7 @@ TEST(YosysMemoryTest, ExactGeometrySurvivesImportHydrationElaborationAndExport)
                             {"bin/packed", *memory->binaryContentsSnapshot()}});
       SILICON::project::ProjectCircuitResolver resolver(project, registry);
       const auto                               restored = resolver.resolve("imported");
-      const auto runtime = elaborator.elaborate(restored.circuit);
+      const auto runtime = elaborator.elaborate(restored.circuit).circuit;
       const auto clone   = findComponent<Memory>(*runtime);
       ASSERT_TRUE(clone);
       EXPECT_EQ(clone->getPropertyValue<int>("depthOverride"), depth);
@@ -701,7 +701,7 @@ TEST(YosysMemoryTest, InitializationPoliciesRoundTripWithoutLosingUnknownBits)
       auto       saved       = Circuit::deserialize(restored.serialize(), registry);
       const auto savedMemory = findComponent<Memory>(saved);
       savedMemory->refreshBinaryContents(imported->binaryContentsSnapshot());
-      const auto runtime = elaborator.elaborate(saved);
+      const auto runtime = elaborator.elaborate(saved).circuit;
       auto       exported =
           nlohmann::json::parse(SILICON::yosys::serialize(*runtime, "component_test"));
       for (const auto key : {"WIDTH", "SIZE", "ABITS", "INIT"})
