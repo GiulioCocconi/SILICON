@@ -44,7 +44,8 @@ struct RuntimeComponentId {
 
 /** Debugger metadata for one elaborated primitive, including nested instances. */
 struct RuntimeComponent {
-  std::string                      hierarchicalName;
+  /** One display label per vertex in the corresponding RuntimeComponentId. */
+  std::vector<std::string>         labels;
   std::shared_ptr<const Component> component;
 };
 

@@ -500,6 +500,7 @@ public:
    * @param inputSnapshots Input-only timestamped values ordered like waveform inputs
    */
   void simulateEditedWaveform(qulonglong duration, std::vector<Sample> inputSnapshots);
+  void openMemoryInspector(const Component_ptr& source = {});
 
   ~DiagramScene() override;
 
@@ -589,6 +590,9 @@ private:
   void exitComponentPlacingMode();
   bool enterSimulationMode();
   void exitSimulationMode();
+
+  /** @brief Opens the simulation debugger menu. */
+  void contextMenuEvent(QGraphicsSceneContextMenuEvent* event) override;
 
   /**
    * @brief Handles mouse movement for wire/component dragging.

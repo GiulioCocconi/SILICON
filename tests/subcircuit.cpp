@@ -601,10 +601,12 @@ TEST_F(SubcircuitTest,
   EXPECT_FALSE(session.runtimeComponentId(boundary.get()));
   EXPECT_EQ(session.runtimeComponent(ram.get()), session.runtimeComponent(rootId));
   EXPECT_EQ(session.runtimeComponent(RuntimeComponentId{{1, 0, 0}}), nullptr);
-  EXPECT_EQ(session.runtimeComponents().at(firstId).hierarchicalName,
-            "wrapper1[1] / bank / data[0][1] / Memory[1]");
-  EXPECT_EQ(session.runtimeComponents().at(secondId).hierarchicalName,
-            "wrapper2[2] / bank / data[0][1] / Memory[1]");
+  EXPECT_EQ(session.runtimeComponents().at(rootId).labels,
+            (std::vector<std::string>{"Memory"}));
+  EXPECT_EQ(session.runtimeComponents().at(firstId).labels,
+            (std::vector<std::string>{"wrapper1", "bank / data[0]", "Memory"}));
+  EXPECT_EQ(session.runtimeComponents().at(secondId).labels,
+            (std::vector<std::string>{"wrapper2", "bank / data[0]", "Memory"}));
 
   const auto firstRam =
       std::dynamic_pointer_cast<const Memory>(session.runtimeComponent(firstId));
@@ -633,7 +635,7 @@ TEST_F(SubcircuitTest,
   ASSERT_EQ(rebuilt.components.size(), 3);
   for (const auto& [id, runtime] : session.runtimeComponents()) {
     ASSERT_TRUE(rebuilt.components.contains(id));
-    EXPECT_EQ(rebuilt.components.at(id).hierarchicalName, runtime.hierarchicalName);
+    EXPECT_EQ(rebuilt.components.at(id).labels, runtime.labels);
     EXPECT_NE(rebuilt.components.at(id).component, runtime.component);
   }
 }

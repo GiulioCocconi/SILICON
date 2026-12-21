@@ -40,6 +40,7 @@
 #include <logging/logger.hpp>
 #include <ui/circuit/components/graphicalIO.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
+#include <ui/circuit/components/memoryInspectorDialog.hpp>
 #include <ui/circuit/diagram/enums.hpp>
 #include <ui/circuit/diagram/graphicalWire.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
@@ -133,6 +134,7 @@ DiagramSceneSimulationController::~DiagramSceneSimulationController()
   liveEnabled = false;
   liveTimer->stop();
   cancelAndWait();
+  delete memoryInspector.data();
   delete liveTimer;
 }
 
@@ -223,6 +225,8 @@ void DiagramSceneSimulationController::exitSimulationMode()
   liveTimer->stop();
   cancelAndWait();
   waveformEditing = false;
+  delete memoryInspector.data();
+  pendingMemorySelection.reset();
 
   for (auto* item : scene.items()) {
     if (auto* io = category_cast<GraphicalIO>(item, ItemCategory::IO)) {
@@ -311,6 +315,7 @@ bool DiagramSceneSimulationController::isFstTracingEnabled() const
 
 void DiagramSceneSimulationController::refreshGraphicalOutputs()
 {
+  refreshMemoryInspectors();
   for (auto* item : scene.items()) {
     if (auto* clock = dynamic_cast<GraphicalClock*>(item)) {
       const auto component = clock->getComponent();
@@ -358,6 +363,43 @@ void DiagramSceneSimulationController::refreshGraphicalOutputs()
       busOut->setBusState(busOut->getComponent()->getInputs()[0]);
     }
   }
+}
+
+void DiagramSceneSimulationController::openMemoryInspector(const Component_ptr& source)
+{
+  if (!memoryInspector) {
+    auto* parent    = scene.views().isEmpty() ? nullptr : scene.views().first()->window();
+    memoryInspector = new MemoryInspectorDialog(parent);
+    memoryInspector->onMemorySelected = [this] { refreshMemoryInspectors(); };
+  }
+  if (source)
+    pendingMemorySelection = source;
+  memoryInspector->show();
+  memoryInspector->raise();
+  memoryInspector->activateWindow();
+  refreshMemoryInspectors();
+}
+
+void DiagramSceneSimulationController::refreshMemoryInspectors()
+{
+  // finishJob() also publishes inspections while its GUI finalization is in progress.
+  if (!jobFinished || !simulator || !memoryInspector || !memoryInspector->isVisible())
+    return;
+
+  std::vector<MemoryInspectorDialog::Target> memories;
+  for (const auto& [id, runtime] : simulator->runtimeComponents())
+    if (std::dynamic_pointer_cast<const Memory>(runtime.component))
+      memories.push_back({id, runtime.labels});
+  memoryInspector->setMemories(std::move(memories));
+  if (const auto source = pendingMemorySelection.lock()) {
+    pendingMemorySelection.reset();
+    if (const auto id = simulator->runtimeComponentId(source.get()))
+      memoryInspector->selectMemory(*id);
+  }
+  const auto id = memoryInspector->selectedMemory();
+  memoryInspector->refresh(
+      id ? std::dynamic_pointer_cast<const Memory>(simulator->runtimeComponent(*id))
+         : nullptr);
 }
 
 void DiagramSceneSimulationController::clearWaveformTrace()

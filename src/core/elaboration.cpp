@@ -71,8 +71,8 @@ namespace {
     WirePtrMap wireMap;
     /** @brief Enclosing instance path; empty for the root circuit. */
     RuntimeComponentId parentId = {};
-    /** @brief Display-name prefix, including its trailing separator; empty at root. */
-    std::string parentName = {};
+    /** @brief Labels for the enclosing instance path. */
+    std::vector<std::string> parentLabels = {};
     /**
      * @brief Original document vertices before boundary removal reindexed the graph.
      *
@@ -213,11 +213,11 @@ namespace {
    * @param[in,out] context Shared elaboration services, outputs, and ancestor slugs.
    * @param[in,out] parentWireMap Parent mappings used to resolve the instance buses.
    * @param[in] id Source path of the placeholder, moved into the child context.
-   * @param[in] name Child display-name prefix, including its trailing separator.
+   * @param[in] labels Display labels for the placeholder's source path.
    */
   void appendSubcircuitInstance(const Component_ptr& component,
                                 ElaborationContext& context, WirePtrMap& parentWireMap,
-                                RuntimeComponentId id, std::string name)
+                                RuntimeComponentId id, std::vector<std::string> labels)
   {
     const auto slug = component->getPropertyValue<std::string>("slug");
     if (!slug)
@@ -246,7 +246,7 @@ namespace {
     appendCircuit(definition.circuit, context,
                   {.wireMap        = std::move(subcircuitWireMap),
                    .parentId       = std::move(id),
-                   .parentName     = std::move(name),
+                   .parentLabels   = std::move(labels),
                    .sourceVertices = std::move(definition.sourceVertices)});
   }
 
@@ -272,18 +272,18 @@ namespace {
         label = component->getPropertyValue<std::string>("slug").value_or("");
       if (label.empty())
         label = component->typeName();
-      // Vertices disambiguate duplicate labels; paths, rather than labels, are keys.
-      const auto name = std::format("{}{}[{}]", instance.parentName, label, sourceVertex);
+      auto labels = instance.parentLabels;
+      labels.push_back(std::move(label));
 
       if (subcircuit) {
         appendSubcircuitInstance(component, context, instance.wireMap, std::move(id),
-                                 name + " / ");
+                                 std::move(labels));
         continue;
       }
 
       auto cloned = appendClonedComponent(component, context, instance.wireMap);
-      context.runtimeComponents.emplace(std::move(id),
-                                        RuntimeComponent{name, std::move(cloned)});
+      context.runtimeComponents.emplace(
+          std::move(id), RuntimeComponent{std::move(labels), std::move(cloned)});
     }
   }
 

@@ -22,6 +22,7 @@
 #include <utility>
 
 #include <QGraphicsRectItem>
+#include <QGraphicsSceneMouseEvent>
 #include <QPainter>
 #include <QTextOption>
 
@@ -166,8 +167,26 @@ GraphicalMemory::~GraphicalMemory()
   unsubscribeFromDocuments();
 }
 
+void GraphicalMemory::mousePressEvent(QGraphicsSceneMouseEvent* event)
+{
+  auto* diagram = qobject_cast<DiagramScene*>(scene());
+  if (event->button() == Qt::LeftButton && diagram
+      && diagram->getInteractionMode() == InteractionMode::SIMULATION_MODE) {
+    event->accept();
+    return;
+  }
+  GraphicalLogicComponent::mousePressEvent(event);
+}
+
 void GraphicalMemory::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
 {
+  auto* diagram = qobject_cast<DiagramScene*>(scene());
+  if (event->button() == Qt::LeftButton && diagram
+      && diagram->getInteractionMode() == InteractionMode::SIMULATION_MODE) {
+    diagram->openMemoryInspector(getComponent());
+    event->accept();
+    return;
+  }
   const auto slug = currentSlug();
   if (SILICON::project::isValidDocumentSlug(slug)
       && openDocumentOnDoubleClick(event,
