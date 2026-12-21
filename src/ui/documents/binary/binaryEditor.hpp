@@ -46,6 +46,17 @@ public:
   void                            setData(QByteArray data);
   [[nodiscard]] const QByteArray& data() const noexcept;
 
+  struct ByteRange {
+    std::size_t begin;
+    std::size_t end;  // Exclusive.
+  };
+  /** Update logic-state contents without resetting navigation. Ranges must be sorted
+   * and disjoint. Unknown states remain visible rather than becoming binary zero. */
+  void setSnapshot(SILICON::core::BusValue data, std::vector<ByteRange> highlightedBytes);
+  void setReadOnly(bool readOnly);
+  [[nodiscard]] bool isReadOnly() const noexcept { return readOnly; }
+  [[nodiscard]] bool isByteHighlighted(std::size_t offset) const;
+
   bool setByteOffset(std::size_t offset);
 
   [[nodiscard]] bool                         canReadValue(std::size_t bitWidth) const;
@@ -73,22 +84,28 @@ private:
   };
 
   [[nodiscard]] unsigned nibbleAt(std::size_t offset) const;
+  [[nodiscard]] QString  hexByteText(std::size_t offset) const;
+  [[nodiscard]] bool     byteIsKnown(std::size_t offset) const;
   void applyNibbles(std::size_t offset, const std::vector<unsigned>& values);
   void pushNibbleEdit(std::size_t offset, std::vector<unsigned> values,
                       const QString& text);
   void commitInspector(Inspector& inspector);
   void commitOffset();
   void refreshOffset();
+  void refreshInspectorColors();
   void updateEditorState();
 
-  QByteArray                       bytes;
-  std::size_t                      selectedByte        = 0;
-  bool                             highHexDigitEntered = false;
-  BinaryHexView*                   hexView;
-  QLineEdit*                       offsetEdit;
-  std::vector<Inspector>           inspectors;
-  std::unique_ptr<BinaryUndoStack> undoHistory;
-  CallbackScope                    callbacks;
+  QByteArray                             bytes;
+  std::optional<SILICON::core::BusValue> logicStates;
+  std::vector<ByteRange>                 highlightedBytes;
+  bool                                   readOnly            = false;
+  std::size_t                            selectedByte        = 0;
+  bool                                   highHexDigitEntered = false;
+  BinaryHexView*                         hexView;
+  QLineEdit*                             offsetEdit;
+  std::vector<Inspector>                 inspectors;
+  std::unique_ptr<BinaryUndoStack>       undoHistory;
+  CallbackScope                          callbacks;
 };
 
 }  // namespace SILICON::ui
