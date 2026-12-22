@@ -1728,8 +1728,21 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
     QGraphicsScene::contextMenuEvent(event);
     return;
   }
+  const GraphicalMemory* memory = nullptr;
+  for (const auto* item : items(event->scenePos())) {
+    if (const auto* component = componentForItem(item)) {
+      memory = dynamic_cast<const GraphicalMemory*>(component);
+      break;
+    }
+  }
   QMenu menu;
-  menu.addAction(tr("Inspect memories..."), this, [this] { openMemoryInspector(); });
+  if (memory) {
+    menu.addAction(tr("Inspect memory…"), this, [this, source = memory->getComponent()] {
+      openMemoryInspector(source);
+    });
+  } else {
+    menu.addAction(tr("Inspect memories…"), this, [this] { openMemoryInspector(); });
+  }
   menu.exec(event->screenPos());
   event->accept();
 }
