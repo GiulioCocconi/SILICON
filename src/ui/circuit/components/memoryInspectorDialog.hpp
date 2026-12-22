@@ -60,6 +60,8 @@ public:
   void refresh(const std::shared_ptr<const SILICON::core::Memory>& memory);
 
 private:
+  void updateViewMode();
+
   QPushButton*                                                      selector;
   QTreeView*                                                        memoryTree;
   QStandardItemModel*                                               memoryModel;
@@ -67,9 +69,13 @@ private:
   std::map<SILICON::simulation::RuntimeComponentId, QStandardItem*> memoryItems;
   std::optional<SILICON::simulation::RuntimeComponentId>            selectedId;
 
+  QComboBox*                                 viewMode;
   BinaryEditor*                              viewer;
   QLabel*                                    summary;
+  QLabel*                                    lastWriteSummary;
   QPushButton*                               lastWriteButton;
+  std::size_t                                wordWidth   = 0;
+  bool                                       preferWords = true;
   std::optional<std::size_t>                 lastWriteOffset;
   std::weak_ptr<const SILICON::core::Memory> displayedMemory;
   std::uint64_t                              displayedRevision = 0;

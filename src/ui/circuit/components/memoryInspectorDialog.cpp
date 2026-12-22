@@ -24,6 +24,7 @@
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
@@ -43,6 +44,7 @@ namespace SILICON::ui {
 using SILICON::simulation::RuntimeComponentId;
 
 namespace {
+  enum ViewMode { Words, RawBytes };
   constexpr auto VertexRole = Qt::UserRole + 1;
 
   class MemorySelectorMenu final : public QMenu {
@@ -129,8 +131,10 @@ MemoryInspectorDialog::MemoryInspectorDialog(QWidget* parent)
     selector(new MemorySelector(tr("No memories"), this)),
     memoryTree(new QTreeView(selector)),
     memoryModel(new QStandardItemModel(memoryTree)),
-    viewer(new BinaryEditor(this)),
+    viewMode(new QComboBox(this)),
+    viewer(new BinaryEditor(this, BinaryEditor::Presentation::MemorySnapshot)),
     summary(new QLabel(tr("Waiting for simulation..."), this)),
+    lastWriteSummary(new QLabel(this)),
     lastWriteButton(new QPushButton(tr("Go to last write"), this))
 {
   setObjectName("memoryInspectorDialog");
@@ -151,17 +155,31 @@ MemoryInspectorDialog::MemoryInspectorDialog(QWidget* parent)
   menu->addAction(treeAction);
   menu->setFocusProxy(memoryTree);
   selector->setMenu(menu);
-  layout->addWidget(selector);
+  viewMode->setObjectName("memoryViewMode");
+  viewMode->addItem(tr("Words"));
+  viewMode->addItem(tr("Raw bytes"));
+  auto* options = new QFormLayout;
+  options->addRow(tr("Memory"), selector);
+  options->addRow(tr("View"), viewMode);
+  layout->addLayout(options);
+  updateViewMode();
   summary->setWordWrap(true);
   layout->addWidget(summary);
   viewer->setObjectName("memoryContents");
-  viewer->setReadOnly(true);
   layout->addWidget(viewer, 1);
-  auto* legend =
-      new QLabel(tr("Orange: latest write. X: unknown. Z: high impedance."), this);
+  lastWriteSummary->setObjectName("lastWriteSummary");
+  layout->addWidget(lastWriteSummary);
+  auto* legend = new QLabel(
+      tr("An orange underline marks the latest enabled write, even if the value "
+         "stayed the same. X means unknown and Z means high impedance."),
+      this);
+  legend->setWordWrap(true);
   layout->addWidget(legend);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
   buttons->addButton(lastWriteButton, QDialogButtonBox::ActionRole);
+  lastWriteButton->setObjectName("goToLastWrite");
+  lastWriteButton->setToolTip(tr("Jump to the lowest word address touched by the "
+                                 "latest enabled write."));
   lastWriteButton->setEnabled(false);
   layout->addWidget(buttons);
   connect(menu, &QMenu::aboutToShow, this, [this] {
@@ -189,11 +207,28 @@ MemoryInspectorDialog::MemoryInspectorDialog(QWidget* parent)
   };
   connect(memoryTree, &QTreeView::clicked, this, chooseMemory);
   connect(memoryTree, &QTreeView::activated, this, chooseMemory);
+  connect(viewMode, &QComboBox::currentIndexChanged, this, [this](const int index) {
+    preferWords = index == Words;
+    updateViewMode();
+  });
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
   connect(lastWriteButton, &QPushButton::clicked, this, [this] {
     if (lastWriteOffset)
       viewer->setByteOffset(*lastWriteOffset);
   });
+}
+
+void MemoryInspectorDialog::updateViewMode()
+{
+  const QSignalBlocker blocker(viewMode);
+  const bool           supported = BinaryEditor::supportsWordWidth(wordWidth);
+  const bool           showWords = supported && preferWords;
+  viewMode->setCurrentIndex(showWords ? Words : RawBytes);
+  viewMode->setEnabled(supported);
+  viewMode->setToolTip(wordWidth != 0 && !supported
+                           ? tr("This word width is shown as packed raw bytes.")
+                           : QString());
+  viewer->setWordWidth(showWords ? wordWidth : 0);
 }
 
 void MemoryInspectorDialog::setMemories(std::vector<Target> memories)
@@ -284,7 +319,10 @@ void MemoryInspectorDialog::refresh(
     displayedRevision = 0;
     lastWriteOffset.reset();
     viewer->setSnapshot({}, {});
+    wordWidth = 0;
+    updateViewMode();
     lastWriteButton->setEnabled(false);
+    lastWriteSummary->clear();
     summary->setText(targets.empty() ? tr("No memories in the simulation.")
                                      : tr("Waiting for simulation..."));
     return;
@@ -295,12 +333,13 @@ void MemoryInspectorDialog::refresh(
   displayedMemory   = memory;
   displayedRevision = memory->inspectionRevision();
 
-  const auto width =
+  wordWidth =
       static_cast<std::size_t>(memory->getPropertyValue<int>("dataWidth").value());
+  const auto&                          addresses = memory->lastWrittenAddresses();
   std::vector<BinaryEditor::ByteRange> ranges;
-  for (const auto address : memory->lastWrittenAddresses()) {
-    const auto begin = address * width / 8;
-    const auto end   = ((address + 1) * width + 7) / 8;
+  for (const auto address : addresses) {
+    const auto begin = address * wordWidth / 8;
+    const auto end   = ((address + 1) * wordWidth + 7) / 8;
     if (!ranges.empty() && begin <= ranges.back().end)
       ranges.back().end = std::max(ranges.back().end, end);
     else
@@ -308,13 +347,24 @@ void MemoryInspectorDialog::refresh(
   }
   lastWriteOffset = ranges.empty() ? std::nullopt : std::optional(ranges.front().begin);
   viewer->setSnapshot(memory->contentsSnapshot(), std::move(ranges));
+  updateViewMode();
   lastWriteButton->setEnabled(lastWriteOffset.has_value());
   if (firstSnapshot)
     viewer->setByteOffset(lastWriteOffset.value_or(0));
   summary->setText(tr("%1 words × %2 bits · %3 bytes")
                        .arg(memory->memoryDepth())
-                       .arg(width)
+                       .arg(wordWidth)
                        .arg(viewer->data().size()));
+  if (!memory->isWritable())
+    lastWriteSummary->setText(tr("Read-only memory"));
+  else if (addresses.empty())
+    lastWriteSummary->setText(tr("No writes yet"));
+  else if (addresses.size() == 1)
+    lastWriteSummary->setText(tr("Last write at word address 0x%1")
+                                  .arg(QString::number(addresses.front(), 16).toUpper()));
+  else
+    lastWriteSummary->setText(
+        tr("Last write touched %1 possible word addresses").arg(addresses.size()));
 }
 
 }  // namespace SILICON::ui

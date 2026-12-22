@@ -19,12 +19,12 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <limits>
 #include <utility>
 
 #include <QAbstractScrollArea>
 #include <QApplication>
+#include <QComboBox>
 #include <QFontInfo>
 #include <QGridLayout>
 #include <QKeyEvent>
@@ -120,89 +120,83 @@ protected:
     painter.fillRect(viewport()->rect(), palette().brush(QPalette::Base));
     painter.setFont(font());
 
-    const auto metrics  = fontMetrics();
-    const int  baseline = metrics.ascent() + 2;
-    const int  offsetX  = 4;
-    const int  hexX     = offsetX + static_cast<int>(offsetDigits + 2) * charWidth;
-    const int  asciiX   = hexX + static_cast<int>(bytesPerRow * 3 + 2) * charWidth;
-
+    const int baseline = fontMetrics().ascent() + 2;
     painter.setPen(palette().color(QPalette::Text));
-    painter.drawText(offsetX, baseline, tr("Offset"));
-    painter.drawText(hexX, baseline, tr("Hex"));
-    painter.drawText(asciiX, baseline, tr("ASCII"));
+    painter.drawText(OffsetX, baseline, editor->offsetLabelText());
+    painter.drawText(hexX, baseline, editor->wordBytes ? tr("Hex words") : tr("Hex"));
+    if (!editor->wordBytes)
+      painter.drawText(asciiX, baseline, tr("ASCII"));
 
-    if (editor->bytes.isEmpty())
-      return;
-
+    const auto cellCount = editor->cellCount();
     const auto firstRow = static_cast<std::size_t>(verticalScrollBar()->value());
     const int  visibleRows =
         std::max(0, (viewport()->height() - headerHeight) / rowHeight + 1);
-    const auto byteCount = static_cast<std::size_t>(editor->bytes.size());
+    const auto selection = editor->selectedCell();
 
     for (int visibleRow = 0; visibleRow < visibleRows; ++visibleRow) {
       const auto row      = firstRow + static_cast<std::size_t>(visibleRow);
-      const auto rowStart = row * bytesPerRow;
-      if (rowStart >= byteCount)
+      const auto rowStart = row * cellsPerRow;
+      if (rowStart >= cellCount)
         break;
 
       const int top          = headerHeight + visibleRow * rowHeight;
-      const int textBaseline = top + metrics.ascent() + 2;
+      const int textBaseline = top + baseline;
       painter.setPen(palette().color(QPalette::Text));
-      painter.drawText(offsetX, textBaseline,
-                       QStringLiteral("%1")
-                           .arg(static_cast<qulonglong>(rowStart),
-                                static_cast<int>(offsetDigits), 16, QLatin1Char('0'))
+      painter.drawText(OffsetX, textBaseline,
+                       QString::number(static_cast<qulonglong>(rowStart), 16)
+                           .rightJustified(offsetDigits, QLatin1Char('0'))
                            .toUpper());
 
-      const auto count = std::min(bytesPerRow, byteCount - rowStart);
+      const auto count = std::min(cellsPerRow, cellCount - rowStart);
       for (std::size_t column = 0; column < count; ++column) {
-        const auto byteIndex = rowStart + column;
-        const auto byte      = static_cast<unsigned char>(
-            editor->bytes.at(static_cast<qsizetype>(byteIndex)));
-        const QString value = editor->hexByteText(byteIndex);
-        const bool    known = editor->byteIsKnown(byteIndex);
-        const int     byteX = hexX + static_cast<int>(column * 3) * charWidth;
-
-        const QRect cell(byteX, top, 2 * charWidth, rowHeight);
-        const bool  written = editor->isByteHighlighted(byteIndex);
-        if (written) {
-          painter.fillRect(cell, ThemeEngine::getColor(theme::ColorToken::Orange));
-          painter.setPen(ThemeEngine::getColor(theme::ColorToken::OnAccent));
-        } else if (byteIndex == editor->selectedByte) {
+        const auto index      = rowStart + column;
+        const auto byteOffset = index * editor->bytesPerCell();
+        const auto value      = editor->hexCellText(index);
+        const bool selected   = index == selection;
+        // Byte ranges supplied for Words cover entire words.
+        const bool  written = editor->isByteHighlighted(byteOffset);
+        const QRect cell(hexX + static_cast<int>(column) * cellStride, top,
+                         cellStride - charWidth, rowHeight);
+        if (selected)
           painter.fillRect(cell, palette().brush(QPalette::Highlight));
-          painter.setPen(palette().color(QPalette::HighlightedText));
-        } else {
-          painter.setPen(byte == 0 ? ThemeEngine::getColor(theme::ColorToken::Grey)
-                                   : palette().color(QPalette::Text));
-        }
-        const auto foreground = painter.pen();
+
+        const bool zero = std::ranges::all_of(
+            value, [](QChar digit) { return digit == QLatin1Char('0'); });
+        const auto foreground = selected ? palette().color(QPalette::HighlightedText)
+                                : zero   ? ThemeEngine::getColor(theme::ColorToken::Grey)
+                                         : palette().color(QPalette::Text);
         for (qsizetype digit = 0; digit < value.size(); ++digit) {
-          painter.setPen(value[digit] == QLatin1Char('X')
-                             ? QPen(ThemeEngine::getColor(theme::ColorToken::Violet))
+          const bool uncertain =
+              value[digit] == QLatin1Char('X') || value[digit] == QLatin1Char('Z');
+          painter.setPen(!selected && uncertain
+                             ? ThemeEngine::getColor(theme::ColorToken::Violet)
                              : foreground);
           painter.drawText(cell.left() + static_cast<int>(digit) * charWidth,
                            textBaseline, QString(value[digit]));
         }
-        if (written && byteIndex == editor->selectedByte) {
-          painter.setPen(palette().color(QPalette::Text));
-          painter.drawRect(cell.adjusted(0, 0, -1, -1));
-        }
+        if (written)
+          underlineWrite(painter, cell);
 
-        const QRect asciiCell(asciiX + static_cast<int>(column) * charWidth, top,
-                              charWidth, rowHeight);
-        if (written) {
-          painter.fillRect(asciiCell, ThemeEngine::getColor(theme::ColorToken::Orange));
-          painter.setPen(ThemeEngine::getColor(theme::ColorToken::OnAccent));
-        } else {
-          painter.setPen(palette().color(QPalette::Text));
+        if (!editor->wordBytes) {
+          const QRect asciiCell(asciiX + static_cast<int>(column) * charWidth, top,
+                                charWidth, rowHeight);
+          const bool  asciiSelected = selected && editor->memoryView;
+          if (asciiSelected)
+            painter.fillRect(asciiCell, palette().brush(QPalette::Highlight));
+          const bool known = editor->byteIsKnown(byteOffset);
+          painter.setPen(asciiSelected ? palette().color(QPalette::HighlightedText)
+                         : known       ? palette().color(QPalette::Text)
+                                 : ThemeEngine::getColor(theme::ColorToken::Violet));
+          const auto byte = static_cast<unsigned char>(
+              editor->bytes.at(static_cast<qsizetype>(byteOffset)));
+          const QChar character = !known ? QLatin1Char('?')
+                                  : byte >= 0x20 && byte <= 0x7e
+                                      ? QChar(static_cast<char>(byte))
+                                      : QLatin1Char('.');
+          painter.drawText(asciiCell.left(), textBaseline, QString(character));
+          if (written)
+            underlineWrite(painter, asciiCell);
         }
-        const QChar character = !known ? QLatin1Char('?')
-                                : byte >= 0x20 && byte <= 0x7e
-                                    ? QChar(static_cast<char>(byte))
-                                    : QLatin1Char('.');
-        if (!known)
-          painter.setPen(ThemeEngine::getColor(theme::ColorToken::Violet));
-        painter.drawText(asciiCell.left(), textBaseline, QString(character));
       }
     }
   }
@@ -215,7 +209,8 @@ protected:
 
   void mousePressEvent(QMouseEvent* event) override
   {
-    if (event->button() != Qt::LeftButton || editor->bytes.isEmpty()
+    const auto count = editor->cellCount();
+    if (event->button() != Qt::LeftButton || count == 0
         || event->position().y() < headerHeight) {
       QAbstractScrollArea::mousePressEvent(event);
       return;
@@ -224,38 +219,20 @@ protected:
     const auto row =
         static_cast<std::size_t>(verticalScrollBar()->value())
         + static_cast<std::size_t>((event->position().y() - headerHeight) / rowHeight);
-    const int offsetX = 4;
-    const int hexX    = offsetX + static_cast<int>(offsetDigits + 2) * charWidth;
-    const int asciiX  = hexX + static_cast<int>(bytesPerRow * 3 + 2) * charWidth;
-    const int x       = static_cast<int>(event->position().x());
-
-    std::optional<std::size_t> byteOffset;
-    if (x >= hexX && x < hexX + static_cast<int>(bytesPerRow * 3) * charWidth) {
-      const auto totalBytes   = static_cast<std::size_t>(editor->bytes.size());
-      const auto rowStartByte = row * bytesPerRow;
-      const auto byteCount    = rowStartByte >= totalBytes
-                                    ? std::size_t{0}
-                                    : std::min(bytesPerRow, totalBytes - rowStartByte);
-      if (byteCount != 0) {
-        const double relative        = event->position().x() - hexX;
-        std::size_t  nearest         = 0;
-        double       nearestDistance = std::numeric_limits<double>::max();
-        for (std::size_t candidate = 0; candidate < byteCount; ++candidate) {
-          const double center   = (static_cast<double>(candidate * 3) + 1.0) * charWidth;
-          const double distance = std::abs(relative - center);
-          if (distance < nearestDistance) {
-            nearest         = candidate;
-            nearestDistance = distance;
-          }
-        }
-        byteOffset = rowStartByte + nearest;
-      }
-    } else if (x >= asciiX && x < asciiX + static_cast<int>(bytesPerRow) * charWidth) {
-      const auto column = static_cast<std::size_t>((x - asciiX) / charWidth);
-      byteOffset        = row * bytesPerRow + column;
+    const auto                 rowStart = row * cellsPerRow;
+    const auto                 x        = event->position().x();
+    std::optional<std::size_t> cell;
+    if (rowStart < count && x >= hexX
+        && x < hexX + static_cast<int>(cellsPerRow) * cellStride) {
+      const auto column =
+          static_cast<std::size_t>((x - hexX + charWidth / 2.0) / cellStride);
+      cell = rowStart + std::min(column, std::min(cellsPerRow, count - rowStart) - 1);
+    } else if (!editor->wordBytes && x >= asciiX
+               && x < asciiX + static_cast<int>(cellsPerRow) * charWidth) {
+      cell = rowStart + static_cast<std::size_t>((x - asciiX) / charWidth);
     }
 
-    if (byteOffset && editor->setByteOffset(*byteOffset)) {
+    if (cell && editor->setCellOffset(*cell)) {
       setFocus();
       event->accept();
       return;
@@ -265,31 +242,30 @@ protected:
 
   void keyPressEvent(QKeyEvent* event) override
   {
-    if (editor->bytes.isEmpty()) {
+    const auto count = editor->cellCount();
+    if (count == 0) {
       QAbstractScrollArea::keyPressEvent(event);
       return;
     }
 
-    const auto byteCount = static_cast<std::size_t>(editor->bytes.size());
-    auto       target    = editor->selectedByte;
+    auto target = editor->selectedCell();
     switch (event->key()) {
       case Qt::Key_Left:
         if (target > 0)
           --target;
         break;
       case Qt::Key_Right:
-        if (target + 1 < byteCount)
+        if (target + 1 < count)
           ++target;
         break;
-      case Qt::Key_Up: {
-        const auto distance = bytesPerRow;
-        target              = target >= distance ? target - distance : target;
+      case Qt::Key_Up:
+        if (target >= cellsPerRow)
+          target -= cellsPerRow;
         break;
-      }
-      case Qt::Key_Down: target = std::min(byteCount - 1, target + bytesPerRow); break;
-      case Qt::Key_Home: target = (target / bytesPerRow) * bytesPerRow; break;
+      case Qt::Key_Down: target = std::min(count - 1, target + cellsPerRow); break;
+      case Qt::Key_Home: target = (target / cellsPerRow) * cellsPerRow; break;
       case Qt::Key_End:
-        target = std::min(byteCount - 1, (target / bytesPerRow + 1) * bytesPerRow - 1);
+        target = std::min(count - 1, (target / cellsPerRow + 1) * cellsPerRow - 1);
         break;
       default: {
         constexpr auto SHORTCUT_MODIFIERS =
@@ -315,11 +291,19 @@ protected:
       }
     }
 
-    editor->setByteOffset(target);
+    editor->setCellOffset(target);
     event->accept();
   }
 
 private:
+  static constexpr int OffsetX = 4;
+
+  static void underlineWrite(QPainter& painter, const QRect& cell)
+  {
+    painter.fillRect(cell.left(), cell.bottom() - 1, cell.width(), 2,
+                     ThemeEngine::getColor(theme::ColorToken::Orange));
+  }
+
   void recalculateGeometry()
   {
     const QFontMetrics metrics(font());
@@ -327,17 +311,26 @@ private:
     rowHeight    = metrics.height() + 4;
     headerHeight = rowHeight;
 
-    const auto  byteCount            = static_cast<std::size_t>(editor->bytes.size());
-    const auto  maximumOffset        = byteCount == 0 ? 0 : byteCount - 1;
-    std::size_t requiredOffsetDigits = 1;
+    const auto count                = editor->cellCount();
+    const auto maximumOffset        = count == 0 ? 0 : count - 1;
+    int        requiredOffsetDigits = 1;
     for (auto value = maximumOffset; value >= 16; value >>= 4)
       ++requiredOffsetDigits;
-    offsetDigits = std::max<std::size_t>(8, requiredOffsetDigits);
+    offsetDigits = std::max(8, requiredOffsetDigits);
+    hexX         = OffsetX
+           + std::max(offsetDigits * charWidth,
+                      metrics.horizontalAdvance(editor->offsetLabelText()))
+           + 2 * charWidth;
+    cellStride  = static_cast<int>(editor->bytesPerCell() * 2 + 1) * charWidth;
+    cellsPerRow = BYTES_PER_ROW;
+    if (editor->wordBytes) {
+      const auto fitting = static_cast<std::size_t>(
+          std::max(1, (viewport()->width() - hexX + charWidth) / cellStride));
+      cellsPerRow = std::min(BYTES_PER_ROW / editor->bytesPerCell(), fitting);
+    }
+    asciiX = hexX + static_cast<int>(cellsPerRow) * cellStride + 2 * charWidth;
 
-    bytesPerRow = BYTES_PER_ROW;
-
-    const auto rowCount =
-        byteCount == 0 ? std::size_t{0} : (byteCount + bytesPerRow - 1) / bytesPerRow;
+    const auto rowCount = (count + cellsPerRow - 1) / cellsPerRow;
     const int visibleRows =
         std::max(1, (viewport()->height() - headerHeight) / rowHeight);
     const auto maximumRow = rowCount > static_cast<std::size_t>(visibleRows)
@@ -351,9 +344,9 @@ private:
 
   void ensureCaretVisible()
   {
-    if (editor->bytes.isEmpty())
+    if (editor->cellCount() == 0)
       return;
-    const auto row     = editor->selectedByte / bytesPerRow;
+    const auto row     = editor->selectedCell() / cellsPerRow;
     const auto first   = static_cast<std::size_t>(verticalScrollBar()->value());
     const auto visible = static_cast<std::size_t>(
         std::max(1, (viewport()->height() - headerHeight) / rowHeight));
@@ -367,8 +360,11 @@ private:
   int           charWidth    = 1;
   int           rowHeight    = 1;
   int           headerHeight = 1;
-  std::size_t   offsetDigits = 8;
-  std::size_t   bytesPerRow  = 1;
+  int           offsetDigits = 8;
+  int           hexX         = 0;
+  int           asciiX       = 0;
+  int           cellStride   = 1;
+  std::size_t   cellsPerRow  = 1;
 };
 
 class BinaryNibbleEditCommand final : public QUndoCommand {
@@ -400,8 +396,10 @@ public:
   ~BinaryUndoStack() override { blockSignals(true); }
 };
 
-BinaryEditor::BinaryEditor(QWidget* parent)
+BinaryEditor::BinaryEditor(QWidget* parent, const Presentation presentation)
   : QWidget(parent),
+    memoryView(presentation == Presentation::MemorySnapshot),
+    readOnly(memoryView),
     hexView(new BinaryHexView(this)),
     offsetEdit(new QLineEdit(this)),
     undoHistory(std::make_unique<BinaryUndoStack>())
@@ -415,57 +413,70 @@ BinaryEditor::BinaryEditor(QWidget* parent)
   auto* inspectorLayout = new QGridLayout();
   layout->addLayout(inspectorLayout);
 
-  const std::array definitions{
-      std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{8}},
-      std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{16}},
-      std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{32}},
-      std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{64}},
-      std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{8}},
-      std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{16}},
-      std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{32}},
-      std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{64}},
-      std::pair{SILICON::core::BusValueFormat::Bin, std::size_t{8}},
-      std::pair{SILICON::core::BusValueFormat::Oct, std::size_t{8}},
-      std::pair{SILICON::core::BusValueFormat::Hex, std::size_t{8}},
-  };
-
-  for (std::size_t index = 0; index < definitions.size(); ++index) {
-    const auto [format, width] = definitions[index];
-    auto* container            = new QWidget(this);
-    auto* fieldLayout          = new QVBoxLayout(container);
+  const auto addField = [&](QLabel* label, QWidget* field, int row, int column,
+                            int columnSpan = 1) {
+    auto* container   = new QWidget(this);
+    auto* fieldLayout = new QVBoxLayout(container);
     fieldLayout->setContentsMargins(0, 0, 0, 0);
     fieldLayout->setSpacing(2);
-    auto* label = new QLabel(inspectorLabel(format, width), container);
     label->setProperty("class", "mono");
     label->setFont(monospacedFont());
+    label->setBuddy(field);
     fieldLayout->addWidget(label);
-    auto* edit = new QLineEdit(container);
-    edit->setProperty("class", "mono");
-    edit->setFont(monospacedFont());
-    fieldLayout->addWidget(edit);
-    inspectorLayout->addWidget(container, static_cast<int>(index / 4),
-                               static_cast<int>(index % 4));
-    inspectors.push_back({.edit = edit, .format = format, .width = width});
-  }
+    field->setProperty("class", "mono");
+    field->setFont(monospacedFont());
+    fieldLayout->addWidget(field);
+    inspectorLayout->addWidget(container, row, column, 1, columnSpan);
+  };
 
-  for (std::size_t index = 0; index < inspectors.size(); ++index) {
-    callbacks.connect(inspectors[index].edit, &QLineEdit::editingFinished,
-                      [this, index] { commitInspector(inspectors[index]); });
-  }
-
-  auto* offsetContainer = new QWidget(this);
-  auto* offsetLayout    = new QVBoxLayout(offsetContainer);
-  offsetLayout->setContentsMargins(0, 0, 0, 0);
-  offsetLayout->setSpacing(2);
-  auto* offsetLabel = new QLabel(tr("Offset"), offsetContainer);
-  offsetLabel->setProperty("class", "mono");
-  offsetLabel->setFont(monospacedFont());
-  offsetLayout->addWidget(offsetLabel);
-  offsetEdit->setProperty("class", "mono");
-  offsetEdit->setFont(monospacedFont());
+  offsetLabel = new QLabel(offsetLabelText(), this);
+  offsetEdit->setObjectName("binaryOffset");
   offsetEdit->setPlaceholderText(tr("Decimal or 0x-prefixed hexadecimal"));
-  offsetLayout->addWidget(offsetEdit);
-  inspectorLayout->addWidget(offsetContainer, 2, 3);
+
+  if (memoryView) {
+    using SILICON::core::BusValueFormat;
+    valueLabel = new QLabel(this);
+    valueEdit  = new QLineEdit(this);
+    valueEdit->setObjectName("selectedMemoryValue");
+    valueEdit->setReadOnly(true);
+    valueFormat = new QComboBox(this);
+    valueFormat->setObjectName("memoryValueFormat");
+    valueFormat->addItem(tr("Hexadecimal"), static_cast<int>(BusValueFormat::Hex));
+    valueFormat->addItem(tr("Binary"), static_cast<int>(BusValueFormat::Raw));
+    valueFormat->addItem(tr("Unsigned decimal"),
+                         static_cast<int>(BusValueFormat::Unsigned));
+    valueFormat->addItem(tr("Signed decimal"), static_cast<int>(BusValueFormat::Signed));
+    addField(offsetLabel, offsetEdit, 0, 0);
+    addField(new QLabel(tr("Value format"), this), valueFormat, 0, 1);
+    addField(valueLabel, valueEdit, 1, 0, 2);
+    callbacks.connect(valueFormat, &QComboBox::currentIndexChanged,
+                      [this] { refreshSelectedValue(); });
+  } else {
+    const std::array definitions{
+        std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{8}},
+        std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{16}},
+        std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{32}},
+        std::pair{SILICON::core::BusValueFormat::Signed, std::size_t{64}},
+        std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{8}},
+        std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{16}},
+        std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{32}},
+        std::pair{SILICON::core::BusValueFormat::Unsigned, std::size_t{64}},
+        std::pair{SILICON::core::BusValueFormat::Bin, std::size_t{8}},
+        std::pair{SILICON::core::BusValueFormat::Oct, std::size_t{8}},
+        std::pair{SILICON::core::BusValueFormat::Hex, std::size_t{8}},
+    };
+
+    for (std::size_t index = 0; index < definitions.size(); ++index) {
+      const auto [format, width] = definitions[index];
+      auto* edit                 = new QLineEdit(this);
+      addField(new QLabel(inspectorLabel(format, width), this), edit,
+               static_cast<int>(index / 4), static_cast<int>(index % 4));
+      inspectors.push_back({.edit = edit, .format = format, .width = width});
+      callbacks.connect(edit, &QLineEdit::editingFinished,
+                        [this, index] { commitInspector(inspectors[index]); });
+    }
+    addField(offsetLabel, offsetEdit, 2, 3);
+  }
   callbacks.connect(offsetEdit, &QLineEdit::editingFinished, [this] { commitOffset(); });
 
   callbacks.connect(undoHistory.get(), &QUndoStack::indexChanged, [this] {
@@ -527,11 +538,30 @@ void BinaryEditor::setSnapshot(SILICON::core::BusValue data,
   refreshOffset();
 }
 
+bool BinaryEditor::supportsWordWidth(const std::size_t bitWidth) noexcept
+{
+  return bitWidth >= 8 && bitWidth <= 64 && bitWidth % 8 == 0;
+}
+
+void BinaryEditor::setWordWidth(const std::size_t bitWidth)
+{
+  if (!memoryView)
+    return;
+  const auto next = supportsWordWidth(bitWidth) ? bitWidth / 8 : 0;
+  if (next == wordBytes)
+    return;
+  wordBytes = next;
+  offsetLabel->setText(offsetLabelText());
+  hexView->dataChanged();
+  refreshInspectors();
+  refreshOffset();
+}
+
 void BinaryEditor::setReadOnly(const bool enabled)
 {
-  readOnly = enabled;
+  readOnly = memoryView || enabled;
   for (auto& inspector : inspectors)
-    inspector.edit->setReadOnly(enabled);
+    inspector.edit->setReadOnly(readOnly);
 }
 
 bool BinaryEditor::isByteHighlighted(const std::size_t offset) const
@@ -566,6 +596,46 @@ QString BinaryEditor::hexByteText(const std::size_t offset) const
   return text;
 }
 
+std::size_t BinaryEditor::bytesPerCell() const
+{
+  return std::max(std::size_t{1}, wordBytes);
+}
+
+std::size_t BinaryEditor::cellCount() const
+{
+  return static_cast<std::size_t>(bytes.size()) / bytesPerCell();
+}
+
+std::size_t BinaryEditor::selectedCell() const
+{
+  const auto count = cellCount();
+  return count == 0 ? 0 : std::min(selectedByte / bytesPerCell(), count - 1);
+}
+
+QString BinaryEditor::hexCellText(const std::size_t cell) const
+{
+  const auto width = bytesPerCell();
+  if (width == 1)
+    return hexByteText(cell);
+  QString text;
+  text.reserve(static_cast<qsizetype>(width * 2));
+  for (auto byte = width; byte > 0; --byte)
+    text += hexByteText(cell * width + byte - 1);
+  return text;
+}
+
+QString BinaryEditor::offsetLabelText() const
+{
+  if (!memoryView)
+    return tr("Offset");
+  return wordBytes ? tr("Word address") : tr("Byte offset");
+}
+
+bool BinaryEditor::setCellOffset(const std::size_t cell)
+{
+  return cell < cellCount() && setByteOffset(cell * bytesPerCell());
+}
+
 bool BinaryEditor::setByteOffset(const std::size_t offset)
 {
   if (offset >= static_cast<std::size_t>(bytes.size()))
@@ -580,7 +650,7 @@ bool BinaryEditor::setByteOffset(const std::size_t offset)
 
 bool BinaryEditor::canReadValue(const std::size_t bitWidth) const
 {
-  return bitWidth >= 8 && bitWidth <= 64 && bitWidth % 8 == 0
+  return supportsWordWidth(bitWidth)
          && selectedByte + bitWidth / 8 <= static_cast<std::size_t>(bytes.size());
 }
 
@@ -708,8 +778,39 @@ void BinaryEditor::commitInspector(Inspector& inspector)
                  tr("Edit %1").arg(inspectorLabel(inspector.format, inspector.width)));
 }
 
+void BinaryEditor::refreshSelectedValue()
+{
+  const auto width = bytesPerCell() * 8;
+  valueLabel->setText(wordBytes ? tr("Selected word (%1 bits)").arg(width)
+                                : tr("Selected byte (8 bits)"));
+  const bool available = logicStates && cellCount() != 0;
+  valueFormat->setEnabled(available);
+  valueEdit->setEnabled(available);
+  if (!available) {
+    valueEdit->clear();
+    return;
+  }
+
+  using SILICON::core::BusValueFormat;
+  const auto cell   = selectedCell();
+  const auto format = static_cast<BusValueFormat>(valueFormat->currentData().toInt());
+  if (format == BusValueFormat::Hex) {
+    valueEdit->setText(QStringLiteral("0x") + hexCellText(cell));
+    return;
+  }
+  const auto value = logicStates->slice(cell * width, width);
+  valueEdit->setText(
+      format == BusValueFormat::Raw || value.isBinary()
+          ? QString::fromStdString(SILICON::core::formatValue(value, format))
+          : tr("Unknown"));
+}
+
 void BinaryEditor::refreshInspectors()
 {
+  if (memoryView) {
+    refreshSelectedValue();
+    return;
+  }
   for (auto& inspector : inspectors) {
     const auto value     = readValue(inspector.width);
     const bool available = canReadValue(inspector.width);
@@ -754,28 +855,31 @@ void BinaryEditor::commitOffset()
                           ? SILICON::core::BusValueFormat::Hex
                           : SILICON::core::BusValueFormat::Unsigned;
   const auto offset = SILICON::core::parseInteger(text.toStdString(), format, 64);
-  if (!offset || *offset >= static_cast<std::uint64_t>(bytes.size())) {
+  if (!offset || *offset >= cellCount()) {
     QApplication::beep();
-    offsetEdit->setToolTip(tr("Enter an offset within the current binary file."));
+    offsetEdit->setToolTip(wordBytes ? tr("Enter a word address within this memory.")
+                           : memoryView
+                               ? tr("Enter a byte offset within this memory.")
+                               : tr("Enter an offset within the current binary file."));
     offsetEdit->selectAll();
     return;
   }
 
   offsetEdit->setModified(false);
   offsetEdit->setToolTip({});
-  setByteOffset(static_cast<std::size_t>(*offset));
+  setCellOffset(offset->convert_to<std::size_t>());
   hexView->setFocus();
 }
 
 void BinaryEditor::refreshOffset()
 {
-  const bool available = !bytes.isEmpty();
+  const bool available = cellCount() != 0;
   offsetEdit->setEnabled(available);
   offsetEdit->setToolTip({});
   offsetEdit->setText(
       available
           ? QStringLiteral("0x%1").arg(
-                QString::number(static_cast<qulonglong>(selectedByte), 16).toUpper())
+                QString::number(static_cast<qulonglong>(selectedCell()), 16).toUpper())
           : QString());
   offsetEdit->setModified(false);
 }
