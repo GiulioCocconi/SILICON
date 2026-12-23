@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <ranges>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -97,6 +98,9 @@ namespace {
 SubcircuitComponent::SubcircuitComponent(const CircuitResolver* resolver)
   : resolver(resolver)
 {
+  static const auto instanceNameDefinition = propertyDefinition(
+      "instanceName", std::string(), "Name for this circuit instance.");
+  defineProperty<instanceNameDefinition>();
   static const auto slugDefinition = propertyDefinition(
       std::string("slug"), std::string(),
       "Circuit document to instantiate. Its resolved named boundary determines this "
@@ -118,6 +122,36 @@ std::shared_ptr<SubcircuitComponent> SubcircuitComponent::imported(
   component->setInputs(inputs);
   component->setOutputs(outputs);
   return component;
+}
+
+void SubcircuitComponent::assignDefaultInstanceNames(
+    std::span<const Component_ptr> components)
+{
+  std::unordered_set<std::string> usedNames;
+  std::vector<Component_ptr>      unnamed;
+  for (const auto& component : components) {
+    if (component->typeName() != Type)
+      continue;
+    const auto name = component->getPropertyValue<std::string>("instanceName");
+    if (name && !name->empty())
+      usedNames.insert(*name);
+    else
+      unnamed.push_back(component);
+  }
+
+  std::unordered_map<std::string, std::size_t> counters;
+  for (const auto& component : unnamed) {
+    const auto slug = component->getPropertyValue<std::string>("slug");
+    if (!slug || slug->empty())
+      continue;
+
+    auto&       count = counters[*slug];
+    std::string name;
+    do {
+      name = *slug + std::to_string(++count);
+    } while (!usedNames.insert(name).second);
+    component->setProperty("instanceName", name);
+  }
 }
 
 void SubcircuitComponent::clearResolvedCircuit()

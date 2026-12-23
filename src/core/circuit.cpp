@@ -203,11 +203,15 @@ std::pair<std::vector<Bus>, std::vector<Bus>> Circuit::getComponentIOs() const
 void Circuit::buildTopologyMap()
 {
   wireListeners.clear();
+  std::vector<Component_ptr> subcircuits;
 
   for (auto v : boost::make_iterator_range(boost::vertices(graph))) {
     const auto comp = graph[v].component;
     if (!comp)
       continue;
+
+    if (comp->typeName() == SubcircuitComponent::Type)
+      subcircuits.push_back(comp);
 
     auto valid_wires =
         comp->inputBuses() | std::views::join
@@ -217,6 +221,7 @@ void Circuit::buildTopologyMap()
       wireListeners[wire->getId()].push_back(comp);
     }
   }
+  SubcircuitComponent::assignDefaultInstanceNames(subcircuits);
 }
 std::vector<Component_weakPtr> Circuit::getListenersForWire(uint64_t wireId) const
 {
@@ -860,6 +865,11 @@ Circuit Circuit::deserialize(const std::string& jsonStr, const ComponentRegistry
           memory->setGeometry(integer("dataWidth", 8), integer("addressWidth", 1),
                               integer("depthOverride", 0));
         }
+        if (type == SubcircuitComponent::Type && !propsIt->contains("instanceName"))
+          if (const auto name = propsIt->find("name");
+              name != propsIt->end() && name->is_string())
+            applyProperty(component, "instanceName", *name, false);
+
         // Apply dimensions atomically before other properties and bus values.
         for (const auto& [key, value] : propsIt->items())
           if (!(memory

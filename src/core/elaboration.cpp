@@ -264,15 +264,18 @@ namespace {
           original == instance.sourceVertices.end() ? vertex : original->second;
       auto id = instance.parentId;
       id.path.push_back(sourceVertex);
-      auto label = component->getPropertyValue<std::string>("name").value_or("");
-      if (label.empty())
+      const bool subcircuit = component->typeName() == SubcircuitComponent::Type;
+      auto       label =
+          component->getPropertyValue<std::string>(subcircuit ? "instanceName" : "name")
+              .value_or("");
+      if (label.empty() && subcircuit)
         label = component->getPropertyValue<std::string>("slug").value_or("");
       if (label.empty())
         label = component->typeName();
       // Vertices disambiguate duplicate labels; paths, rather than labels, are keys.
       const auto name = std::format("{}{}[{}]", instance.parentName, label, sourceVertex);
 
-      if (component->typeName() == SubcircuitComponent::Type) {
+      if (subcircuit) {
         appendSubcircuitInstance(component, context, instance.wireMap, std::move(id),
                                  name + " / ");
         continue;

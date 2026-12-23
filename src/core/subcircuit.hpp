@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,6 +50,9 @@ public:
   [[nodiscard]] static std::shared_ptr<SubcircuitComponent>
   imported(std::string slug, std::vector<std::string> inputNames, std::vector<Bus> inputs,
            std::vector<std::string> outputNames, std::vector<Bus> outputs);
+
+  /** Assigns names to unnamed instances in circuit order, preserving saved names. */
+  static void assignDefaultInstanceNames(std::span<const Component_ptr> components);
 
   /** Port names retained while an imported module has no project document yet. */
   [[nodiscard]] const std::vector<std::string>& importedInputNames() const
