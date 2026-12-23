@@ -439,6 +439,26 @@ std::filesystem::path temporaryProjectPath()
 
 }  // namespace
 
+TEST_F(SubcircuitTest, AssignsAndPersistsDefaultInstanceNames)
+{
+  const auto json    = R"({"components": [
+    {"id": 0, "type": "Subcircuit", "properties": {"slug": "alu"}},
+    {"id": 1, "type": "Subcircuit", "properties": {"slug": "alu", "name": "alu1"}},
+    {"id": 2, "type": "Subcircuit", "properties": {"slug": "ram"}},
+    {"id": 3, "type": "Subcircuit", "properties": {"slug": "alu"}}
+  ]})";
+  const auto circuit = Circuit::deserialize(json, registry);
+  const auto saved   = Circuit::deserialize(circuit.serialize(), registry);
+
+  const std::vector<std::string> names{"alu2", "alu1", "ram1", "alu3"};
+  for (std::size_t vertex = 0; vertex < names.size(); ++vertex) {
+    EXPECT_EQ(circuit.getComponentByVertexId(vertex)->getProperty("instanceName"),
+              PropertyValue(names[vertex]));
+    EXPECT_EQ(saved.getComponentByVertexId(vertex)->getProperty("instanceName"),
+              PropertyValue(names[vertex]));
+  }
+}
+
 TEST_F(SubcircuitTest, DeserializesSubcircuitSlugProperty)
 {
   project.upsertDocument(subcircuitDocument("and_gate", andSubcircuitDocument()));
@@ -560,6 +580,7 @@ TEST_F(SubcircuitTest,
 
   auto nested = std::make_shared<SubcircuitComponent>(&resolver);
   nested->setProperty("slug", std::string("leaf"));
+  nested->setProperty("instanceName", std::string("bank / data[0]"));
   auto outerBoundary = std::make_shared<DummyInputComponent>();
   outerBoundary->setOutput(0, nested->inputBuses()[0]);
   Circuit wrapper(std::vector<Component_ptr>{outerBoundary, nested}, false);
@@ -581,9 +602,9 @@ TEST_F(SubcircuitTest,
   EXPECT_EQ(session.runtimeComponent(ram.get()), session.runtimeComponent(rootId));
   EXPECT_EQ(session.runtimeComponent(RuntimeComponentId{{1, 0, 0}}), nullptr);
   EXPECT_EQ(session.runtimeComponents().at(firstId).hierarchicalName,
-            "wrapper[1] / leaf[1] / Memory[1]");
+            "wrapper1[1] / bank / data[0][1] / Memory[1]");
   EXPECT_EQ(session.runtimeComponents().at(secondId).hierarchicalName,
-            "wrapper[2] / leaf[1] / Memory[1]");
+            "wrapper2[2] / bank / data[0][1] / Memory[1]");
 
   const auto firstRam =
       std::dynamic_pointer_cast<const Memory>(session.runtimeComponent(firstId));

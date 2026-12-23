@@ -35,6 +35,7 @@
 #include <QScopedValueRollback>
 #include <QTimer>
 
+#include <core/subcircuit.hpp>
 #include <logging/logger.hpp>
 #include <utils/ranges_wrapper.hpp>
 #include <utils/transparent_string.hpp>
@@ -1979,8 +1980,19 @@ void DiagramScene::placeComponent(std::string_view typeName, const bool showSear
 
   if (auto* logicComponent = category_cast<GraphicalLogicComponent>(
           componentToBeDrawn, ItemCategory::LogicComponent);
-      logicComponent && !initialProperties.contains("name"))
-    assignDefaultComponentName(*this, *logicComponent);
+      logicComponent) {
+    if (logicComponent->getComponent()->typeName() == SubcircuitComponent::Type) {
+      auto components = logicComponentsInScene(*this)
+                        | std::views::transform([](const auto* existing) {
+                            return existing->getComponent();
+                          })
+                        | std::ranges::to<std::vector>();
+      components.push_back(logicComponent->getComponent());
+      SubcircuitComponent::assignDefaultInstanceNames(components);
+    } else if (!initialProperties.contains("name")) {
+      assignDefaultComponentName(*this, *logicComponent);
+    }
+  }
 
   // TODO: IMPLEMENT COMPONENT SHADOW TO BE SHOWN WHILE DRAGGING
   setInteractionMode(InteractionMode::COMPONENT_PLACING_MODE);
