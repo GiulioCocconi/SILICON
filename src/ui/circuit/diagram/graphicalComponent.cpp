@@ -402,6 +402,13 @@ QRectF GraphicalComponent::collisionRectForWires() const
   return rect;
 }
 
+QPainterPath GraphicalComponent::wireCollisionShape() const
+{
+  QPainterPath path;
+  path.addRect(collisionRectForWires());
+  return path;
+}
+
 void GraphicalComponent::rotate()
 {
   setRotation(rotation() + 90);

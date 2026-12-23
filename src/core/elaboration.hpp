@@ -55,6 +55,8 @@ using RuntimeComponents = std::map<RuntimeComponentId, RuntimeComponent>;
 struct ElaboratedCircuit {
   std::shared_ptr<Circuit> circuit;
   RuntimeComponents        components;
+  /** Root source wires joined by a shared subcircuit boundary. */
+  std::unordered_map<const Wire*, Wire_ptr> rootWireAliases;
 };
 
 /**
@@ -66,7 +68,7 @@ struct ElaboratedCircuit {
  * 1. The source Circuit is left structurally unchanged and may still contain
  *    placeholder components such as SubcircuitComponent.
  * 2. Primitive components are cloned into a new runtime circuit. Root-level wires are
- *    reused so existing UI/test buses can drive and observe simulation state.
+ *    reused where possible. Aliased root wires can be looked up in rootWireAliases.
  * 3. SubcircuitComponent instances are replaced by their project subcircuit's core
  *    Circuit. The subcircuit interface wires are mapped to the parent instance buses,
  *    while internal wires are cloned so repeated instances are independent.

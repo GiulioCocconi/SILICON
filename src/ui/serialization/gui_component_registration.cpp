@@ -29,6 +29,7 @@
 #include <ui/circuit/components/graphicalFlipFlops.hpp>
 #include <ui/circuit/components/graphicalGates.hpp>
 #include <ui/circuit/components/graphicalIO.hpp>
+#include <ui/circuit/components/graphicalLink.hpp>
 #include <ui/circuit/components/graphicalMemory.hpp>
 #include <ui/circuit/components/graphicalMultiplexer.hpp>
 #include <ui/circuit/components/graphicalRegister.hpp>
@@ -59,6 +60,16 @@ void registerAllGUIComponents(GUIComponentFactory& factory)
                                               .description = "Multiline text annotation",
                                               .category    = ComponentCategory::Utils,
                                               .ignoreDocumentation = true}});
+
+  factory.registerType(
+      std::string(GraphicalLink::COMPONENT_TYPE),
+      [](QGraphicsItem* p) { return std::make_unique<GraphicalLink>(p); },
+      {.coreType          = {},
+       .graphicalMetadata = ComponentMetadata{
+           .displayName         = "Link",
+           .description         = "Joins wires with the same name within a circuit.",
+           .category            = ComponentCategory::Utils,
+           .ignoreDocumentation = true}});
 
   reg(std::string(AndGate::Type),
       [](QGraphicsItem* p) { return std::make_unique<GraphicalAnd>(p); });

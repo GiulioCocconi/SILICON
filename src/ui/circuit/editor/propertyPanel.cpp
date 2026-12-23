@@ -51,6 +51,7 @@
 
 #include <utils/num_formatting.hpp>
 
+#include <ui/circuit/components/graphicalLink.hpp>
 #include <ui/circuit/diagram/graphicalComponent.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
@@ -413,7 +414,20 @@ void PropertyPanel::refresh()
                        const std::function<PropertyMap(GraphicalComponent&)>& changes) {
     try {
       auto command = std::make_unique<ModifyPropertyCommand>(key);
-      for (auto* node : selectedNodes)
+      auto targets = selectedNodes;
+      if (key == "color") {
+        std::vector<std::string> names;
+        for (auto* node : selectedNodes)
+          if (auto* link = dynamic_cast<GraphicalLink*>(node))
+            names.push_back(link->name());
+        if (!names.empty())
+          for (auto* item : diagramScene->items())
+            if (auto* link = dynamic_cast<GraphicalLink*>(item);
+                link && std::ranges::contains(names, link->name())
+                && !std::ranges::contains(targets, link))
+              targets.push_back(link);
+      }
+      for (auto* node : targets)
         command->addPropertiesChange(node, changes(*node));
 
       if (!command->isEmpty()) {
@@ -553,7 +567,9 @@ void PropertyPanel::refresh()
                 return QString::number(value);
             },
             option);
-        comboBox->addItem(label);
+        comboBox->addItem(field.presentation.formatValue
+                              ? field.presentation.formatValue(option)
+                              : label);
       }
       const auto current = std::ranges::find(field.acceptedValues, initialValue);
       comboBox->setPlaceholderText(tr("Mixed values"));

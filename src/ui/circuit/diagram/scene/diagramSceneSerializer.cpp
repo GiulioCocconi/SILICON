@@ -359,7 +359,9 @@ std::string DiagramSceneSerializer::serialize() const
   std::shared_ptr<Circuit> activeCircuit;
   // The visual drawing and current component properties are the source of truth.
   // refreshConnections leaves invalid nets disconnected, so saving remains safe.
-  static_cast<void>(scene.currentConnectionReport());
+  const auto& connectionReport = scene.currentConnectionReport();
+  if (!connectionReport.connectivityWarnings.empty())
+    j["connectivityWarnings"] = connectionReport.connectivityWarnings;
   {
     Component_set coreComps;
     for (auto* item : scene.items()) {

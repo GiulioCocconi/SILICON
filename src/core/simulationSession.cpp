@@ -41,6 +41,7 @@ Session::Session(std::shared_ptr<Circuit>              sourceCircuit,
   auto              elaborated = elaborator.elaborate(*this->sourceCircuit);
   auto              runtime    = std::move(elaborated.circuit);
   components                   = std::move(elaborated.components);
+  rootWireAliases              = std::move(elaborated.rootWireAliases);
   if (mode == ExecutionMode::RunToSettle) {
     for (const auto& [component, vertex] : runtime->getComponentToVertex()) {
       if (component->isAutonomous())
@@ -75,26 +76,47 @@ Session::simulateWaveform(const uint64_t duration, std::span<const Sample> input
                           std::span<const Simulator::WaveformInputDriver> inputDrivers,
                           Simulator::CancellationCheck                    isCancelled)
 {
-  return runtimeSimulator->simulateWaveform(duration, inputSnapshots, inputDrivers,
+  if (rootWireAliases.empty())
+    return runtimeSimulator->simulateWaveform(duration, inputSnapshots, inputDrivers,
+                                              std::move(isCancelled));
+  std::vector<Simulator::WaveformInputDriver> resolved(inputDrivers.begin(),
+                                                       inputDrivers.end());
+  for (auto& driver : resolved)
+    driver.bus = runtimeBus(std::move(driver.bus));
+  return runtimeSimulator->simulateWaveform(duration, inputSnapshots, resolved,
                                             std::move(isCancelled));
 }
 
 Simulator::RunResult Session::setBus(Bus bus, const BusValue& value,
                                      Simulator::CancellationCheck isCancelled)
 {
-  return runtimeSimulator->setBus(std::move(bus), value, std::move(isCancelled));
+  return runtimeSimulator->setBus(runtimeBus(std::move(bus)), value,
+                                  std::move(isCancelled));
 }
 
 Simulator::RunResult Session::setBus(Bus bus, const BusValue& value,
                                      const Component_weakPtr&     source,
                                      Simulator::CancellationCheck isCancelled)
 {
-  return runtimeSimulator->setBus(std::move(bus), value, source, std::move(isCancelled));
+  return runtimeSimulator->setBus(runtimeBus(std::move(bus)), value, source,
+                                  std::move(isCancelled));
 }
 
 void Session::setTraceBuses(std::vector<CircuitWriter::NamedBus> buses)
 {
+  for (auto& [name, bus] : buses)
+    bus = runtimeBus(std::move(bus));
   runtimeSimulator->setTraceBuses(std::move(buses));
+}
+
+Bus Session::runtimeBus(Bus bus) const
+{
+  if (!rootWireAliases.empty())
+    for (auto& wire : bus)
+      if (const auto alias = rootWireAliases.find(wire.get());
+          alias != rootWireAliases.end())
+        wire = alias->second;
+  return bus;
 }
 
 void Session::setTraceSink(Simulator::TraceSink sink)

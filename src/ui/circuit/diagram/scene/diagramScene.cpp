@@ -19,7 +19,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <map>
+#include <numeric>
 #include <ranges>
 #include <set>
 #include <span>
@@ -43,6 +45,7 @@
 #include <utils/transparent_string.hpp>
 
 #include <ui/circuit/components/graphicalIO.hpp>
+#include <ui/circuit/components/graphicalLink.hpp>
 #include <ui/circuit/components/graphicalMemory.hpp>
 #include <ui/circuit/components/subcircuit/graphicalSubcircuit.hpp>
 #include <ui/circuit/diagram/circuitAutoplacer.hpp>
@@ -91,6 +94,18 @@ namespace {
     };
     collect(component.getInputPorts(), false);
     collect(component.getOutputPorts(), true);
+    if (dynamic_cast<const GraphicalLink*>(&component))
+      visit(WireManager::PortAnchor{component.getUiId(), 0, false,
+                                    component.mapToScene(QPointF{})});
+  }
+
+  PortSide linkTipSide(const GraphicalComponent& component)
+  {
+    return nearestPortSide(component.mapToScene(QPointF{}).toPoint(),
+                           component.mapToScene(component.collisionRectForWires())
+                               .boundingRect()
+                               .toRect())
+        .first;
   }
 
   const GraphicalComponent* componentForItem(const QGraphicsItem* item)
@@ -362,6 +377,10 @@ QPointF DiagramScene::resolveWireTarget(const QPointF scenePoint) const
     if (!component || std::ranges::contains(visitedComponents, component))
       continue;
     visitedComponents.push_back(component);
+    if (dynamic_cast<const GraphicalLink*>(component)) {
+      const auto tip = component->mapToScene(QPointF{});
+      updateBest(tip, QLineF(scenePoint, tip).length());
+    }
     for (const auto* port : component->getPorts()) {
       const auto    line          = port->connectionLine();
       const QPointF start         = port->mapToScene(line.p1());
@@ -421,6 +440,10 @@ std::unique_ptr<InteractiveWireRouter> DiagramScene::makeInteractiveRouter() con
       const QPointF position = component->mapToScene(port->getPosition());
       snapshot.ports.push_back(position);
       snapshot.portSides.push_back(scenePortSide(*component, *port));
+    }
+    if (dynamic_cast<const GraphicalLink*>(component)) {
+      snapshot.ports.push_back(component->mapToScene(QPointF{}));
+      snapshot.portSides.push_back(linkTipSide(*component));
     }
     components.push_back(std::move(snapshot));
   }
@@ -596,8 +619,8 @@ void DiagramScene::beginComponentDrag()
 
   for (const auto& component : componentDrag.initialPositions | std::views::keys) {
     std::vector<QPointF> ports;
-    for (const auto* port : component->getPorts())
-      ports.push_back(component->mapToScene(port->getPosition()));
+    forEachPortAnchor(*component,
+                      [&](const auto& anchor) { ports.push_back(anchor.position); });
     auto& attached = componentDrag.attachedWires[component];
 
     for (const auto* segment : segments) {
@@ -1292,11 +1315,11 @@ bool DiagramScene::isWireCompletionPoint(const QPointF scenePoint) const
     if (!component)
       continue;
 
-    const auto portIsAtPoint = [component, scenePoint](const Port* port) {
-      return component->mapToScene(port->getPosition()) == scenePoint;
-    };
-
-    if (std::ranges::any_of(component->getPorts(), portIsAtPoint))
+    bool attached = false;
+    forEachPortAnchor(*component, [&](const auto& anchor) {
+      attached |= anchor.position == scenePoint;
+    });
+    if (attached)
       return true;
   }
 
@@ -1341,6 +1364,9 @@ void DiagramScene::updateWirePreview(const QPointF scenePoint)
           category_cast<GraphicalComponent>(item, ItemCategory::Component);
       if (!component || !component->participatesInCollisions())
         continue;
+      if (dynamic_cast<const GraphicalLink*>(component)
+          && component->mapToScene(QPointF{}) == position)
+        return libavoidConnend(linkTipSide(*component));
       for (const auto* port : component->getPorts()) {
         if (component->mapToScene(port->getPosition()) != position)
           continue;
@@ -1750,7 +1776,8 @@ void DiagramScene::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
 namespace {
   NetConnection
   inspectConnectionForComponents(const std::vector<GraphicalWire*>&        wires,
-                                 std::span<GraphicalLogicComponent* const> components)
+                                 std::span<GraphicalLogicComponent* const> components,
+                                 const bool inferUndrivenWidth = false)
   {
     NetConnection        result;
     std::vector<QPointF> endpoints;
@@ -1763,6 +1790,7 @@ namespace {
         }
       }
     std::optional<size_t> width;
+    std::optional<size_t> sinkWidth;
     auto                  collect = [&](const GraphicalLogicComponent* component,
                        const std::vector<Port*>& ports, const std::vector<Bus>& buses,
                        const bool isOutput) {
@@ -1776,11 +1804,13 @@ namespace {
           continue;
 
         result.affectedPorts.push_back(port);
-        // Input buses retain the width of their previous binding. Validate them
-        // through assignInputPortBus() when binding the output-sized net.
-        if (!isOutput)
-          continue;
         const auto portWidth = buses[index].size();
+        if (!isOutput) {
+          // A driverless Link attached to a bus sink must still carry Z on every bit.
+          if (inferUndrivenWidth && portWidth && !sinkWidth)
+            sinkWidth = portWidth;
+          continue;
+        }
         if (!width)
           width = portWidth;
         else if (*width != portWidth && result.isValid()) {
@@ -1800,7 +1830,7 @@ namespace {
               component->getComponent()->inputBuses(), false);
     }
 
-    result.width = width.value_or(1U);
+    result.width = width.value_or(sinkWidth.value_or(1U));
 
     return result;
   }
@@ -1843,44 +1873,107 @@ void DiagramScene::refreshConnections()
   QScopedValueRollback guard(refreshingConnections, true);
 
   connectionReportDirty = false;
-  connectionReport.nets.clear();
+  connectionReport       = {};
   const auto components = logicComponentsInScene(*this);
+  const auto& wires      = wireManager.wires();
+  connectionReport.nets.resize(wires.size());
 
-  // clang-format off
-  connectionReport.nets = wireManager.wires()
-    | std::views::transform([&components](const std::shared_ptr<GraphicalWire>& w) {
-      return inspectConnectionForComponents({w.get()}, components);
-    })
-    | std::ranges::to<std::vector>();
-  //clang-format on
+  // WireManager owns physical routes. Only the electrical binding joins their buses.
+  std::map<std::pair<qreal, qreal>, std::size_t> endpoints;
+  for (const auto [index, wire] : wires | SILICON::views::enumerate) {
+    wire->setLinkedBus(std::nullopt);
+    for (const auto* segment : wire->getSegments()) {
+      const auto points = segment->getScenePoints();
+      if (points.size() >= 2)
+        for (const auto point : {points.front(), points.back()})
+          endpoints.try_emplace(std::pair{point.x(), point.y()}, index);
+    }
+  }
 
-  auto clearBindings = [&components] {
+  struct Links {
+    std::size_t              count = 0;
+    std::vector<std::size_t> wires;
+  };
+  std::map<std::string, Links> linksByName;
+  for (const auto* item : items()) {
+    const auto* link = dynamic_cast<const GraphicalLink*>(item);
+    if (!link || link == componentToBeDrawn)
+      continue;
+    auto& links = linksByName[link->name()];
+    ++links.count;
+    const auto tip = link->mapToScene(QPointF{});
+    if (const auto found = endpoints.find({tip.x(), tip.y()}); found != endpoints.end()) {
+      links.wires.push_back(found->second);
+      connectionReport.hasWiredLinks = true;
+    }
+  }
+
+  std::vector<std::size_t> parents(wires.size());
+  std::iota(parents.begin(), parents.end(), 0);
+  const auto root = [&](std::size_t index) {
+    while (parents[index] != index) {
+      parents[index] = parents[parents[index]];
+      index          = parents[index];
+    }
+    return index;
+  };
+  for (const auto& [name, links] : linksByName) {
+    if (links.count == 1)
+      connectionReport.connectivityWarnings.push_back(
+          std::format("Link '{}' has no matching label in this circuit", name));
+    if (links.wires.empty())
+      continue;
+    for (const auto index : links.wires) {
+      const auto first                 = root(links.wires.front());
+      const auto second                = root(index);
+      parents[std::max(first, second)] = std::min(first, second);
+    }
+  }
+
+  std::vector<std::vector<std::size_t>> groups(wires.size());
+  for (std::size_t index = 0; index < wires.size(); ++index)
+    groups[root(index)].push_back(index);
+  std::vector<bool> linkedGroups(wires.size());
+  for (const auto& links : linksByName | std::views::values)
+    if (!links.wires.empty())
+      linkedGroups[root(links.wires.front())] = true;
+
+  std::vector<NetConnection> groupReports(wires.size());
+  for (const auto [index, group] : groups | SILICON::views::enumerate) {
+    if (group.empty())
+      continue;
+    std::vector<GraphicalWire*> members;
+    for (const auto member : group)
+      members.push_back(wires[member].get());
+    groupReports[index] =
+        inspectConnectionForComponents(members, components, linkedGroups[index]);
+  }
+
+  const auto clearBindings = [&] {
     for (auto* component : components)
       component->getComponent()->clearWires();
   };
-
-  // Iterates over valid nets and associates their buses with connected ports
-  auto bind = [this, &components] {
-    for (auto [index, wire] : wireManager.wires() | SILICON::views::enumerate) {
-      auto& net = connectionReport.nets[index];
-
-      if (!net.isValid())
+  const auto bind = [&] {
+    for (const auto [index, group] : groups | SILICON::views::enumerate) {
+      auto& net = groupReports[index];
+      if (group.empty() || !net.isValid())
         continue;
 
-      if (wire->getBusSize() != net.width)
-        wire->setBusSize(net.width);
+      for (const auto member : group)
+        if (wires[member]->getBusSize() != net.width)
+          wires[member]->setBusSize(net.width);
+      const auto bus = wires[group.front()]->getBus();
 
       for (auto* component : components) {
-
         for (const auto& [portIndex, port] :
              component->getOutputPorts() | SILICON::views::enumerate)
-          if (std::ranges::find(net.affectedPorts, port) != net.affectedPorts.end())
-            component->getComponent()->setOutput(portIndex, wire->getBus());
+          if (std::ranges::contains(net.affectedPorts, port))
+            component->getComponent()->setOutput(portIndex, bus);
         for (const auto& [portIndex, port] :
              component->getInputPorts() | SILICON::views::enumerate)
-          if (std::ranges::find(net.affectedPorts, port) != net.affectedPorts.end()) {
+          if (std::ranges::contains(net.affectedPorts, port)) {
             try {
-              component->assignInputPortBus(portIndex, wire->getBus());
+              component->assignInputPortBus(portIndex, bus);
             } catch (const std::exception& error) {
               net.error = QString::fromUtf8(error.what());
             }
@@ -1891,12 +1984,17 @@ void DiagramScene::refreshConnections()
 
   clearBindings();
   bind();
-
-  if (!connectionReport.valid()) {
-    // A component's assignment rule can reject a width that passed the common
-    // width check. Rebind only the remaining valid nets after clearing partial work.
+  if (std::ranges::any_of(groupReports, [](const auto& net) { return !net.isValid(); })) {
     clearBindings();
     bind();
+  }
+  for (const auto [index, group] : groups | SILICON::views::enumerate) {
+    const auto& net = groupReports[index];
+    for (const auto member : group) {
+      connectionReport.nets[member] = net;
+      if (net.isValid() && member != group.front())
+        wires[member]->setLinkedBus(wires[group.front()]->getBus());
+    }
   }
   for (const auto [index, wire] : wireManager.wires() | SILICON::views::enumerate) {
     const auto& net = connectionReport.nets[index];
@@ -1931,6 +2029,16 @@ void DiagramScene::addComponent(GraphicalComponent* component, QPointF pos)
 void DiagramScene::autoPlaceCircuit()
 {
   setInteractionMode(InteractionMode::NORMAL_MODE);
+
+  const bool hasLinks = std::ranges::any_of(items(), [](const auto* item) {
+    return dynamic_cast<const GraphicalLink*>(item) != nullptr;
+  });
+  if (hasLinks && currentConnectionReport().hasWiredLinks) {
+    QMessageBox::information(
+        views().isEmpty() ? nullptr : views().first(), tr("Auto Place"),
+        tr("Auto Place would replace wired Links with visible routes."));
+    return;
+  }
 
   auto components = logicComponentsInScene(*this);
   if (components.empty())
