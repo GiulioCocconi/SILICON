@@ -86,6 +86,8 @@ struct NetConnection {
 
 struct ConnectionReport {
   std::vector<NetConnection> nets;
+  std::vector<std::string>   connectivityWarnings;
+  bool                       hasWiredLinks = false;
   /** @brief Returns whether every net in the report has no connection error. */
   [[nodiscard]] bool valid() const
   {

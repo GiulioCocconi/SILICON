@@ -31,6 +31,9 @@
 #include <core/serialization/component_registry.hpp>
 #include <core/subcircuit.hpp>
 
+#include <logging/logger.hpp>
+#include <utils/ranges_wrapper.hpp>
+
 namespace SILICON::simulation {
 
 using namespace SILICON::core;
@@ -55,6 +58,9 @@ namespace {
     Component_set components;
     /** @brief Runtime primitives indexed by their hierarchical source identities. */
     RuntimeComponents runtimeComponents;
+    // A definition can use one wire for several boundary pins.
+    std::vector<std::pair<Wire_ptr, Wire_ptr>> boundaryAliases = {};
+
     /** @brief Active ancestor slugs, maintained by ActiveKeyGuard for cycle detection. */
     std::vector<std::string> activeSubcircuits = {};
   };
@@ -119,14 +125,20 @@ namespace {
   }
 
   void mapInterfaceWires(const std::vector<CircuitPort>& internalPorts,
-                         const std::vector<Bus>& externalBuses, WirePtrMap& wireMap)
+                         const std::vector<Bus>& externalBuses, WirePtrMap& wireMap,
+                         ElaborationContext& context)
   {
     for (std::size_t busIndex = 0; busIndex < internalPorts.size(); ++busIndex) {
       const auto& internalBus = internalPorts[busIndex].bus;
       for (std::size_t bit = 0; bit < internalBus.size(); ++bit) {
         const auto index = static_cast<unsigned short>(bit);
-        if (internalBus[index] && externalBuses[busIndex][index])
-          wireMap[internalBus[index].get()] = externalBuses[busIndex][index];
+        const auto& external = externalBuses[busIndex][index];
+        if (!internalBus[index] || !external)
+          continue;
+        const auto [existing, inserted] =
+            wireMap.try_emplace(internalBus[index].get(), external);
+        if (!inserted && existing->second != external)
+          context.boundaryAliases.emplace_back(existing->second, external);
       }
     }
   }
@@ -240,8 +252,15 @@ namespace {
     auto externalOutputs = remapBuses(outputs, parentWireMap);
 
     WirePtrMap subcircuitWireMap;
-    mapInterfaceWires(definition.inputs, externalInputs, subcircuitWireMap);
-    mapInterfaceWires(definition.outputs, externalOutputs, subcircuitWireMap);
+    mapInterfaceWires(definition.inputs, externalInputs, subcircuitWireMap, context);
+    mapInterfaceWires(definition.outputs, externalOutputs, subcircuitWireMap, context);
+
+    if (!definition.connectivityWarnings.empty()) {
+      const auto path = labels | SILICON::views::join_with(std::string_view(" / "))
+                        | std::ranges::to<std::string>();
+      for (const auto& warning : definition.connectivityWarnings)
+        logging::Logger::warning("simulation", std::format("{}: {}", path, warning));
+    }
 
     appendCircuit(definition.circuit, context,
                   {.wireMap        = std::move(subcircuitWireMap),
@@ -287,7 +306,74 @@ namespace {
     }
   }
 
-  [[nodiscard]] WirePtrMap seedRootWireMap(const Circuit& circuit)
+  [[nodiscard]] WirePtrMap collectRootWires(const Circuit& circuit)
+  {
+    WirePtrMap wires;
+    for (const auto& [component, _vertex] : circuit.getComponentToVertex()) {
+      if (!component)
+        continue;
+      for (const auto& bus : component->allBuses())
+        for (const auto& wire : bus)
+          if (wire)
+            wires.try_emplace(wire.get(), wire);
+    }
+    return wires;
+  }
+
+  [[nodiscard]] WirePtrMap joinBoundaryAliases(ElaborationContext& context,
+                                               const WirePtrMap&   rootWires)
+  {
+    if (context.boundaryAliases.empty())
+      return {};
+
+    WirePtrMap parents;
+    const auto root = [&](Wire_ptr wire) {
+      auto parent = parents.find(wire.get());
+      while (parent != parents.end()) {
+        auto next = parents.find(parent->second.get());
+        if (next != parents.end())
+          parent->second = next->second;
+        wire   = parent->second;
+        parent = parents.find(wire.get());
+      }
+      return wire;
+    };
+    for (const auto& [left, right] : context.boundaryAliases) {
+      auto first  = root(left);
+      auto second = root(right);
+      if (first == second)
+        continue;
+      const bool firstIsRoot  = rootWires.contains(first.get());
+      const bool secondIsRoot = rootWires.contains(second.get());
+      if ((!firstIsRoot && secondIsRoot)
+          || (firstIsRoot == secondIsRoot && first->getId() > second->getId()))
+        std::swap(first, second);
+      parents.emplace(second.get(), first);
+    }
+
+    WirePtrMap resolved;
+    for (const auto& [wire, parent] : parents)
+      resolved.emplace(wire, root(parent));
+
+    for (const auto& component : context.components) {
+      // Only remap joined wires. Ordinary wires already belong to this runtime.
+      auto canonicalBuses = [&](std::vector<Bus> buses) {
+        for (auto& bus : buses)
+          for (auto& wire : bus)
+            if (const auto alias = resolved.find(wire.get()); alias != resolved.end())
+              wire = alias->second;
+        return buses;
+      };
+      component->setInputs(canonicalBuses(component->getInputs()));
+      component->setOutputs(canonicalBuses(component->getOutputs()));
+    }
+    std::erase_if(resolved,
+                  [&](const auto& entry) { return !rootWires.contains(entry.first); });
+    return resolved;
+  }
+
+  void seedRootWires(const Circuit& circuit, const WirePtrMap& wires,
+                     const WirePtrMap& aliases)
   {
     struct InputDrive {
       Wire_ptr          wire;
@@ -301,39 +387,38 @@ namespace {
           && !std::dynamic_pointer_cast<DummyBusInputComponent>(component))
         continue;
       for (const auto& bus : component->outputBuses())
-        for (const auto& wire : bus)
-          if (wire) {
-            if (const auto state = wire->getDriverState(component))
-              externalInputs.push_back({wire, *state, component});
-          }
-    }
-    WirePtrMap wireMap;
-    for (const auto& [component, _vertex] : circuit.getComponentToVertex()) {
-      if (!component)
-        continue;
-
-      auto seedBus = [&wireMap, &externalInputs](const Bus& bus) {
         for (const auto& wire : bus) {
-          if (!wire || wireMap.contains(wire.get()))
+          if (!wire)
             continue;
-
-          if (const auto state = wire->getDriverState({}))
-            externalInputs.push_back({wire, *state, {}});
-
-          // Root wires remain visible to the UI. Retire drives from the previous
-          // runtime, retaining explicit initialization seeds until initial evaluation.
-          if (wire->hasDrivers())
-            wire->clearDrivers();
-          wireMap.emplace(wire.get(), wire);
+          auto state = wire->getDriverState(component);
+          if (!state)
+            if (const auto alias = aliases.find(wire.get()); alias != aliases.end())
+              state = alias->second->getDriverState(component);
+          if (state)
+            externalInputs.push_back({wire, *state, component});
         }
-      };
-
-      for (const auto& bus : component->allBuses())
-        seedBus(bus);
     }
-    for (const auto& drive : externalInputs)
-      drive.wire->setCurrentState(drive.state, drive.source);
-    return wireMap;
+
+    for (const auto& [_, wire] : wires) {
+      if (const auto state = wire->getDriverState({}))
+        externalInputs.push_back({wire, *state, {}});
+      // Retire old runtime drives while preserving explicit initialization seeds.
+      if (wire->hasDrivers())
+        wire->clearDrivers();
+    }
+    for (const auto& [source, target] : aliases) {
+      const auto seed = source->getCurrentState();
+      if (seed != State::HIGH_IMPEDANCE) {
+        const auto current = target->getCurrentState();
+        target->forceSetCurrentState(
+            current == State::HIGH_IMPEDANCE || current == seed ? seed : State::UNKNOWN);
+      }
+    }
+    for (const auto& drive : externalInputs) {
+      const auto  alias = aliases.find(drive.wire.get());
+      const auto& wire  = alias == aliases.end() ? drive.wire : alias->second;
+      wire->setCurrentState(drive.state, drive.source);
+    }
   }
 
 }  // namespace
@@ -350,10 +435,13 @@ ElaboratedCircuit CircuitElaborator::elaborate(const Circuit& sourceCircuit) con
                              .resolver          = resolver,
                              .components        = {},
                              .runtimeComponents = {}};
-  appendCircuit(sourceCircuit, context, {.wireMap = seedRootWireMap(sourceCircuit)});
+  const auto         rootWires = collectRootWires(sourceCircuit);
+  appendCircuit(sourceCircuit, context, {.wireMap = rootWires});
+  auto aliases = joinBoundaryAliases(context, rootWires);
+  seedRootWires(sourceCircuit, rootWires, aliases);
 
   return {std::make_shared<Circuit>(context.components, false),
-          std::move(context.runtimeComponents)};
+          std::move(context.runtimeComponents), std::move(aliases)};
 }
 
 }  // namespace SILICON::simulation

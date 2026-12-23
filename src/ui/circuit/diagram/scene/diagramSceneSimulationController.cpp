@@ -142,6 +142,8 @@ bool DiagramSceneSimulationController::enterSimulationMode()
 {
   if (!scene.calculateWiresForComponents())
     return false;
+  for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
+    simulationUiLog.warning(warning);
 
   executionMode = SimulationSpeedSettings::instance().executionMode();
   completedTime = 0;
@@ -316,13 +318,21 @@ bool DiagramSceneSimulationController::isFstTracingEnabled() const
 void DiagramSceneSimulationController::refreshGraphicalOutputs()
 {
   refreshMemoryInspectors();
+  if (!simulator)
+    return;
+
+  for (const auto& wire : scene.getWireManager().wires()) {
+    auto bus = simulator->runtimeBus(wire->electricalBus());
+    wire->setRuntimeBus(bus == wire->electricalBus() ? std::nullopt
+                                                     : std::optional(std::move(bus)));
+  }
   for (auto* item : scene.items()) {
     if (auto* clock = dynamic_cast<GraphicalClock*>(item)) {
       const auto component = clock->getComponent();
       if (!component || component->getOutputs().empty())
         continue;
 
-      const auto& bus = component->outputBuses()[0];
+      const auto  bus = simulator->runtimeBus(component->outputBuses()[0]);
       const State state =
           !bus.hasUnknowns()
                   && std::ranges::any_of(bus.getCurrentValue(),
@@ -341,7 +351,7 @@ void DiagramSceneSimulationController::refreshGraphicalOutputs()
       if (!out->getComponent())
         continue;
 
-      auto bus = out->getComponent()->getInputs()[0];
+      const auto bus = simulator->runtimeBus(out->getComponent()->inputBuses()[0]);
 
       State s = State::UNKNOWN;
       if (bus.size() == 1 && bus[0])
@@ -360,7 +370,7 @@ void DiagramSceneSimulationController::refreshGraphicalOutputs()
       if (!busOut->getComponent() || busOut->getComponent()->getInputs().empty())
         continue;
 
-      busOut->setBusState(busOut->getComponent()->getInputs()[0]);
+      busOut->setBusState(simulator->runtimeBus(busOut->getComponent()->inputBuses()[0]));
     }
   }
 }
@@ -418,6 +428,8 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
 
   if (!scene.calculateWiresForComponents())
     return;
+  for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
+    simulationUiLog.warning(warning);
 
   for (const auto& wire : scene.getWireManager().wires())
     wire->clearBusState();
@@ -543,8 +555,11 @@ void DiagramSceneSimulationController::configureSimulatorTrace(
     return;
   }
 
+  auto buses = trace.buses;
+  for (auto& [name, bus] : buses)
+    bus = simulator->runtimeBus(std::move(bus));
   simulator->setFstWriter(
-      std::make_unique<CircuitWriter>(*traceFile, trace.buses, CircuitWriter::Options{}));
+      std::make_unique<CircuitWriter>(*traceFile, buses, CircuitWriter::Options{}));
 }
 
 void DiagramSceneSimulationController::dispatch(std::function<void()> job)

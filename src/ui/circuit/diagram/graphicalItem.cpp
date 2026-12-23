@@ -295,11 +295,11 @@ QVariant GraphicalItem::itemChange(GraphicsItemChange change, const QVariant& va
       // needed. Subtract the port exclusion zones from the wire's collision path.
       collisionPath = collisionPath.subtracted(toBeSubtractedWire);
 
-      auto componentRect =
-          collidingComponent->mapRectToScene(collidingComponent->collisionRectForWires());
+      auto componentShape =
+          collidingComponent->mapToScene(collidingComponent->wireCollisionShape());
       if (movingComponent)
-        componentRect.translate(sceneOffset);
-      const bool isCollidingWithWire = collisionPath.intersects(componentRect);
+        componentShape.translate(sceneOffset);
+      const bool isCollidingWithWire = collisionPath.intersects(componentShape);
 
       // If collision detected, mark the component and reject the position change
       if (isCollidingWithWire) {

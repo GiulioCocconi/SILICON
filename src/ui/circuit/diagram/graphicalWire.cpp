@@ -80,7 +80,8 @@ void GraphicalWire::setBusSize(unsigned int size)
 
 void GraphicalWire::clearBusState()
 {
-  for (const auto& wire : bus)
+  runtimeBus.reset();
+  for (const auto& wire : electricalBus())
     if (wire)
       wire->clearDrivers();
 }
@@ -102,6 +103,7 @@ QColor GraphicalWire::getColor() const
   if (connectionError.has_value())
     return ThemeEngine::getColor(theme::ColorToken::Error);
 
+  const auto& bus = runtimeBus ? *runtimeBus : electricalBus();
   // Show simulation state visually for single wires
   if (bus.size() == 1 && bus[0]) {
     switch (bus[0]->getCurrentState()) {

@@ -34,7 +34,7 @@ using namespace SILICON::waveform::fst;
  * @brief Elaborates a source design once and owns its runtime Simulator.
  *
  * Source components are cloned and subcircuits are expanded before simulation.
- * Root wires remain shared so UI handles can drive inputs and observe outputs.
+ * Root wires remain shared where possible. Use runtimeBus to observe boundary aliases.
  * The runtime topology is fixed; create a new session after design changes.
  * Saved circuit JSON and UI component state remain source-level data.
  */
@@ -102,6 +102,8 @@ public:
    */
   void setTraceBuses(std::vector<CircuitWriter::NamedBus> buses);
 
+  [[nodiscard]] Bus runtimeBus(Bus bus) const;
+
   /**
    * @brief Configures the callback that receives encoded trace snapshots.
    */
@@ -143,6 +145,7 @@ public:
 private:
   std::unique_ptr<Simulator>     runtimeSimulator;
   std::shared_ptr<const Circuit> sourceCircuit;
+  std::unordered_map<const Wire*, Wire_ptr> rootWireAliases;
   RuntimeComponents              components;
 };
 

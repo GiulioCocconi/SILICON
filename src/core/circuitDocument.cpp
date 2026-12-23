@@ -59,24 +59,34 @@ uint64_t deserializeBoundaryPortId(const nlohmann::json& component)
   return number + 1;
 }
 
+namespace {
+  Circuit deserializeCircuitPayload(const nlohmann::json&    document,
+                                    const ComponentRegistry& registry,
+                                    const CircuitResolver*   resolver)
+  {
+    const auto  nested  = document.find("circuit");
+    const auto& circuit = nested == document.end() ? document : *nested;
+    if (!circuit.is_object())
+      throw std::runtime_error("Circuit document must contain a circuit object");
+
+    return Circuit::deserialize(circuit.dump(), registry, resolver);
+  }
+}  // namespace
+
 Circuit deserializeCircuitDocument(const std::string_view   contents,
                                    const ComponentRegistry& registry,
                                    const CircuitResolver*   resolver)
 {
-  auto document = nlohmann::json::parse(contents);
-  if (const auto circuit = document.find("circuit"); circuit != document.end())
-    document = *circuit;
-  if (!document.is_object())
-    throw std::runtime_error("Circuit document must contain a circuit object");
-
-  return Circuit::deserialize(document.dump(), registry, resolver);
+  return deserializeCircuitPayload(nlohmann::json::parse(contents), registry, resolver);
 }
 
 SubcircuitDefinition parseCircuitDocument(const std::string_view   contents,
                                           const ComponentRegistry& registry,
                                           const CircuitResolver*   resolver)
 {
-  auto circuit        = deserializeCircuitDocument(contents, registry, resolver);
+  const auto document = nlohmann::json::parse(contents);
+  auto warnings = document.value("connectivityWarnings", std::vector<std::string>{});
+  auto circuit  = deserializeCircuitPayload(document, registry, resolver);
   auto inputs         = circuit.getInputPorts();
   auto outputs        = circuit.getOutputPorts();
   auto sourceVertices = circuit.getComponentToVertex();
@@ -91,10 +101,11 @@ SubcircuitDefinition parseCircuitDocument(const std::string_view   contents,
     circuit.removeComponent(component);
   }
 
-  return {.circuit        = std::move(circuit),
-          .inputs         = std::move(inputs),
-          .outputs        = std::move(outputs),
-          .sourceVertices = std::move(sourceVertices)};
+  return {.circuit              = std::move(circuit),
+          .inputs               = std::move(inputs),
+          .outputs              = std::move(outputs),
+          .sourceVertices       = std::move(sourceVertices),
+          .connectivityWarnings = std::move(warnings)};
 }
 
 }  // namespace SILICON::core

@@ -37,6 +37,10 @@
   #include <range/v3/view/chunk.hpp>
 #endif
 
+#ifndef __cpp_lib_ranges_join_with
+  #include <range/v3/view/join.hpp>
+#endif
+
 namespace SILICON::views {
 
 #ifndef __cpp_lib_ranges_zip
@@ -81,6 +85,12 @@ inline constexpr auto slide = std::views::slide;
 inline constexpr auto chunk = ranges::views::chunk;
 #else
 inline constexpr auto chunk = std::views::chunk;
+#endif
+
+#ifndef __cpp_lib_ranges_join_with
+inline constexpr auto join_with = ranges::views::join;
+#else
+inline constexpr auto join_with = std::views::join_with;
 #endif
 
 }  // namespace SILICON::views

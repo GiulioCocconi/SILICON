@@ -129,6 +129,10 @@ public:
    */
   [[nodiscard]] Bus getBus() const { return bus; }
 
+  void setLinkedBus(std::optional<Bus> linked) { linkedBus = std::move(linked); }
+  [[nodiscard]] const Bus& electricalBus() const { return linkedBus ? *linkedBus : bus; }
+  void setRuntimeBus(std::optional<Bus> runtime) { runtimeBus = std::move(runtime); }
+
   /**
    * @brief Gets the bus size.
    * @return Number of wires in the bus
@@ -189,6 +193,8 @@ public:
   WireManager* getManager() const { return manager; }
 
 private:
+  std::optional<Bus>     linkedBus;
+  std::optional<Bus>     runtimeBus;
   uint64_t               routeId;
   std::optional<QString> connectionError;
   /** @brief The logical bus */

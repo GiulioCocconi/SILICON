@@ -240,6 +240,7 @@ public:
    * @return Collision rectangle including ports
    */
   [[nodiscard]] QRectF collisionRectForWires() const;
+  [[nodiscard]] virtual QPainterPath wireCollisionShape() const;
 
 protected:
   /**
