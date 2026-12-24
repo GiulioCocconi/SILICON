@@ -18,28 +18,36 @@
 #include "yosys_test_helpers.hpp"
 
 namespace {
-nlohmann::json gateTreeDesign(const bool conjunction)
+nlohmann::json gateTreeDesign(const bool conjunction, const int width = 2)
 {
   using Json = nlohmann::json;
   using SILICON::yosys::SerializationContext;
-  Json ports = Json::object();
-  for (int i = 0; i < 4; ++i)
-    ports[std::string(1, 'a' + i)] = {{"direction", "input"},
-                                      {"bits", Json::array({2 + 2 * i, 3 + 2 * i})}};
-  ports["y"] = {{"direction", "output"}, {"bits", Json::array({14, 15})}};
+  int        next  = 2;
+  const auto a     = signalBits(next, width);
+  const auto b     = signalBits(next, width);
+  const auto c     = signalBits(next, width);
+  const auto d     = signalBits(next, width);
+  const auto left  = signalBits(next, width);
+  const auto right = signalBits(next, width);
+  const auto y     = signalBits(next, width);
+  const Json ports{{"a", {{"direction", "input"}, {"bits", a}}},
+                   {"b", {{"direction", "input"}, {"bits", b}}},
+                   {"c", {{"direction", "input"}, {"bits", c}}},
+                   {"d", {{"direction", "input"}, {"bits", d}}},
+                   {"y", {{"direction", "output"}, {"bits", y}}}};
   const Json parameters{{"A_SIGNED", SerializationContext::parameter(0, 1)},
                         {"B_SIGNED", SerializationContext::parameter(0, 1)},
-                        {"A_WIDTH", SerializationContext::parameter(2)},
-                        {"B_WIDTH", SerializationContext::parameter(2)},
-                        {"Y_WIDTH", SerializationContext::parameter(2)}};
+                        {"A_WIDTH", SerializationContext::parameter(width)},
+                        {"B_WIDTH", SerializationContext::parameter(width)},
+                        {"Y_WIDTH", SerializationContext::parameter(width)}};
   const auto cell = [&](const Json& a, const Json& b, const Json& y) {
     return Json{{"type", conjunction ? "$and" : "$or"},
                 {"parameters", parameters},
                 {"connections", {{"A", a}, {"B", b}, {"Y", y}}}};
   };
-  const Json cells{{"left", cell({2, 3}, {4, 5}, {10, 11})},
-                   {"right", cell({6, 7}, {8, 9}, {12, 13})},
-                   {"root", cell({10, 11}, {12, 13}, {14, 15})}};
+  const Json cells{{"left", cell(a, b, left)},
+                   {"right", cell(c, d, right)},
+                   {"root", cell(left, right, y)}};
   return Json{{"modules", {{"top", {{"ports", ports}, {"cells", cells}}}}}};
 }
 Circuit importGateStructure(const nlohmann::json& design)
@@ -49,16 +57,17 @@ Circuit importGateStructure(const nlohmann::json& design)
 }
 }  // namespace
 
-TEST(YosysTest, CollapsesGateTreesWithFourStateAndBusSemantics)
+TEST(YosysTest, ImportsGateTreesUsingEditableGateModes)
 {
 #ifndef SILICON_TEST_YOSYS_PLUGIN_AVAILABLE
   GTEST_SKIP() << "The SILICON Yosys plugin is unavailable";
 #endif
-  for (const bool logical : {false, true})
+  for (const auto& [width, logical] : {std::pair{1, false}, {2, false}, {2, true}})
     for (const bool conjunction : {false, true}) {
       SCOPED_TRACE(conjunction);
       SCOPED_TRACE(logical);
-      auto design = gateTreeDesign(conjunction);
+      SCOPED_TRACE(width);
+      auto design = gateTreeDesign(conjunction, width);
       if (logical) {
         auto& module                 = onlyModule(design);
         module["ports"]["y"]["bits"] = nlohmann::json::array({14});
@@ -77,11 +86,19 @@ TEST(YosysTest, CollapsesGateTreesWithFourStateAndBusSemantics)
       }
       auto       circuit = std::make_shared<Circuit>(importGateStructure(design));
       const auto type    = conjunction ? "AndGate" : "OrGate";
-      EXPECT_EQ(componentTypes(*circuit).count(type), 1);
+      const auto count   = width == 1 ? 1 : 3;
+      EXPECT_EQ(componentTypes(*circuit).count(type), count);
       for (const auto& component : componentsIn(*circuit)) {
-        if (component->typeName() == type) {
-          ASSERT_EQ(component->inputBuses().size(), 4);
-        }
+        const auto gate = std::dynamic_pointer_cast<Gate>(component);
+        if (!gate)
+          continue;
+        const auto size      = gate->getPropertyValue<int>("size").value();
+        const auto bitwise   = gate->getPropertyValue<bool>("bitwise").value();
+        const bool reduction = size > 1 && !bitwise;
+        ASSERT_EQ(gate->inputBuses().size(), reduction ? 1 : 2);
+        for (const auto& input : gate->inputBuses())
+          EXPECT_EQ(input.size(), size);
+        EXPECT_EQ(gate->outputBuses()[0].size(), bitwise ? size : 1);
       }
 
       ComponentRegistry registry;
@@ -92,13 +109,13 @@ TEST(YosysTest, CollapsesGateTreesWithFourStateAndBusSemantics)
       circuit = std::make_shared<Circuit>(importVerilog(
           SILICON::yosys::writeVerilog(SILICON::yosys::serialize(*circuit, "top")),
           "top"));
-      EXPECT_EQ(componentTypes(*circuit).count(type), 1);
+      EXPECT_EQ(componentTypes(*circuit).count(type), logical && conjunction ? 1 : count);
 #endif
 
-      std::array<std::shared_ptr<DummyBusInputComponent>, 4> inputs;
+      std::array<std::shared_ptr<BoundaryIoComponent>, 4> inputs;
       for (std::size_t i = 0; i < inputs.size(); ++i) {
         inputs[i] =
-            findNamedComponent<DummyBusInputComponent>(*circuit, std::string(1, 'a' + i));
+            findNamedComponent<BoundaryIoComponent>(*circuit, std::string(1, 'a' + i));
         ASSERT_TRUE(inputs[i]);
       }
       const auto output = findNamedComponent<BoundaryIoComponent>(*circuit, "y");
@@ -107,10 +124,12 @@ TEST(YosysTest, CollapsesGateTreesWithFourStateAndBusSemantics)
       constexpr std::array states{State::LOW, State::HIGH, State::UNKNOWN,
                                   State::HIGH_IMPEDANCE};
       for (unsigned int pattern = 0; pattern < 256; ++pattern) {
-        BusValue expected(logical ? 1 : 2, conjunction ? State::HIGH : State::LOW);
+        BusValue expected(logical ? 1 : width, conjunction ? State::HIGH : State::LOW);
         for (std::size_t i = 0; i < inputs.size(); ++i) {
-          const auto     index = (pattern >> (2 * i)) & 3;
-          const BusValue value{states[index], states[(index + 1) & 3]};
+          const auto index = (pattern >> (2 * i)) & 3;
+          BusValue   value(width, states[index]);
+          if (width > 1)
+            value[1] = states[(index + 1) & 3];
           simulator.setBus(inputs[i]->outputBuses()[0], value);
           if (logical) {
             State truth = State::LOW;
@@ -139,8 +158,13 @@ TEST(YosysTest, KeepsSharedGateOutputsAndBitTaps)
       auto design                        = gateTreeDesign(conjunction);
       onlyModule(design)["ports"]["tap"] = {{"direction", "output"}, {"bits", tap}};
       const auto circuit                 = importGateStructure(design);
-      EXPECT_EQ(componentTypes(circuit).count(conjunction ? "AndGate" : "OrGate"), 2);
+      EXPECT_EQ(componentTypes(circuit).count(conjunction ? "AndGate" : "OrGate"), 3);
     }
+
+  auto scalar                        = gateTreeDesign(true, 1);
+  onlyModule(scalar)["ports"]["tap"] = {{"direction", "output"},
+                                        {"bits", Json::array({6})}};
+  EXPECT_EQ(componentTypes(importGateStructure(scalar)).count("AndGate"), 2);
 
   auto mixed                                 = gateTreeDesign(true);
   onlyModule(mixed)["cells"]["root"]["type"] = "$or";
@@ -154,9 +178,9 @@ TEST(YosysTest, LeavesGateFeedbackLoopsIntact)
 #ifndef SILICON_TEST_YOSYS_PLUGIN_AVAILABLE
   GTEST_SKIP() << "The SILICON Yosys plugin is unavailable";
 #endif
-  auto design = gateTreeDesign(true);
+  auto design = gateTreeDesign(true, 1);
   onlyModule(design)["cells"]["left"]["connections"]["A"] =
-      SILICON::yosys::Json::array({14, 15});
+      SILICON::yosys::Json::array({8});
   const auto circuit = importGateStructure(design);
   // Reject the whole proposed contraction when it reaches the root again.
   EXPECT_EQ(componentTypes(circuit).count("AndGate"), 3);
@@ -168,10 +192,10 @@ TEST(YosysTest, GatePassRespectsSelectionKeepAndRepeatedRuns)
   GTEST_SKIP() << "The SILICON Yosys plugin is unavailable";
 #endif
   using Json        = nlohmann::json;
-  const auto source = gateTreeDesign(true);
+  const auto source = gateTreeDesign(true, 1);
   const auto first  = Json::parse(legalizeExpressions(source.dump(), "silicon_gates"));
   ASSERT_EQ(onlyModule(first).at("cells").size(), 1);
-  EXPECT_EQ(onlyCell(first).at("type"), "SILICON_GATE");
+  EXPECT_EQ(onlyCell(first).at("type"), "$reduce_and");
   EXPECT_EQ(Json::parse(legalizeExpressions(first.dump(), "silicon_gates")).at("modules"),
             first.at("modules"));
   const auto selected = Json::parse(
@@ -183,17 +207,8 @@ TEST(YosysTest, GatePassRespectsSelectionKeepAndRepeatedRuns)
   EXPECT_EQ(componentTypes(importGateStructure(kept)).count("AndGate"), 2);
   kept                                       = source;
   onlyModule(kept)["netnames"]["left_alias"] = {
-      {"hide_name", 0}, {"bits", Json::array({10, 11})}, {"attributes", {{"keep", "1"}}}};
+      {"hide_name", 0}, {"bits", Json::array({6})}, {"attributes", {{"keep", "1"}}}};
   EXPECT_EQ(componentTypes(importGateStructure(kept)).count("AndGate"), 2);
-
-  for (const auto& parameter : {"MODE", "INPUTS", "BITWISE", "WIDTH"}) {
-    auto malformed = first;
-    onlyModule(malformed)["cells"]["root"]["parameters"].erase(parameter);
-    EXPECT_THROW((void)SILICON::yosys::deserialize(malformed.dump()), std::runtime_error);
-  }
-  auto malformed                                              = first;
-  onlyModule(malformed)["cells"]["root"]["connections"]["A0"] = Json::array({2});
-  EXPECT_THROW((void)SILICON::yosys::deserialize(malformed.dump()), std::runtime_error);
 }
 
 TEST(YosysTest, ExportsNamedPortsAndNativeGate)
@@ -1301,15 +1316,9 @@ TEST(YosysTest, FoldsLongGateChainOnceInEitherCellOrder)
     const auto& cells = onlyModule(result).at("cells");
     ASSERT_EQ(cells.size(), 1);
     const auto& cell = cells.begin().value();
-    EXPECT_EQ(cell.at("type"), "SILICON_GATE");
-    EXPECT_EQ(
-        std::stoi(cell.at("parameters").at("INPUTS").get<std::string>(), nullptr, 2),
-        count + 1);
-    // DFS must preserve original A/B order even when storage order is reversed.
-    const auto& inputPort = onlyModule(result).at("ports").at("a").at("bits");
-    for (int i = 0; i <= count; ++i)
-      EXPECT_EQ(cell.at("connections").at("A" + std::to_string(i)).at(0),
-                inputPort.at(i));
+    EXPECT_EQ(cell.at("type"), "$reduce_and");
+    EXPECT_EQ(cell.at("connections").at("A"),
+              onlyModule(result).at("ports").at("a").at("bits"));
   }
 }
 

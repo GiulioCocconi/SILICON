@@ -14,10 +14,11 @@ The ordered entry point runs:
 2. `pmuxtree`, `delete t:$scopeinfo`, `opt -nosdff`, `memory_share -nosat -nowiden`,
    `memory_dff` for read-only memories: Yosys preparation.
 3. `silicon_memrd_address`, `silicon_memory_lower`: legalize ROMs and writable RAMs.
-4. `silicon_logic`, `silicon_compare`, `silicon_shift`: normalize expression semantics.
-5. Selective `simplemap` (including `$reduce_bool` to OR gates), `extract_fa`,
+4. `silicon_logic`, `silicon_compare`, `silicon_shift`: normalize expressions, including
+   narrowing logical and reduction results to one bit.
+5. Selective `simplemap` of scalar bitwise operators, `extract_fa`,
    SILICON `techmap`, `opt_clean`.
-6. `silicon_gates`, `silicon_mux`: recover gates with multiple inputs, combine
+6. `silicon_gates`, `silicon_mux`: fold scalar AND/OR trees into reductions, combine
    compatible mux trees, and compact repeated mux choices.
 7. `silicon_validate`: reject unsupported cells before `write_json`.
 
@@ -67,7 +68,10 @@ Additional expression contracts:
   output while disabled.
 - `SILICON_LOGIC`: `MODE` 0/1/2 means AND/OR/NOT of whole-operand truth
   values. `A_WIDTH` and, for binary modes, `B_WIDTH` equal port widths. `Y`
-  is one bit. Wider raw results are zero-filled by RTLIL connections.
+  is one bit. Wider raw results are zero-filled by RTLIL connections. Logical AND
+  reduces each wider operand to one bit before the scalar AND. Logical OR packs
+  vector operands into an OR reduction when they fit one bus. Logical NOT of a
+  vector uses a NOR reduction.
 - `SILICON_COMPARE`: `WIDTH` equals both input port widths; `MODE` 0..4 means
   EQ/LT/LE/GT/GE; `SIGNED` is 0 or 1; `Y` is one bit. Inputs are already
   sign or zero extended according to Yosys semantics. Wider results are
@@ -77,10 +81,11 @@ Additional expression contracts:
   width; `DIRECTION` 0/1 means left/right; `ARITHMETIC` 0/1 controls right
   sign fill. `A` is already truncated or extended to `WIDTH`. Signed shift
   amounts are rejected.
-- `SILICON_GATE`: `MODE` 0/1 means AND/OR; `INPUTS` counts ports `A0` through
-  `A<INPUTS-1>`. `BITWISE=1` requires every input and `Y` to have `WIDTH` bits.
-  `BITWISE=0` applies whole-operand truth semantics to inputs of any positive
-  width and requires `WIDTH=1` and a one-bit `Y`.
+- `$reduce_and`, `$reduce_or`, `$reduce_bool`, and `$reduce_xor`: `A_WIDTH` equals
+  the width of `A` and `Y_WIDTH` is one. Wider raw results are zero-filled by RTLIL
+  connections. A multi-bit operand maps to a gate with one input bus in reduction
+  mode. A one-bit operand uses the corresponding two-input gate and its identity
+  constant.
 - `SILICON_MUX`: `WIDTH` is the data width, `S_WIDTH` is the selector width,
   and `INPUTS` counts distinct data lanes. `A` packs those lanes in
   least-significant-lane-first order; `S` and `Y` have `S_WIDTH` and `WIDTH`
@@ -196,11 +201,10 @@ and RAM configurations before validation.
 
 ## Graphical bus connections
 
-`silicon_gates` folds compatible AND/OR chains into gates with multiple inputs.
-Only selected gates whose complete output has one consumer are absorbed;
-shared outputs, bit taps, `keep` attributes, and feedback loops prevent
-contraction. The importer decodes the resulting canonical cells, and the editor
-expands gate symbols to fit their inputs.
+`silicon_gates` folds compatible scalar AND/OR chains into one reduction cell with
+a packed input bus. Only selected gates whose output has one consumer are absorbed.
+Shared outputs, `keep` attributes, and feedback loops prevent contraction.
+Word-wide bitwise chains retain their two-input gates.
 
 `silicon_mux` combines mux trees when every branch is a private mux with the same
 child selector and data width. Combined selectors put the root bits first, which

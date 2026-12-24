@@ -4,6 +4,8 @@
 #include "kernel/yosys.h"
 
 #include <algorithm>
+#include <array>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -54,49 +56,34 @@ struct Topology {
 };
 
 struct Gate {
-  int                  mode, width;
-  bool                 bitwise;
-  std::vector<SigSpec> inputs;
-  SigSpec              output;
+  IdString               reduction;
+  std::array<SigSpec, 2> inputs;
+  SigSpec                output;
 };
 
 std::optional<Gate> gate(Cell* cell, SigMap& signals)
 {
-  Gate result;
+  IdString reduction;
   if (cell->type == ID($and) || cell->type == ID($or)) {
-    result.mode    = cell->type == ID($and) ? 0 : 1;
-    result.width   = cell->getParam(ID::Y_WIDTH).as_int();
-    result.bitwise = true;
-    if (cell->getParam(ID::A_WIDTH).as_int() != result.width
-        || cell->getParam(ID::B_WIDTH).as_int() != result.width)
+    if (cell->getParam(ID::A_WIDTH).as_int() != 1
+        || cell->getParam(ID::B_WIDTH).as_int() != 1
+        || cell->getParam(ID::Y_WIDTH).as_int() != 1)
       return std::nullopt;
-    result.inputs = {signals(cell->getPort(ID::A)), signals(cell->getPort(ID::B))};
+    reduction = cell->type == ID($and) ? ID($reduce_and) : ID($reduce_or);
   } else if (cell->type == id("SILICON_LOGIC")) {
-    result.mode = cell->getParam(id("MODE")).as_int();
-    if (result.mode != 0 && result.mode != 1)
+    const int mode = cell->getParam(id("MODE")).as_int();
+    if (mode != 0 && mode != 1)
       return std::nullopt;
-    result.width   = 1;
-    result.bitwise = false;
-    result.inputs  = {signals(cell->getPort(ID::A)), signals(cell->getPort(ID::B))};
-  } else if (cell->type == id("SILICON_GATE")) {
-    result.mode     = cell->getParam(id("MODE")).as_int();
-    result.width    = cell->getParam(ID::WIDTH).as_int();
-    result.bitwise  = cell->getParam(id("BITWISE")).as_bool();
-    const int count = cell->getParam(id("INPUTS")).as_int();
-    if (count < 2 || count > 65535 || result.mode < 0 || result.mode > 1)
-      return std::nullopt;
-    for (int i = 0; i < count; ++i)
-      result.inputs.push_back(
-          signals(cell->getPort(RTLIL::escape_id("A" + std::to_string(i)))));
+    reduction = mode == 0 ? ID($reduce_and) : ID($reduce_or);
   } else
     return std::nullopt;
-  result.output = signals(cell->getPort(ID::Y));
-  if (result.width < 1 || result.width > 65535 || GetSize(result.output) != result.width
-      || (!result.bitwise && result.width != 1))
+
+  Gate result{reduction,
+              {signals(cell->getPort(ID::A)), signals(cell->getPort(ID::B))},
+              signals(cell->getPort(ID::Y))};
+  if (GetSize(result.output) != 1 || GetSize(result.inputs[0]) != 1
+      || GetSize(result.inputs[1]) != 1)
     return std::nullopt;
-  for (const auto& input : result.inputs)
-    if (input.empty() || (result.bitwise && GetSize(input) != result.width))
-      return std::nullopt;
   return result;
 }
 
@@ -120,10 +107,6 @@ void foldGates(Module* module)
     if (shape)
       shapes.emplace(cell, std::move(*shape));
   }
-  const auto compatible = [](const Gate& parent, const Gate& child) {
-    return parent.mode == child.mode && parent.width == child.width
-           && parent.bitwise == child.bitwise;
-  };
   for (const auto& entry : shapes) {
     const auto& parent = entry.second;
     for (const auto& input : parent.inputs) {
@@ -132,7 +115,7 @@ void foldGates(Module* module)
           || !topology.privateOutput(found->second, input))
         continue;
       auto child = shapes.find(found->second);
-      if (child != shapes.end() && compatible(parent, child->second))
+      if (child != shapes.end() && parent.reduction == child->second.reduction)
         hasParent.insert(child->first);
     }
   }
@@ -146,7 +129,8 @@ void foldGates(Module* module)
   // Compatible cycles have no root and are deliberately left untouched.
   for (auto* root : roots) {
     const Gate*          shape = &shapes.at(root);
-    std::vector<SigSpec> pending(shape->inputs.rbegin(), shape->inputs.rend()), inputs;
+    std::vector<SigSpec> pending(shape->inputs.rbegin(), shape->inputs.rend());
+    SigSpec              inputBus;
     pool<Cell*>          absorbed;
     pool<SigBit>         rootOutputs;
     for (auto bit : shape->output)
@@ -171,8 +155,8 @@ void foldGates(Module* module)
           childEntry != shapes.end() && topology.privateOutput(child, input)
               ? &childEntry->second
               : nullptr;
-      if (!childShape || !compatible(*shape, *childShape)) {
-        inputs.push_back(input);
+      if (!childShape || shape->reduction != childShape->reduction) {
+        inputBus.append(input);
         continue;
       }
       if (!absorbed.insert(child).second) {
@@ -182,17 +166,16 @@ void foldGates(Module* module)
       pending.insert(pending.end(), childShape->inputs.rbegin(),
                      childShape->inputs.rend());
     }
-    if (!acyclic || absorbed.empty() || GetSize(inputs) > 65535)
+    if (!acyclic || absorbed.empty()
+        || GetSize(inputBus) > std::numeric_limits<unsigned short>::max())
       continue;
-    root->type = id("SILICON_GATE");
+    root->type = shape->reduction;
     root->parameters.clear();
     root->connections_.clear();
-    root->setParam(id("MODE"), shape->mode);
-    root->setParam(ID::WIDTH, shape->width);
-    root->setParam(id("BITWISE"), shape->bitwise ? 1 : 0);
-    root->setParam(id("INPUTS"), GetSize(inputs));
-    for (int i = 0; i < GetSize(inputs); ++i)
-      root->setPort(RTLIL::escape_id("A" + std::to_string(i)), inputs[i]);
+    root->setParam(ID::A_SIGNED, 0);
+    root->setParam(ID::A_WIDTH, GetSize(inputBus));
+    root->setParam(ID::Y_WIDTH, 1);
+    root->setPort(ID::A, inputBus);
     root->setPort(ID::Y, shape->output);
     for (auto* child : absorbed)
       removed.insert(child);
@@ -239,8 +222,7 @@ std::optional<Mux> mux(Cell* cell, SigMap& signals)
 void foldMuxes(Module* module)
 {
   if (!module->processes.empty()) {
-    log_warning("SILICON: run proc before silicon_mux on module %s.\n",
-                log_id(module));
+    log_warning("SILICON: run proc before silicon_mux on module %s.\n", log_id(module));
     return;
   }
   bool changed;
@@ -264,11 +246,10 @@ void foldMuxes(Module* module)
       for (const auto& lane : shape->lanes) {
         auto  found      = topology.producers.find(lane);
         Cell* child      = found == topology.producers.end() ? nullptr : found->second;
-        auto  childShape =
-            child && selected.count(child) && !removed.count(child)
-                    && topology.privateOutput(child, lane)
-                ? mux(child, topology.signals)
-                : std::nullopt;
+        auto  childShape = child && selected.count(child) && !removed.count(child)
+                                  && topology.privateOutput(child, lane)
+                               ? mux(child, topology.signals)
+                               : std::nullopt;
         if (!childShape || child == root || childShape->width != shape->width
             || !absorbed.insert(child).second
             || (!children.empty() && childShape->selection != children.front().selection))
@@ -355,7 +336,10 @@ void compactMuxes(Module* module)
 }  // namespace
 
 struct SiliconGatesPass : Pass {
-  SiliconGatesPass() : Pass("silicon_gates", "recover gates with multiple inputs") {}
+  SiliconGatesPass()
+    : Pass("silicon_gates", "fold scalar AND/OR trees into bus reductions")
+  {
+  }
   void execute(std::vector<std::string> args, RTLIL::Design* design) override
   {
     extra_args(args, 1, design);

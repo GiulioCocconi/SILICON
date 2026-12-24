@@ -208,12 +208,6 @@ namespace {
                             context, "connection");
       }
 
-      void requireParameters(const std::initializer_list<std::string_view> names) const
-      {
-        requireExactMembers(parametersJson, std::span(names.begin(), names.size()),
-                            context, "parameter");
-      }
-
       template <std::size_t ParameterCount, std::size_t ConnectionCount>
       void requireSchema(
           const std::array<std::string_view, ParameterCount>&  PARAMETER_NAMES,
@@ -1013,6 +1007,53 @@ namespace {
       return {std::move(a), std::move(y)};
     }
 
+    template <typename GateType>
+    void addBinaryGate(const Bus& a, const Bus& b, const Bus& y, bool bitwise)
+    {
+      auto gate = std::make_shared<GateType>();
+      gate->setProperty("bitwise", bitwise);
+      gate->setProperty("size", static_cast<int>(y.size()));
+      gate->setProperty("delay", 0);
+      connectAndAdd(std::move(gate), {a, b}, {y});
+    }
+
+    template <typename GateType> void addReductionGate(const Bus& a, const Bus& y)
+    {
+      auto gate = std::make_shared<GateType>();
+      gate->setProperty("size", static_cast<int>(a.size()));
+      gate->setProperty("delay", 0);
+      connectAndAdd(std::move(gate), {a}, {y});
+    }
+
+    template <typename GateType, State Identity = State::LOW>
+    void importReductionGate(const Cell& cell)
+    {
+      cell.requireConnections({"A", "Y"});
+      const Bus a = cell.consumer("A", cell.width("A_WIDTH"));
+      if (cell.width("Y_WIDTH") != 1)
+        fail(cell.where(), "reduction gate requires a scalar output");
+      const Bus y = cell.driver("Y", 1);
+
+      if (a.size() == 1) {
+        const auto identity =
+            constantWire(Identity == State::HIGH ? "1" : "0", cell.where());
+        addBinaryGate<GateType>(a, Bus{identity}, y, false);
+        return;
+      }
+
+      addReductionGate<GateType>(a, y);
+    }
+
+    Bus truthBit(const Bus& input)
+    {
+      if (input.size() == 1)
+        return input;
+
+      const Bus output{std::make_shared<Wire>(State::UNKNOWN)};
+      addReductionGate<OrGate>(input, output);
+      return output;
+    }
+
     template <typename GateType> void importBinaryGate(const Cell& cell)
     {
       cell.requireConnections({"A", "B", "Y"});
@@ -1025,11 +1066,7 @@ namespace {
       if (aWidth != bWidth || aWidth != yWidth)
         fail(cell.where(), "binary gate widths must match its connections");
 
-      auto gate = std::make_shared<GateType>();
-      gate->setProperty("bitwise", true);
-      gate->setProperty("size", static_cast<int>(yWidth));
-      gate->setProperty("delay", 0);
-      connectAndAdd(std::move(gate), {a, b}, {y});
+      addBinaryGate<GateType>(a, b, y, true);
     }
 
     template <typename GateType> void importFineBinaryGate(const Cell& cell)
@@ -1076,28 +1113,36 @@ namespace {
       if (mode == 2) {
         cell.requireSchema(std::to_array<std::string_view>({"MODE", "A_WIDTH"}),
                            std::to_array<std::string_view>({"A", "Y"}));
-        const Bus a    = cell.consumer("A", aWidth);
-        const Bus y    = cell.driver("Y", 1);
-        auto      gate = std::make_shared<NotGate>(a[0], y[0]);
-        gate->setInputs({a});
-        gate->setOutputs({y});
-        addWithZeroDelay(std::move(gate));
+        const Bus a = cell.consumer("A", aWidth);
+        const Bus y = cell.driver("Y", 1);
+        if (aWidth == 1)
+          addWithZeroDelay(std::make_shared<NotGate>(a[0], y[0]));
+        else
+          addReductionGate<NorGate>(a, y);
         return;
       }
       cell.requireSchema(std::to_array<std::string_view>({"MODE", "A_WIDTH", "B_WIDTH"}),
                          std::to_array<std::string_view>({"A", "B", "Y"}));
-      const Bus a = cell.consumer("A", aWidth);
-      const Bus b = cell.consumer("B", cell.width("B_WIDTH"));
-      const Bus y = cell.driver("Y", 1);
-      if (mode == 0) {
-        auto gate = std::make_shared<AndGate>();
-        gate->setProperty("delay", 0);
-        connectAndAdd(std::move(gate), {a, b}, {y});
-      } else {
-        auto gate = std::make_shared<OrGate>();
-        gate->setProperty("delay", 0);
-        connectAndAdd(std::move(gate), {a, b}, {y});
+      const Bus  a             = cell.consumer("A", aWidth);
+      const Bus  b             = cell.consumer("B", cell.width("B_WIDTH"));
+      const Bus  y             = cell.driver("Y", 1);
+      const auto combinedWidth = aWidth + b.size();
+      if (mode == 1 && combinedWidth > 2 && combinedWidth <= MaxBusWidth) {
+        // Logical OR is true if any bit of either operand is set.
+        std::vector<Wire_ptr> bits;
+        bits.reserve(combinedWidth);
+        bits.insert(bits.end(), a.begin(), a.end());
+        bits.insert(bits.end(), b.begin(), b.end());
+        addReductionGate<OrGate>(Bus(std::move(bits)), y);
+        return;
       }
+
+      const Bus aTruth = truthBit(a);
+      const Bus bTruth = truthBit(b);
+      if (mode == 0)
+        addBinaryGate<AndGate>(aTruth, bTruth, y, false);
+      else
+        addBinaryGate<OrGate>(aTruth, bTruth, y, false);
     }
 
     void importPos(const Cell& cell)
@@ -1243,32 +1288,6 @@ namespace {
       comparator->setProperty("mode", std::string(MODES[mode]));
       comparator->setProperty("signed", cell.flag("SIGNED"));
       addWithZeroDelay(std::move(comparator));
-    }
-
-    void importSiliconGate(const Cell& cell)
-    {
-      cell.requireParameters({"MODE", "WIDTH", "INPUTS", "BITWISE"});
-      const auto mode    = parseUnsigned(cell.parameter("MODE"), cell.where());
-      const auto width   = cell.width("WIDTH");
-      const auto count   = cell.width("INPUTS");
-      const auto bitwise = cell.flag("BITWISE");
-      if (mode > 1 || count < 2 || (!bitwise && width != 1))
-        fail(cell.where(), "invalid SILICON_GATE geometry or mode");
-      std::vector<std::string> names{"Y"};
-      std::vector<Bus>         inputs;
-      for (std::size_t i = 0; i < count; ++i) {
-        names.push_back(std::format("A{}", i));
-        inputs.push_back(cell.consumer(
-            names.back(), bitwise ? std::optional<std::size_t>(width) : std::nullopt));
-      }
-      cell.requireKnownConnectionNames(names);
-      Component_ptr gate =
-          mode == 0 ? std::static_pointer_cast<Component>(std::make_shared<AndGate>())
-                    : std::static_pointer_cast<Component>(std::make_shared<OrGate>());
-      gate->setProperty("size", static_cast<int>(width));
-      gate->setProperty("bitwise", bitwise);
-      gate->setProperty("delay", 0);
-      connectAndAdd(std::move(gate), std::move(inputs), {cell.driver("Y", width)});
     }
 
     void importSiliconMux(const Cell& cell)
@@ -1626,10 +1645,13 @@ namespace {
               {"$and", &Importer::importBinaryGate<AndGate>},
               {"$or", &Importer::importBinaryGate<OrGate>},
               {"$xor", &Importer::importBinaryGate<XorGate>},
+              {"$reduce_and", &Importer::importReductionGate<AndGate, State::HIGH>},
+              {"$reduce_or", &Importer::importReductionGate<OrGate>},
+              {"$reduce_bool", &Importer::importReductionGate<OrGate>},
+              {"$reduce_xor", &Importer::importReductionGate<XorGate>},
               {"$not", &Importer::importNot},
               {"$tribuf", &Importer::importTriBuffer},
               {cells::LOGIC, &Importer::importSiliconLogic},
-              {cells::GATE, &Importer::importSiliconGate},
               {cells::MUX, &Importer::importSiliconMux},
               {"$_NAND_", &Importer::importFineBinaryGate<NandGate>},
               {"$_NOR_", &Importer::importFineBinaryGate<NorGate>},
