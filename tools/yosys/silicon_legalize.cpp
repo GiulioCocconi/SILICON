@@ -69,6 +69,12 @@ void runLogic(RTLIL::Design* design)
 {
   for (auto* module : design->selected_modules())
     for (auto* cell : module->selected_cells()) {
+      if (cell->type.in(ID($reduce_and), ID($reduce_or), ID($reduce_xor),
+                        ID($reduce_bool))) {
+        narrowTruth(module, cell, width(module, cell, ID::Y_WIDTH));
+        cell->setParam(ID::Y_WIDTH, 1);
+        continue;
+      }
       int mode = cell->type == ID($logic_and) ? 0 : cell->type == ID($logic_or) ? 1
                  : cell->type == ID($logic_not) ? 2 : -1;
       if (mode < 0) continue;
@@ -229,11 +235,12 @@ bool supported(RTLIL::IdString type)
   // clang-format off
   static const pool<RTLIL::IdString> types = {
     ID($and), ID($or), ID($xor), ID($not), ID($tribuf), ID($_NAND_), ID($_NOR_),
+    ID($reduce_and), ID($reduce_or), ID($reduce_xor), ID($reduce_bool),
     ID($pos), ID($add), ID($sub), ID($neg), ID($mux), ID($bmux), ID($demux),
     ID($adffe),
     id("SILICON_MEMORY"), id("SILICON_LOGIC"), id("SILICON_COMPARE"),
     id("SILICON_SHIFT"), id("SILICON_DFF"), id("SILICON_DFFE"),
-    id("SILICON_GATE"), id("SILICON_MUX"),
+    id("SILICON_MUX"),
     id("SILICON_DLATCH"), id("SILICON_DFFSR"), id("SILICON_DFFSRE"),
     id("SILICON_JKFF"), id("SILICON_HALF_ADDER"), id("SILICON_FULL_ADDER"),
     id("SILICON_ADDER"), id("SILICON_MULTIPLIER"), id("SILICON_DIVIDER"),
@@ -306,8 +313,7 @@ struct SiliconLegalizePass : Pass {
     Pass::call(design, "silicon_compare");
     Pass::call(design, "silicon_shift");
     Pass::call(design, "simplemap t:$and r:Y_WIDTH=1 %i t:$or r:Y_WIDTH=1 %i "
-                       "t:$xor r:Y_WIDTH=1 %i t:$not r:Y_WIDTH=1 %i "
-                       "t:$reduce_and t:$reduce_or t:$reduce_xor t:$reduce_bool");
+                       "t:$xor r:Y_WIDTH=1 %i t:$not r:Y_WIDTH=1 %i");
     Pass::call(design, "extract_fa");
     // The vector overload preserves a parsed path as one argument, including spaces.
     Pass::call(design, std::vector<std::string>{"techmap", "-map", args[1]});

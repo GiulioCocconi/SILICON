@@ -25,7 +25,6 @@ inline constexpr std::string_view MEMORY     = "SILICON_MEMORY";
 inline constexpr std::string_view LOGIC      = "SILICON_LOGIC";
 inline constexpr std::string_view COMPARE    = "SILICON_COMPARE";
 inline constexpr std::string_view SHIFT      = "SILICON_SHIFT";
-inline constexpr std::string_view GATE       = "SILICON_GATE";
 inline constexpr std::string_view MUX        = "SILICON_MUX";
 inline constexpr std::string_view DFF        = "SILICON_DFF";
 inline constexpr std::string_view DFFE       = "SILICON_DFFE";

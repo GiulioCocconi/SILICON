@@ -185,7 +185,7 @@ TEST(YosysToolTest, LegalizesZSelectedMuxesFromJsonAndVerilogAsSharedTriBuffers)
       }
     }
   })";
-  constexpr std::string_view SOURCE = R"(
+  constexpr std::string_view SOURCE   = R"(
     module top(input [3:0] a, b, input en_a, en_b, output [3:0] y);
       assign y = en_a ? a : 4'bzzzz;
       assign y = en_b ? 4'bzzzz : b;
@@ -411,9 +411,12 @@ TEST(YosysToolTest, ImportsLogicalOperatorsWithVectorTruthSemantics)
         std::make_shared<Circuit>(importVerilog(SOURCE, "top")),
     };
     for (const auto& circuit : circuits) {
-      EXPECT_EQ(componentTypes(*circuit).count(std::string(siliconComponent)), 1);
-      EXPECT_EQ(componentTypes(*circuit).count("WireSplitter"), 0);
-      EXPECT_EQ(componentTypes(*circuit).count("WireMerger"), 0);
+      const auto types       = componentTypes(*circuit);
+      const bool conjunction = expression == "a && b";
+      EXPECT_EQ(types.count(std::string(siliconComponent)), 1);
+      EXPECT_EQ(types.count("OrGate"), conjunction ? 2 : 1);
+      EXPECT_EQ(types.count("WireSplitter"), 0);
+      EXPECT_EQ(types.count("WireMerger"), conjunction ? 0 : 1);
       for (unsigned int a = 0; a < 8; ++a) {
         for (unsigned int b = 0; b < 8; ++b) {
           SCOPED_TRACE(std::format("{} with a={} b={}", expression, a, b));
@@ -430,19 +433,20 @@ TEST(YosysToolTest, ImportsLogicalOperatorsWithVectorTruthSemantics)
          [](const bool a, const bool b) { return a || b; });
 }
 
-TEST(YosysToolTest, ImportsLogicalNotAsOneGate)
+TEST(YosysToolTest, ImportsVectorLogicalNotAsNorReduction)
 {
   constexpr std::string_view SOURCE =
       "module top(input [2:0] a, output y); assign y = !a; endmodule";
   auto circuit = std::make_shared<Circuit>(importVerilog(SOURCE, "top"));
 
-  EXPECT_EQ(componentTypes(*circuit).count("NotGate"), 1);
-  EXPECT_EQ(componentTypes(*circuit).count("OrGate"), 0);
+  EXPECT_EQ(componentTypes(*circuit).count("NorGate"), 1);
   EXPECT_EQ(componentTypes(*circuit).count("WireSplitter"), 0);
-  ASSERT_TRUE(findComponent<NotGate>(*circuit));
-  EXPECT_EQ(findComponent<NotGate>(*circuit)->getPropertyValue<int>("size"), 1);
+  const auto gate = findComponent<NorGate>(*circuit);
+  ASSERT_TRUE(gate);
+  ASSERT_EQ(gate->inputBuses().size(), 1);
+  EXPECT_EQ(gate->getPropertyValue<int>("size"), 3);
   const auto serialized = SILICON::yosys::serialize(*circuit, "top");
-  EXPECT_NE(serialized.find("$logic_not"), std::string::npos);
+  EXPECT_NE(serialized.find("$reduce_or"), std::string::npos);
 
   const auto input  = findNamedComponent<DummyBusInputComponent>(*circuit, "a");
   const auto output = findNamedComponent<DummyOutputComponent>(*circuit, "y");
@@ -486,7 +490,7 @@ TEST(YosysToolTest, KeepsAluLogicalOperationsAndVectorNotCompact)
   const Circuit circuit = importVerilog(SOURCE, "alu");
   const auto    types   = componentTypes(circuit);
   EXPECT_EQ(types.count("AndGate"), 1);
-  EXPECT_EQ(types.count("OrGate"), 1);
+  EXPECT_EQ(types.count("OrGate"), 2);
   EXPECT_EQ(types.count("NotGate"), 1);
   EXPECT_EQ(types.count("Multiplexer"), 1);
   EXPECT_LT(types.size(), 25);
