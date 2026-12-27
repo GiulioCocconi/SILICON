@@ -492,12 +492,20 @@ if (SILICON_BUILD_DOCUMENTATION)
     include(cmake/documentation.cmake)
 endif ()
 
-set(app_icon_resource_windows "${resources_dir}/app_icon.rc")
-
-
 qt_add_executable(SILICON
-        ${src_dir}/main.cpp
-        ${app_icon_resource_windows})
+        ${src_dir}/main.cpp)
+
+if (WIN32)
+    set(app_resource_windows "${resources_dir}/windows_resources.rc")
+    set(app_manifest_windows "${CMAKE_CURRENT_BINARY_DIR}/silicon.manifest")
+    configure_file("${resources_dir}/silicon.manifest.in" "${app_manifest_windows}" @ONLY)
+    target_sources(SILICON PRIVATE "${app_resource_windows}")
+    set_property(SOURCE "${app_resource_windows}" APPEND PROPERTY
+            INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+    set_property(SOURCE "${app_resource_windows}" APPEND PROPERTY
+            OBJECT_DEPENDS "${app_manifest_windows}")
+endif ()
+
 target_compile_options(SILICON PRIVATE -Werror)
 target_link_libraries(SILICON PRIVATE silicon_ui)
 
