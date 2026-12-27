@@ -19,11 +19,19 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <cstdio>
 #include <format>
-#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
+
+#ifdef _WIN32
+  #include <fcntl.h>
+  #include <io.h>
+  #include <sys/stat.h>
+#endif
 
 namespace SILICON::archive {
 namespace {
@@ -94,6 +102,27 @@ namespace {
     return std::filesystem::path(std::u8string(name.begin(), name.end()));
   }
 
+  std::FILE* openNewFile(const std::filesystem::path& path)
+  {
+#ifdef _WIN32
+    // The MSVCRT used by MinGW does not support fopen's exclusive mode.
+    const auto descriptor = _wopen(
+        path.c_str(), _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+    if (descriptor == -1)
+      return nullptr;
+
+    auto* file = _fdopen(descriptor, "wb");
+    if (!file) {
+      const auto error = errno;
+      _close(descriptor);
+      errno = error;
+    }
+    return file;
+#else
+    return std::fopen(path.c_str(), "wbx");
+#endif
+  }
+
   void extractFile(zip_t* archive, zip_uint64_t index, std::string_view name,
                    const std::filesystem::path& path, std::stop_token stop)
   {
@@ -101,10 +130,13 @@ namespace {
     if (!input)
       throw std::runtime_error(std::format("Cannot open ZIP entry '{}'", name));
 
-    std::ofstream output(path, std::ios::binary | std::ios::noreplace);
-    if (!output)
-      throw std::runtime_error(
-          std::format("Cannot create file for ZIP entry '{}'", name));
+    const auto closeFile = [](std::FILE* file) { std::fclose(file); };
+    std::unique_ptr<std::FILE, decltype(closeFile)> output(openNewFile(path), closeFile);
+    if (!output) {
+      const std::error_code error(errno, std::generic_category());
+      throw std::system_error(error,
+                              std::format("Cannot create file for ZIP entry '{}'", name));
+    }
 
     std::array<char, 65536> buffer;
     while (!stop.stop_requested()) {
@@ -114,11 +146,11 @@ namespace {
                                              zip_file_strerror(input.get())));
       if (size == 0)
         break;
-      if (!output.write(buffer.data(), static_cast<std::streamsize>(size)))
+      const auto bytes = static_cast<std::size_t>(size);
+      if (std::fwrite(buffer.data(), 1, bytes, output.get()) != bytes)
         throw std::runtime_error(std::format("Cannot write ZIP entry '{}'", name));
     }
-    output.close();
-    if (!output)
+    if (std::fclose(output.release()) != 0)
       throw std::runtime_error(std::format("Cannot finish writing ZIP entry '{}'", name));
   }
 }  // namespace
