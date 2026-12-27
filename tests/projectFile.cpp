@@ -34,8 +34,10 @@
 extern "C" {
 #include <b64/cencode.h>
 }
+#include <boost/scope/scope_exit.hpp>
 #include <core/serialization/projectFile.hpp>
 #include <core/serialization/projectText.hpp>
+#include <core/serialization/zipArchive.hpp>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <zip.h>
@@ -240,6 +242,28 @@ void expectRejectedProjectText(std::string_view text, std::string_view message)
 }
 
 }  // namespace
+
+TEST(ZipArchiveTest, ExtractsFirstFileIntoNewDirectory)
+{
+  const auto temporary = tempProjectPath("extract_zip");
+  ASSERT_TRUE(std::filesystem::create_directory(temporary));
+  const boost::scope::scope_exit cleanup([&] {
+    std::error_code error;
+    std::filesystem::remove_all(temporary, error);
+  });
+  const auto                     archivePath = temporary / "suite.zip";
+  const auto destination = temporary / std::filesystem::path(u8"suite-è");
+  ASSERT_TRUE(std::filesystem::create_directory(destination));
+
+  const std::string entry = "license/LICENSE.yosys";
+  const std::string contents("license\r\n\0", 10);
+  writeZip(archivePath, {{"license/", ""}, {entry, contents}});
+
+  ASSERT_NO_THROW(SILICON::archive::extractZip(archivePath, destination));
+  std::ifstream output(destination / entry, std::ios::binary);
+  ASSERT_TRUE(output);
+  EXPECT_EQ(std::string(std::istreambuf_iterator<char>(output), {}), contents);
+}
 
 TEST(ProjectFileTest, WritesAndReadsProjectArchive)
 {
