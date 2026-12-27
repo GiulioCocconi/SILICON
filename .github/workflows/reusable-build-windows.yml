@@ -65,7 +65,7 @@ jobs:
           if ($env:BUILD_VERSION) {
             $versionArgs += "-DSILICON_VERSION=$env:BUILD_VERSION"
           }
-          cmake -G Ninja "-DCMAKE_BUILD_TYPE=$env:BUILD_TYPE" -Bbuild "-DFETCHCONTENT_SOURCE_DIR_VCPKG=$env:VCPKG_SOURCE_DIR" @versionArgs
+          cmake -G Ninja "-DCMAKE_BUILD_TYPE=$env:BUILD_TYPE" "-DCMAKE_INSTALL_BINDIR=." -Bbuild "-DFETCHCONTENT_SOURCE_DIR_VCPKG=$env:VCPKG_SOURCE_DIR" @versionArgs
 
       - name: Build
         shell: powershell
@@ -78,15 +78,21 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
       - name: Package Windows artifact
-        shell: powershell
+        shell: pwsh
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          PACKAGE_VERSION: ${{ inputs.package_version }}
         run: |
           ./ci/package_windows_artifact.ps1 `
-            -PackageName "${{ inputs.package_name }}" `
-            -PackageVersion "${{ inputs.package_version }}"
+            -PackageName $env:PACKAGE_NAME `
+            -PackageVersion $env:PACKAGE_VERSION `
+            -Configuration $env:BUILD_TYPE
 
       - name: Upload packaged Windows artifact for handoff
         uses: actions/upload-artifact@v7
         with:
           name: windows-package
           path: out/*.zip
+          if-no-files-found: error
           retention-days: 1

@@ -1,0 +1,60 @@
+if (POLICY CMP0207)
+    cmake_policy(SET CMP0207 NEW)
+else ()
+    message(FATAL_ERROR "Policy CMP0207 (CMake >= 4.3) is required for windows builds.")
+endif ()
+
+set(bin "@CMAKE_INSTALL_BINDIR@")
+
+if (NOT IS_ABSOLUTE "${bin}")
+    set(bin "${CMAKE_INSTALL_PREFIX}/${bin}")
+endif ()
+
+get_filename_component(staged_bin "$ENV{DESTDIR}${bin}" ABSOLUTE)
+set(executable "${staged_bin}/@executable_name@")
+set(plugins "${staged_bin}/plugins")
+
+set(windeployqt "@windeployqt@")
+
+if (windeployqt)
+    execute_process(
+        COMMAND "${windeployqt}" @qt_build_mode@ --no-compiler-runtime
+                --dir "${staged_bin}" --plugindir "${plugins}" "${executable}"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+endif ()
+
+if (NOT EXISTS "${plugins}/platforms/qwindows.dll"
+    AND NOT EXISTS "${plugins}/platforms/qwindowsd.dll")
+    message(FATAL_ERROR "The installed SILICON package is missing the Qt Windows platform plugin")
+endif ()
+
+# Scan the staged executable and dynamically loaded Qt plugins. Searching the
+# staged tree avoids picking up DLLs copied into the development bin directory.
+file(GLOB_RECURSE qt_plugins LIST_DIRECTORIES FALSE "${plugins}/*.dll")
+set(runtime_search_dirs "${staged_bin};@runtime_search_dirs@")
+list(FILTER runtime_search_dirs EXCLUDE REGEX "^$")
+list(REMOVE_DUPLICATES runtime_search_dirs)
+
+set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe")
+set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL "objdump")
+set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "@CMAKE_OBJDUMP@")
+cmake_path(CONVERT "$ENV{SystemRoot}" TO_CMAKE_PATH_LIST windows_root NORMALIZE)
+string(REGEX REPLACE "([][+.*^$()|?])" "\\\\\\1" windows_root_regex "${windows_root}")
+file(GET_RUNTIME_DEPENDENCIES
+    EXECUTABLES "${executable}"
+    MODULES ${qt_plugins}
+    DIRECTORIES ${runtime_search_dirs}
+    RESOLVED_DEPENDENCIES_VAR runtime_dlls
+    PRE_EXCLUDE_REGEXES "^(api|ext)-ms-"
+    POST_EXCLUDE_REGEXES "^${windows_root_regex}/" "/[Ss][Yy][Ss][Tt][Ee][Mm]32/"
+)
+
+foreach (dll IN LISTS runtime_dlls)
+    get_filename_component(dll_dir "${dll}" DIRECTORY)
+    if (NOT dll_dir STREQUAL staged_bin)
+        file(INSTALL "${dll}" DESTINATION "${bin}" TYPE FILE)
+    endif ()
+endforeach ()
+
+file(WRITE "${staged_bin}/qt.conf" "[Paths]\nPrefix = .\nPlugins = plugins\n")

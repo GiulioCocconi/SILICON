@@ -12,7 +12,18 @@
 #
 #  You should have received a copy of the GNU General Public License
 #  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
 if (WIN32)
+    if (POLICY CMP0207)
+        cmake_policy(SET CMP0207 NEW)
+    else ()
+        message(FATAL_ERROR "Policy CMP0207 (CMake >= 4.3) is required for windows builds.")
+    endif ()
+
+    if (MINGW)
+        get_filename_component(_mingw_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    endif ()
+
     if (NOT TARGET Qt6::qmake)
         find_package(Qt6 REQUIRED COMPONENTS Core)
     endif ()
@@ -30,9 +41,7 @@ if (WIN32)
         endif ()
     endif ()
 
-    # 2. Copy other dependencies DLLs
-    # TODO: Support for systems not using vcpkg (maybe?)
-
+    # Keep build-tree executables, including tests, runnable.
     if (SILICON_USE_VCPKG)
         if (VCPKG_BUILD_TYPE STREQUAL "debug")
             set(VCPKG_BIN_DIR "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin")
@@ -61,7 +70,6 @@ if (WIN32)
         file(COPY ${VCPKG_DLLS} DESTINATION "${OUTPUT_BIN_DIR}")
 
         if (MINGW)
-            get_filename_component(_mingw_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
             file(GLOB MINGW_RUNTIME_DLLS
                     "${_mingw_bin_dir}/libgcc*.dll"
                     "${_mingw_bin_dir}/libstdc++*.dll"
@@ -116,4 +124,34 @@ function(win_deploy_qt target)
             )
         endif ()
     endif ()
+endfunction()
+
+function(install_windows_runtime target)
+    if (NOT WIN32)
+        return()
+    endif ()
+
+    set(runtime_search_dirs "${VCPKG_BIN_DIR};${_mingw_bin_dir}")
+    if (VCPKG_QT_PLUGIN_DIR)
+        install(DIRECTORY "${VCPKG_QT_PLUGIN_DIR}/"
+                DESTINATION "${CMAKE_INSTALL_BINDIR}/plugins"
+                FILES_MATCHING PATTERN "*.dll")
+        set(windeployqt "")
+    else ()
+        list(APPEND runtime_search_dirs "${_qt_bin_dir}"
+                "$<TARGET_RUNTIME_DLL_DIRS:${target}>")
+        foreach (prefix IN LISTS CMAKE_PREFIX_PATH)
+            list(APPEND runtime_search_dirs "${prefix}/bin")
+        endforeach ()
+        set(windeployqt "${WINDEPLOYQT_EXECUTABLE}")
+    endif ()
+
+    set(executable_name "$<TARGET_FILE_NAME:${target}>")
+    set(qt_build_mode "$<IF:$<CONFIG:Debug>,--debug,--release>")
+    file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/install-windows-runtime.cmake.in" script)
+    string(CONFIGURE "${script}" script @ONLY)
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install-windows-runtime-$<CONFIG>.cmake"
+            CONTENT "${script}")
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install-windows-runtime-$<CONFIG>.cmake")
+    install(FILES "${PROJECT_SOURCE_DIR}/LICENSE.md" DESTINATION ".")
 endfunction()

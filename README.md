@@ -80,6 +80,10 @@ nix build # Downloads the dependencies and builds the software
 
 ### Compiling on Windows
 
+For a prebuilt Windows ZIP, extract the archive and run `SILICON.exe` from its root.
+SILICON stores preferences in your Windows user profile. Yosys-based workflows
+use a separate Yosys installation.
+
 Only recent versions of the MinGW compiler are supported (tested using version `13.0`), you can install them via this [graphical installer](https://github.com/Vuniverse0/mingwInstaller/releases/tag/1.2.1).
 
 The only thing you need to install for dependency management is [CMake](https://cmake.org), since the `CMakeLists` installs the dependency manager [vcpkg](https://vcpkg.io) automatically.
@@ -90,9 +94,13 @@ To start the compilation process, once you have installed the compiler and CMake
 git clone https://github.com/GiulioCocconi/SILICON
 cd SILICON
 mkdir build
-cmake -G "MinGW Makefiles" -Bbuild
-make -C build
+cmake -G "MinGW Makefiles" -Bbuild -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_BINDIR=.
+cmake --build build
+cmake --install build --config Release --prefix out/portable
 ```
+
+Use a fresh install directory. Run `out\portable\SILICON.exe` or zip the
+contents of `out\portable` to move the application to another Windows machine.
 
 ## Developing
 
