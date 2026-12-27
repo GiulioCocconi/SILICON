@@ -267,8 +267,7 @@ namespace {
     if (const auto executable = runningExecutable()) {
       const auto directory = executable->parent_path();
       candidates.push_back(
-          (directory / ".." / SILICON_YOSYS_INSTALL_RELATIVE_RESOURCE_DIR)
-              .lexically_normal());
+          (directory / SILICON_YOSYS_INSTALL_RELATIVE_RESOURCE_DIR).lexically_normal());
   #if defined(__APPLE__)
       candidates.push_back((directory / ".." / "Resources" / "yosys").lexically_normal());
   #endif
@@ -292,7 +291,7 @@ namespace {
                   std::filesystem::path(SILICON_YOSYS_INSTALL_PLUGIN)};
     if (const auto executable = runningExecutable()) {
       candidates.push_back(
-          (executable->parent_path() / ".." / SILICON_YOSYS_INSTALL_RELATIVE_PLUGIN)
+          (executable->parent_path() / SILICON_YOSYS_INSTALL_RELATIVE_PLUGIN)
               .lexically_normal());
     }
   #endif
