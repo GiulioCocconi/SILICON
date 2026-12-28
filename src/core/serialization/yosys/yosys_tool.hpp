@@ -30,6 +30,9 @@ namespace SILICON::yosys {
 struct ToolOptions {
   std::optional<std::filesystem::path> executable;
   std::optional<std::filesystem::path> technologyLibraryDirectory;
+#ifndef __EMSCRIPTEN__
+  std::filesystem::path ossCadSuitePath{};
+#endif
 };
 
 struct ScriptResult {

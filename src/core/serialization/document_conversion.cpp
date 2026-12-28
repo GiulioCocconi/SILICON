@@ -95,7 +95,8 @@ namespace {
   prepareCircuitToVerilog(const Document&                         source,
                           const std::span<const Document>         projectDocuments,
                           const SILICON::core::ComponentRegistry& registry,
-                          const SILICON::core::CircuitResolver&   resolver)
+                          const SILICON::core::CircuitResolver&   resolver,
+                          const SILICON::yosys::ToolOptions&      options)
   {
     const auto slug = SILICON::project::documentSlugForPath(source.getPath());
     if (source.getType() != DocumentType::Circuit || !slug)
@@ -125,7 +126,7 @@ namespace {
     return {
         .choices = {},
         .execute =
-            [path, slug = *slug,
+            [path, slug = *slug, options,
              circuit = std::move(circuit)](const std::span<const std::string> selected) {
               if (!selected.empty())
                 throw std::invalid_argument(
@@ -133,8 +134,8 @@ namespace {
               std::vector<SemanticDocument> documents;
               documents.push_back(
                   {.path    = path,
-                   .payload = VerilogSource{.contents =
-                                                SILICON::verilog::write(circuit, slug)}});
+                   .payload = VerilogSource{
+                       .contents = SILICON::verilog::write(circuit, slug, options)}});
               return SemanticConversionResult{.documents    = std::move(documents),
                                               .activatePath = path};
             },
@@ -142,8 +143,9 @@ namespace {
   }
 
   PreparedSemanticConversion
-  prepareVerilogToCircuits(const Document&                 source,
-                           const std::span<const Document> projectDocuments)
+  prepareVerilogToCircuits(const Document&                    source,
+                           const std::span<const Document>    projectDocuments,
+                           const SILICON::yosys::ToolOptions& options)
   {
     if (source.getType() != DocumentType::Verilog)
       throw std::invalid_argument("Only Verilog files can be converted to circuits");
@@ -157,7 +159,7 @@ namespace {
 
     YosysDesign design{
         .json    = withCircuitModuleNames(SILICON::yosys::elaborateHierarchy(
-            SILICON::verilog::read(sources, source.getPath()))),
+            SILICON::verilog::read(sources, source.getPath(), options), options)),
         .modules = {},
     };
     design.modules = SILICON::yosys::moduleDependencyGraph(design.json);
@@ -241,12 +243,13 @@ PreparedSemanticConversion
 prepareDocumentConversion(const Document& source, const DocumentType target,
                           const std::span<const Document>         projectDocuments,
                           const SILICON::core::ComponentRegistry& registry,
-                          const SILICON::core::CircuitResolver&   resolver)
+                          const SILICON::core::CircuitResolver&   resolver,
+                          const SILICON::yosys::ToolOptions&      options)
 {
   if (source.getType() == DocumentType::Circuit && target == DocumentType::Verilog)
-    return prepareCircuitToVerilog(source, projectDocuments, registry, resolver);
+    return prepareCircuitToVerilog(source, projectDocuments, registry, resolver, options);
   if (source.getType() == DocumentType::Verilog && target == DocumentType::Circuit)
-    return prepareVerilogToCircuits(source, projectDocuments);
+    return prepareVerilogToCircuits(source, projectDocuments, options);
   throw std::invalid_argument("The selected document has no registered conversion");
 }
 

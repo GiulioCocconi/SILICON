@@ -25,6 +25,11 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
+#ifndef __EMSCRIPTEN__
+  #include <QDir>
+  #include <QFileDialog>
+  #include <QLineEdit>
+#endif
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -118,6 +123,25 @@ SettingsWindow::SettingsWindow(const QString& appName, QVector<ShortcutSetting> 
                 maxTransitionsPerDeltaCycleSpinBox,
                 SILICON::ui::settings::MaxTransitionsPerDeltaCycle);
 
+#ifndef __EMSCRIPTEN__
+  ossCadSuitePath         = new QLineEdit(this);
+  const auto browse       = new QPushButton(tr("Browse…"), this);
+  const auto suitePathRow = new QHBoxLayout();
+  suitePathRow->addWidget(ossCadSuitePath, 1);
+  suitePathRow->addWidget(browse);
+  const auto suitePathLabel = new QLabel(tr("SILICON OSS CAD Suite path"), this);
+  suitePathLabel->setBuddy(ossCadSuitePath);
+  applySettingHelp(suitePathLabel, SILICON::ui::settings::OssCadSuitePath);
+  applySettingHelp(ossCadSuitePath, SILICON::ui::settings::OssCadSuitePath);
+  generalLayout->addRow(suitePathLabel, suitePathRow);
+  callbacks.connect(browse, &QPushButton::clicked, [this] {
+    const auto directory = QFileDialog::getExistingDirectory(
+        this, tr("Select SILICON OSS CAD Suite Directory"), ossCadSuitePath->text());
+    if (!directory.isEmpty())
+      ossCadSuitePath->setText(QDir::toNativeSeparators(directory));
+  });
+#endif
+
   keybindingsLayout = new QFormLayout();
   for (const ShortcutSetting& shortcut : this->shortcuts)
     addShortcutEditor(shortcut);
@@ -181,6 +205,11 @@ void SettingsWindow::loadSettings()
   unitsPerSecondSpinBox->setValue(values.unitsPerSecond);
   maxSimulationStepsSpinBox->setValue(values.maxSimulationSteps);
   maxTransitionsPerDeltaCycleSpinBox->setValue(values.maxTransitionsPerDeltaCycle);
+#ifndef __EMSCRIPTEN__
+  ossCadSuitePath->setText(QDir::toNativeSeparators(
+      SILICON::ui::settings::value(settings, SILICON::ui::settings::OssCadSuitePath)
+          .toString()));
+#endif
 
   for (int i = 0; i < shortcuts.size(); ++i) {
     shortcutEditors[i]->setKeySequence(
@@ -199,6 +228,10 @@ void SettingsWindow::restoreDefaults()
   unitsPerSecondSpinBox->setValue(defaults.unitsPerSecond);
   maxSimulationStepsSpinBox->setValue(defaults.maxSimulationSteps);
   maxTransitionsPerDeltaCycleSpinBox->setValue(defaults.maxTransitionsPerDeltaCycle);
+#ifndef __EMSCRIPTEN__
+  ossCadSuitePath->setText(
+      SILICON::ui::settings::OssCadSuitePath.defaultValue.toString());
+#endif
 
   for (int i = 0; i < shortcuts.size(); ++i)
     shortcutEditors[i]->setKeySequence(
@@ -341,6 +374,10 @@ void SettingsWindow::writeVisibleSettings(QSettings& target) const
                   maxSimulationStepsSpinBox->value());
   target.setValue(SILICON::ui::settings::MaxTransitionsPerDeltaCycle.name,
                   maxTransitionsPerDeltaCycleSpinBox->value());
+#ifndef __EMSCRIPTEN__
+  target.setValue(SILICON::ui::settings::OssCadSuitePath.name,
+                  QDir::fromNativeSeparators(ossCadSuitePath->text()));
+#endif
 
   for (int i = 0; i < shortcuts.size(); ++i)
     target.setValue(shortcuts[i].setting.name,

@@ -30,6 +30,7 @@ class QComboBox;
 class QDialogButtonBox;
 class QFormLayout;
 class QKeySequenceEdit;
+class QLineEdit;
 class QPushButton;
 class QSettings;
 class QSpinBox;
@@ -92,6 +93,9 @@ private:
   QSpinBox*         unitsPerSecondSpinBox;
   QSpinBox*         maxSimulationStepsSpinBox;
   QSpinBox*         maxTransitionsPerDeltaCycleSpinBox;
+#ifndef __EMSCRIPTEN__
+  QLineEdit* ossCadSuitePath;
+#endif
   QFormLayout*      keybindingsLayout;
   QPushButton*      importButton;
   QPushButton*      exportButton;

@@ -25,6 +25,7 @@
 
 #include <core/circuit.hpp>
 #include <core/projectDocument.hpp>
+#include <core/serialization/yosys/yosys_tool.hpp>
 
 namespace SILICON::core {
 class ComponentRegistry;
@@ -69,6 +70,7 @@ prepareDocumentConversion(const SILICON::project::Document&           source,
                           SILICON::project::DocumentType              target,
                           std::span<const SILICON::project::Document> projectDocuments,
                           const SILICON::core::ComponentRegistry&     registry,
-                          const SILICON::core::CircuitResolver&       resolver);
+                          const SILICON::core::CircuitResolver&       resolver,
+                          const SILICON::yosys::ToolOptions&          options = {});
 
 }  // namespace SILICON::conversion

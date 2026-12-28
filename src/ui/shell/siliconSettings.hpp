@@ -99,6 +99,15 @@ namespace settings {
           "Maximum number of signal transitions allowed within one delta cycle."),
   };
 
+#ifndef __EMSCRIPTEN__
+  inline const Definition OssCadSuitePath = {
+      .name         = QStringLiteral("tools/ossCadSuitePath"),
+      .defaultValue = QString{},
+      .help =
+          QStringLiteral("Directory containing the SILICON OSS CAD Suite's bin folder."),
+  };
+#endif
+
   /**
    * @brief Reads a setting value, falling back to its declared default when unset.
    * @param settings Source settings object.
