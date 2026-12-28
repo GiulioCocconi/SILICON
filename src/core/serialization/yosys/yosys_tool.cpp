@@ -316,14 +316,45 @@ namespace {
     }
   }
 
-}  // namespace
-
-ScriptResult runScript(const std::string_view script, const ToolOptions& options)
-{
   namespace process = boost::process::v1;
 
-  std::filesystem::path executable;
-  if (options.executable) {
+  struct CadExecutable {
+    std::filesystem::path path;
+    bool                  fromSuite = false;
+  };
+
+  [[nodiscard]] CadExecutable findCadExecutable(const std::string&           name,
+                                                const std::filesystem::path& suiteRoot)
+  {
+    if (!suiteRoot.empty()) {
+      auto suiteName = name;
+  #ifdef _WIN32
+      suiteName += ".exe";
+  #endif
+      const auto bin = suiteRoot / "bin";
+      const auto bundled =
+          process::search_path(suiteName, {process::filesystem::path(bin.native())});
+      if (!bundled.empty())
+        return {std::filesystem::path(bundled.native()), true};
+    }
+
+    return {std::filesystem::path(process::search_path(name).native())};
+  }
+
+  [[nodiscard]] CadExecutable resolveYosys(const ToolOptions& options)
+  {
+    if (!options.executable) {
+      auto executable = findCadExecutable("yosys", options.ossCadSuitePath);
+      if (!executable.path.empty())
+        return executable;
+
+      yosysLog.error("Executable 'yosys' was not found");
+      throw std::runtime_error(
+          "Yosys executable-discovery phase failed: 'yosys' was not found in the "
+          "configured SILICON OSS CAD Suite or on PATH. See the 'yosys' logs for "
+          "details.");
+    }
+
     std::error_code error;
     const auto      status = std::filesystem::status(*options.executable, error);
 
@@ -334,67 +365,69 @@ ScriptResult runScript(const std::string_view script, const ToolOptions& options
           "missing or invalid. See the 'yosys' logs for details.",
           options.executable->string()));
     }
-    executable = *options.executable;
-  } else {
-    executable = process::search_path("yosys").string();
-    if (executable.empty()) {
-      yosysLog.error("Executable 'yosys' was not found on PATH");
-      throw std::runtime_error(
-          "Yosys executable-discovery phase failed: 'yosys' was not found on PATH. "
-          "See the 'yosys' logs for details.");
-    }
+    return {*options.executable};
   }
 
-  boost::asio::io_context         ioContext;
-  std::future<std::string>        standardOutput;
-  std::future<std::string>        standardError;
-  std::unique_ptr<process::child> child;
-  try {
-    child = std::make_unique<process::child>(
-        executable.string(), process::args({"-Q", "-p", std::string(script)}),
-        process::std_out > standardOutput, process::std_err > standardError, ioContext);
-  } catch (const std::exception& error) {
-    yosysLog.error(std::format("Process creation failed for '{}': {}",
-                               executable.string(), error.what()));
-    throw std::runtime_error(
-        "Yosys process-creation phase failed. See the 'yosys' logs for details.");
-  }
-
-  try {
-    ioContext.run();
-    child->wait();
-  } catch (const std::exception& error) {
+  ScriptResult runScriptWithExecutable(const std::string_view       script,
+                                       const std::filesystem::path& executable)
+  {
+    boost::asio::io_context         ioContext;
+    std::future<std::string>        standardOutput;
+    std::future<std::string>        standardError;
+    std::unique_ptr<process::child> child;
     try {
-      if (child->running())
-        child->terminate();
-      child->wait();
-    } catch (const std::exception&) {
+      child = std::make_unique<process::child>(
+          executable.native(), process::args({"-Q", "-p", std::string(script)}),
+          process::std_out > standardOutput, process::std_err > standardError, ioContext);
+    } catch (const std::exception& error) {
+      yosysLog.error(std::format("Process creation failed for '{}': {}",
+                                 executable.string(), error.what()));
+      throw std::runtime_error(
+          "Yosys process-creation phase failed. See the 'yosys' logs for details.");
     }
-    yosysLog.error(std::format("Output capture failed: {}", error.what()));
-    throw std::runtime_error(
-        "Yosys output-capture phase failed. See the 'yosys' logs for details.");
+
+    try {
+      ioContext.run();
+      child->wait();
+    } catch (const std::exception& error) {
+      try {
+        if (child->running())
+          child->terminate();
+        child->wait();
+      } catch (const std::exception&) {
+      }
+      yosysLog.error(std::format("Output capture failed: {}", error.what()));
+      throw std::runtime_error(
+          "Yosys output-capture phase failed. See the 'yosys' logs for details.");
+    }
+
+    ScriptResult result;
+    try {
+      result = {standardOutput.get(), standardError.get()};
+    } catch (const std::exception& error) {
+      yosysLog.error(std::format("Output capture failed after exit status {}: {}",
+                                 child->exit_code(), error.what()));
+      throw std::runtime_error(
+          "Yosys output-capture phase failed. See the 'yosys' logs for details.");
+    }
+
+    const int exitStatus = child->exit_code();
+    logCapturedOutput(result, exitStatus != 0);
+    if (exitStatus != 0) {
+      yosysLog.error(std::format("Command failed with exit status {}", exitStatus));
+      throw std::runtime_error(std::format(
+          "Yosys script-execution phase failed with exit status {}. See the 'yosys' "
+          "logs for command output.",
+          exitStatus));
+    }
+    return result;
   }
 
-  ScriptResult result;
-  try {
-    result = {standardOutput.get(), standardError.get()};
-  } catch (const std::exception& error) {
-    yosysLog.error(std::format("Output capture failed after exit status {}: {}",
-                               child->exit_code(), error.what()));
-    throw std::runtime_error(
-        "Yosys output-capture phase failed. See the 'yosys' logs for details.");
-  }
+}  // namespace
 
-  const int exitStatus = child->exit_code();
-  logCapturedOutput(result, exitStatus != 0);
-  if (exitStatus != 0) {
-    yosysLog.error(std::format("Command failed with exit status {}", exitStatus));
-    throw std::runtime_error(std::format(
-        "Yosys script-execution phase failed with exit status {}. See the 'yosys' "
-        "logs for command output.",
-        exitStatus));
-  }
-  return result;
+ScriptResult runScript(const std::string_view script, const ToolOptions& options)
+{
+  return runScriptWithExecutable(script, resolveYosys(options).path);
 }
 
 std::string readVerilog(const std::string_view source, const ToolOptions& options)
@@ -465,26 +498,31 @@ std::string elaborateHierarchy(const std::string_view json, const ToolOptions& o
   writeFile(inputPath, json, "Yosys-elaboration input-writing phase");
 
   const auto library = technologyLibrary(options);
-  const auto plugin  = verilogPlugin();
-  if (!plugin)
-    throw std::runtime_error(
-        "SILICON Yosys legalization requires the SILICON Yosys plugin");
-  const std::string pluginLoad = std::format("plugin -i {}\n", quotePath(*plugin));
+  const auto  executable = resolveYosys(options);
+  std::string pluginLoad;
+  if (!executable.fromSuite) {
+    const auto plugin = verilogPlugin();
+    if (!plugin)
+      throw std::runtime_error(
+          "SILICON Yosys legalization requires the SILICON Yosys plugin");
+    pluginLoad = std::format("plugin -i {}\n", quotePath(*plugin));
+  }
   const std::string legalization =
       std::format("silicon_legalize {}\n", quotePath(library.technologyMap));
 
-  (void)runScript(std::format("read_verilog -lib -D SILICON_BLACKBOX {}\n"
-                              "read_json {}\n"
-                              "{}"
-                              "hierarchy -check\n"
-                              // The JSON boundary requires processes to be lowered
-                              // by the frontend before elaborateHierarchy is called.
-                              "muxpack\n"
-                              "{}"
-                              "write_json {}\n",
-                              quotePath(library.cells), quotePath(inputPath), pluginLoad,
-                              legalization, quotePath(outputPath)),
-                  options);
+  (void)runScriptWithExecutable(
+      std::format("read_verilog -lib -D SILICON_BLACKBOX {}\n"
+                  "read_json {}\n"
+                  "{}"
+                  "hierarchy -check\n"
+                  // The JSON boundary requires processes to be lowered
+                  // by the frontend before elaborateHierarchy is called.
+                  "muxpack\n"
+                  "{}"
+                  "write_json {}\n",
+                  quotePath(library.cells), quotePath(inputPath), pluginLoad,
+                  legalization, quotePath(outputPath)),
+      executable.path);
   return readFile(outputPath, "Yosys-elaboration output-reading phase");
 }
 
@@ -496,31 +534,33 @@ std::string writeVerilog(std::string_view json, const ToolOptions& options)
   const auto         verilogPath = workspace.path() / "design.v";
   writeFile(jsonPath, json, "Verilog-export input-writing phase");
 
-  const auto plugin = verilogPlugin();
-  const auto muxExport =
-      plugin ? std::format("plugin -i {}\nsilicon_bmux_case\n", quotePath(*plugin))
-             : std::string();
+  const auto  executable = resolveYosys(options);
+  std::string muxExport;
+  if (executable.fromSuite)
+    muxExport = "silicon_bmux_case\n";
+  else if (const auto plugin = verilogPlugin())
+    muxExport = std::format("plugin -i {}\nsilicon_bmux_case\n", quotePath(*plugin));
   // Emit attributes only when a ROM document name must survive Verilog export.
   const std::string_view backendOptions =
       json.find(attributes::BINARY_DOCUMENT) != std::string_view::npos
           ? "-norename -decimal"
           : "-noattr -norename -decimal";
 
-  (void)runScript(std::format("read_verilog -lib -D SILICON_BLACKBOX {}\n"
-                              "read_json {}\n"
-                              "hierarchy -check -auto-top\n"
-                              "techmap -autoproc -D SILICON_EXPORT_MAP -map {}\n"
-                              "opt_expr t:$pos\n"
-                              "opt_clean -purge\n"
-                              "rename -unescape\n"
-                              "opt\n"
-                              "{}"
-                              "rename -enumerate\n"
-                              "write_verilog {} {}\n",
-                              quotePath(library.cells), quotePath(jsonPath),
-                              quotePath(library.cells), muxExport, backendOptions,
-                              quotePath(verilogPath)),
-                  options);
+  (void)runScriptWithExecutable(
+      std::format("read_verilog -lib -D SILICON_BLACKBOX {}\n"
+                  "read_json {}\n"
+                  "hierarchy -check -auto-top\n"
+                  "techmap -autoproc -D SILICON_EXPORT_MAP -map {}\n"
+                  "opt_expr t:$pos\n"
+                  "opt_clean -purge\n"
+                  "rename -unescape\n"
+                  "opt\n"
+                  "{}"
+                  "rename -enumerate\n"
+                  "write_verilog {} {}\n",
+                  quotePath(library.cells), quotePath(jsonPath), quotePath(library.cells),
+                  muxExport, backendOptions, quotePath(verilogPath)),
+      executable.path);
   return readFile(verilogPath, "Verilog-export output-reading phase");
 }
 

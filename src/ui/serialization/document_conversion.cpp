@@ -26,6 +26,11 @@
 
 #include <nlohmann/json.hpp>
 
+#ifndef __EMSCRIPTEN__
+  #include <QDir>
+  #include <ui/shell/siliconSettings.hpp>
+#endif
+
 #include <core/circuit.hpp>
 #include <ui/circuit/components/subcircuit/metadata.hpp>
 #include <ui/circuit/components/subcircuit/utils.hpp>
@@ -121,8 +126,15 @@ prepareDocumentConversion(const Document& source, const DocumentType target,
   if (!converter->available)
     throw std::runtime_error(std::string(converter->unavailableReason));
 
+  SILICON::yosys::ToolOptions options;
+#ifndef __EMSCRIPTEN__
+  const SiliconSettings store(QStringLiteral("SILICON"));
+  const auto suitePath = settings::value(store, settings::OssCadSuitePath).toString();
+  if (!suitePath.isEmpty())
+    options.ossCadSuitePath = QDir(suitePath).filesystemAbsolutePath();
+#endif
   auto prepared = SILICON::conversion::prepareDocumentConversion(
-      source, target, projectDocuments, registry, resolver);
+      source, target, projectDocuments, registry, resolver, options);
   return {
       .choices = std::move(prepared.choices),
       .execute =
