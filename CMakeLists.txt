@@ -432,6 +432,7 @@ target_link_libraries(silicon_core
         PRIVATE ZLIB::ZLIB ${SILICON_B64_TARGET})
 
 if (NOT EMSCRIPTEN)
+    target_sources(silicon_core PRIVATE ${src_dir}/core/serialization/zipArchive.cpp)
     target_link_libraries(silicon_core PRIVATE Boost::process)
 endif ()
 
