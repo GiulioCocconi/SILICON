@@ -154,6 +154,7 @@ namespace {
       throw std::runtime_error(
           std::format("Yosys {} failed: could not open '{}'", phase, path.string()));
     output.write(contents.data(), static_cast<std::streamsize>(contents.size()));
+    output.close();
     if (!output)
       throw std::runtime_error(
           std::format("Yosys {} failed: could not write '{}'", phase, path.string()));
@@ -371,13 +372,19 @@ namespace {
   ScriptResult runScriptWithExecutable(const std::string_view       script,
                                        const std::filesystem::path& executable)
   {
+    const TemporaryWorkspace workspace;
+    const auto               scriptPath = workspace.path() / "commands.ys";
+    writeFile(scriptPath, script, "script-writing phase");
+
     boost::asio::io_context         ioContext;
     std::future<std::string>        standardOutput;
     std::future<std::string>        standardError;
     std::unique_ptr<process::child> child;
     try {
       child = std::make_unique<process::child>(
-          executable.native(), process::args({"-Q", "-p", std::string(script)}),
+          executable.native(),
+          process::args({std::filesystem::path("-Q").native(),
+                         std::filesystem::path("-s").native(), scriptPath.native()}),
           process::std_out > standardOutput, process::std_err > standardError, ioContext);
     } catch (const std::exception& error) {
       yosysLog.error(std::format("Process creation failed for '{}': {}",

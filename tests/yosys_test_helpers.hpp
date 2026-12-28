@@ -168,9 +168,18 @@ importVerilog(const std::string_view source, const std::string_view topModule,
       std::ofstream file(input);
       file << rawJson;
     }
+    // Keep the import and repair passes on one script line so Yosys checks the
+    // design after the passes have normalized the test cells.
+    std::string groupedPasses;
+    for (const char character : passes) {
+      if (character == '\n')
+        groupedPasses += "; ";
+      else
+        groupedPasses += character;
+    }
     (void)SILICON::yosys::runScript(std::format(
-        "plugin -i \"{}\"\nread_json \"{}\"\n{}\nwrite_json \"{}\"",
-        SILICON_TEST_YOSYS_PLUGIN_PATH, input.string(), passes, output.string()));
+        "plugin -i \"{}\"\nread_json \"{}\"; {}\nwrite_json \"{}\"",
+        SILICON_TEST_YOSYS_PLUGIN_PATH, input.string(), groupedPasses, output.string()));
     std::ifstream file(output);
     std::string   result((std::istreambuf_iterator<char>(file)),
                          std::istreambuf_iterator<char>());
