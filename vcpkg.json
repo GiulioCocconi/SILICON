@@ -16,6 +16,10 @@
         "freetype",
         "harfbuzz",
         {
+          "name": "network",
+          "platform": "!emscripten"
+        },
+        {
           "name": "opengl",
           "platform": "emscripten"
         },

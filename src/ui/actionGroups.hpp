@@ -24,6 +24,7 @@ struct ProjectActions {
   QAction* exit              = nullptr;
   QAction* settings          = nullptr;
   QAction* about             = nullptr;
+  QAction* downloadOssCadSuite = nullptr;
 };
 
 /** Commands adding to, or converting, the documents of a project. */
