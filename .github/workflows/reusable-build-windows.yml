@@ -32,6 +32,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -39,7 +42,11 @@ jobs:
           ref: ${{ inputs.checkout_ref || github.sha }}
 
       - name: Setup MinGW
-        uses: egor-tensin/setup-mingw@v3
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-ninja
 
       - name: Verify runner Ninja
         shell: powershell
