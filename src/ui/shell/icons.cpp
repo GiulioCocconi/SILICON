@@ -106,6 +106,7 @@ namespace {
                                                  {"cut", "scissors"},
                                                  {"delete", "trash"},
                                                  {"xmark", "x"},
+                                                 {"download", "download"},
                                                  {"build", "hammer"},
                                                  {"diagram", "layout-template"},
                                                  {"rearrange", "layout-freeform"}};

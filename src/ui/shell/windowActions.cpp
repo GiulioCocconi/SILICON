@@ -34,6 +34,9 @@
 #include <ui/project/projectSession.hpp>
 #include <ui/serialization/document_conversion.hpp>
 #include <ui/shell/icons.hpp>
+#ifndef __EMSCRIPTEN__
+  #include <ui/shell/ossCadSuiteInstaller.hpp>
+#endif
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -124,6 +127,9 @@ void WindowActions::createMenus()
   editMenu->addAction(project.settings);
 
   helpMenu = window.menuBar()->addMenu(tr("&Help"));
+#ifndef __EMSCRIPTEN__
+  helpMenu->addAction(project.downloadOssCadSuite);
+#endif
   helpMenu->addAction(project.about);
 }
 
@@ -318,6 +324,12 @@ void WindowActions::createActions()
                                 tr("Show the application's about box"));
   project.settings = makeAction(&window, Icon("settings"), tr("&Settings..."),
                                 tr("Edit application settings"));
+#ifndef __EMSCRIPTEN__
+  project.downloadOssCadSuite =
+      makeAction(&window, Icon("download"), tr("Download SILICON OSS CAD Suite…"));
+  connect(project.downloadOssCadSuite, &QAction::triggered, this,
+          [this] { downloadOssCadSuite(window); });
+#endif
 
   edit.undo =
       makeAction(&window, Icon("undo"), tr("&Undo"), tr("Undo the last operation"));
