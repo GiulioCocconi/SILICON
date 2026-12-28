@@ -6,19 +6,12 @@ project's toolchain, dependencies, and Git hooks together. Tests and benchmarks
 are enabled by default. Windows builds use MinGW and the vcpkg integration
 bootstrapped by CMake, but they do not provide the complete contributor tooling.
 
-::: warning Debug builds and nightly builds
-The commands below reproduce the README's local **Debug development build**.
-They do not reproduce the downloadable nightly artifact: pushes to `main` publish
-Windows and WASM **Release** snapshots named `silicon-unstable-*`. Pull-request
-Windows and WASM snapshots are Debug builds. See [Continuous Integration](./ci.md).
-:::
-
 ## Linux with Nix
 
 Install [Nix](https://nixos.org/download.html) or
 [Lix](https://lix.systems/install/) and enable the `nix-command` and `flakes`
 experimental features. From a clone of SILICON, enter the development shell and
-build the Debug configuration exactly as described in the README:
+build the Debug configuration:
 
 ```bash
 nix develop
@@ -46,11 +39,10 @@ CMake writes executables to the repository's `bin/` directory and libraries to
 
 ## WebAssembly on Linux, including NixOS
 
-Qt, its matching host tools, and JKQTMathText are built from source by the pinned
-vcpkg baseline. The repository's WASM triplet compiles every target dependency
-with native WASM exceptions and `SUPPORT_LONGJMP=wasm`, including C image and font
-libraries. This avoids the `undefined symbol: emscripten_longjmp` link failure
-from mixing the stock Qt SDK's JavaScript longjmp ABI with native exceptions. See
+The repository's WASM triplet compiles every target dependency with native WASM
+exceptions and `SUPPORT_LONGJMP=wasm`, including C image and font libraries.
+This avoids the `undefined symbol: emscripten_longjmp` link failure from mixing
+the stock Qt SDK's JavaScript longjmp ABI with native exceptions. See
 [Emscripten's exception and setjmp/longjmp requirements](https://emscripten.org/docs/porting/setjmp-longjmp.html#using-exceptions-and-setjmp-longjmp-together).
 
 Use the dedicated WASM shell from a fresh terminal in the repository root:
@@ -147,41 +139,27 @@ Serve the generated HTML, JavaScript, and WASM together over HTTP:
 python3 -m http.server 8000 --bind 127.0.0.1 --directory build/wasm/bin
 ```
 
-Open **http://127.0.0.1:8000/SILICON.html** in a current Firefox or Chromium
-browser. Keep Developer Tools open and check that:
-
-1. The UI remains responsive several seconds after startup, with no runtime-exit
-   assertion, unhandled exception, or out-of-bounds memory access in the console.
-2. Placing components, connecting wires, toggling inputs, and running a small
-   simulation work; timers and waveform updates continue after startup.
-3. Settings and file dialogs open and close correctly. Save/download a project,
-   upload it again, and confirm the contents survive the round trip.
-4. Opening an invalid project reports a load error while the app remains usable.
-
 After rebuilding, reload the page with the browser cache disabled to load the
 new `.js` and `.wasm` files together. Stop the server with Ctrl+C. C++ unit tests
 remain part of the native workflow below; Emscripten builds do not run them.
 
 ## Windows with MinGW
 
-Install a recent MinGW toolchain (the README records MinGW 13 as tested) and
-[CMake](https://cmake.org/download/). MSVC is explicitly unsupported. CMake
-bootstraps vcpkg and builds dependencies from source, so the first configure may
-take a long time.
+Install a recent MinGW toolchain with UCRT and [CMake](https://cmake.org/download/).
+MSVC is explicitly unsupported. CMake bootstraps vcpkg and builds dependencies from
+source, so the first configure may take a long time.
 
-The README's Debug commands are:
+::: tip
+A particularlly easy way to install the toolchain is via the
+[WinLibs](https://winlibs.com/#:~:text=Help!%20I%20don%27t%20know%20which%20download%20to%20choose!) website.
+:::
+
+The commands for building the debug version are:
 
 ```powershell
 mkdir build
 cmake -G "MinGW Makefiles" -Bbuild -DCMAKE_BUILD_TYPE=Debug
 make -C build
-```
-
-Some MinGW installations expose the build tool as `mingw32-make` rather than
-`make`. The generator-independent equivalent is:
-
-```powershell
-cmake --build build
 ```
 
 The CI environment uses MinGW with Ninja instead of the `MinGW Makefiles`

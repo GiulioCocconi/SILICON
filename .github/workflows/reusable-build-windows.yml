@@ -41,12 +41,19 @@ jobs:
         with:
           ref: ${{ inputs.checkout_ref || github.sha }}
 
-      - name: Setup MinGW
+      - name: Setup MSYS2 UCRT64
         uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
           update: true
           install: mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-ninja
+
+      - name: Select UCRT64 toolchain
+        run: |
+          toolchain_bin="$(cygpath -w /ucrt64/bin)"
+          echo "$toolchain_bin" >> "$GITHUB_PATH"
+          echo "CC=$toolchain_bin\\gcc.exe" >> "$GITHUB_ENV"
+          echo "CXX=$toolchain_bin\\g++.exe" >> "$GITHUB_ENV"
 
       - name: Verify runner Ninja
         shell: powershell
@@ -62,8 +69,6 @@ jobs:
       - name: Configure CMake
         shell: powershell
         env:
-          CC: gcc
-          CXX: g++
           BUILD_VERSION: ${{ inputs.build_version }}
           BUILD_TYPE: ${{ inputs.build_type }}
           VCPKG_SOURCE_DIR: ${{ steps.vcpkg.outputs.source-dir }}
