@@ -17,13 +17,13 @@
 
 #include "projectFile.hpp"
 #include "projectArchive.hpp"
+#include "zipArchive.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <format>
-#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -34,7 +34,6 @@
 #include <core/serialization/projectText.hpp>
 
 #include <nlohmann/json.hpp>
-#include <zip.h>
 
 namespace SILICON::project {
 namespace {
@@ -42,17 +41,9 @@ namespace {
   constexpr std::string_view METADATA_PATH = "metadata.json";
   constexpr std::string_view PROJECT_PATH  = "project.json";
 
-  template <auto Fn> struct ZipDeleter {
-    template <typename T> void operator()(T* ptr) const noexcept
-    {
-      if (ptr)
-        Fn(ptr);
-    }
-  };
-
-  using UniqueZip       = std::unique_ptr<zip_t, ZipDeleter<zip_discard>>;
-  using UniqueZipFile   = std::unique_ptr<zip_file_t, ZipDeleter<zip_fclose>>;
-  using UniqueZipSource = std::unique_ptr<zip_source_t, ZipDeleter<zip_source_free>>;
+  using archive::detail::UniqueZip;
+  using archive::detail::UniqueZipFile;
+  using archive::detail::UniqueZipSource;
 
   [[nodiscard]] std::vector<std::uint8_t> readBytes(zip_t*             archive,
                                                     const std::string& entryName)
