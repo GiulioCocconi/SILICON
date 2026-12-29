@@ -500,7 +500,6 @@ public:
    * @param inputSnapshots Input-only timestamped values ordered like waveform inputs
    */
   void simulateEditedWaveform(qulonglong duration, std::vector<Sample> inputSnapshots);
-  void stopCoreWaveform();
   void openMemoryInspector(const Component_ptr& source = {});
 
   ~DiagramScene() override;
