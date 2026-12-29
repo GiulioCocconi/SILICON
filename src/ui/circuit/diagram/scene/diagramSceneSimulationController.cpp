@@ -107,10 +107,61 @@ namespace {
     return result;
   }
 
-  void configureFstWriter(SILICON::simulation::Session&               runtime,
-                          const std::vector<CircuitWriter::NamedBus>& traceBuses,
-                          const std::optional<std::string>&           traceFile)
+  std::shared_ptr<Circuit> prepareGraphicalCircuit(DiagramScene& scene)
   {
+    if (!scene.calculateWiresForComponents())
+      return nullptr;
+    for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
+      simulationUiLog.warning(warning);
+    for (const auto& wire : scene.getWireManager().wires())
+      wire->clearBusState();
+
+    Component_set components;
+    for (auto* item : scene.items()) {
+      if (auto* output = category_cast<GraphicalIO>(item, OUTPUT_CATEGORY))
+        output->resetSimulationState();
+      if (const auto* graphical =
+              category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
+          graphical && graphical->getComponent()) {
+        ensureClockOutput(graphical->getComponent());
+        components.insert(graphical->getComponent());
+      }
+    }
+    return std::make_shared<Circuit>(components, false);
+  }
+
+  Simulator::CancellationCheck
+  simulationCheckpoint(Simulator::CancellationCheck cancel = {})
+  {
+#ifdef __EMSCRIPTEN__
+    return [cancel = std::move(cancel)] {
+      QApplication::processEvents();
+      return cancel && cancel();
+    };
+#else
+    return cancel;
+#endif
+  }
+
+  QString simulationError(const std::exception_ptr& exception)
+  {
+    try {
+      std::rethrow_exception(exception);
+    } catch (const std::exception& error) {
+      return QString::fromUtf8(error.what());
+    } catch (...) {
+      return QObject::tr("Simulation failed with an unknown error");
+    }
+  }
+
+  void configureTrace(Session&                                    runtime,
+                      const std::vector<CircuitWriter::NamedBus>& traceBuses,
+                      const std::optional<std::string>&           traceFile,
+                      Simulator::TraceSink sink, bool tracingEnabled)
+  {
+    runtime.setLiveTracingEnabled(tracingEnabled);
+    runtime.setTraceBuses(traceBuses);
+    runtime.setTraceSink(std::move(sink));
     if (!traceFile) {
       runtime.setFstWriter(nullptr);
       return;
@@ -166,57 +217,29 @@ DiagramSceneSimulationController::~DiagramSceneSimulationController()
 
 bool DiagramSceneSimulationController::enterSimulationMode()
 {
-  if (!isJobFinished() || !scene.calculateWiresForComponents())
+  if (!isJobFinished())
     return false;
-  for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
-    simulationUiLog.warning(warning);
+  const auto circuit = prepareGraphicalCircuit(scene);
+  if (!circuit)
+    return false;
 
   executionMode = SimulationSpeedSettings::instance().executionMode();
   completedTime = 0;
   liveCredit    = 0;
   liveRate      = SimulationSpeedSettings::instance().unitsPerSecond();
 
-  // Initialize all wires to undriven Z state (will be overridden by connected inputs)
-  for (const auto& wire : scene.getWireManager().wires())
-    wire->clearBusState();
-
-  std::vector<GraphicalIO*> inputs;
-  std::vector<GraphicalIO*> outputs;
-  Component_set             coreComps;
-
+  // Outputs are reset before injecting the live inputs' initial values.
   for (auto* item : scene.items()) {
-    if (auto* input = category_cast<GraphicalIO>(item, INPUT_CATEGORY))
-      inputs.push_back(input);
-    else if (auto* output = category_cast<GraphicalIO>(item, OUTPUT_CATEGORY))
-      outputs.push_back(output);
-
-    if (const auto* component =
-            category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
-        component && component->getComponent()) {
-      ensureClockOutput(component->getComponent());
-      coreComps.insert(component->getComponent());
+    if (auto* input = category_cast<GraphicalIO>(item, INPUT_CATEGORY)) {
+      input->applyStartValue();
+      QObject::connect(input, &GraphicalIO::inputToggled, &scene,
+                       &DiagramScene::handleInputToggled, Qt::UniqueConnection);
     }
   }
 
-  // Reset visible outputs first, then inject input start values. Doing this in two
-  // phases prevents output reset from overwriting a shared bus after an input starts
-  // it.
-  for (auto* output : outputs)
-    output->resetSimulationState();
-
-  // Do this BEFORE creating the Simulator to avoid double-evaluations.
-  for (auto* input : inputs) {
-    input->applyStartValue();
-    QObject::connect(input, &GraphicalIO::inputToggled, &scene,
-                     &DiagramScene::handleInputToggled, Qt::UniqueConnection);
-  }
-
-  // Initialize Circuit & Simulator frameworks.
-  scene.setCircuit(std::make_shared<Circuit>(coreComps, false));
-
+  scene.setCircuit(circuit);
   auto trace = collectTraceConfiguration();
   resetTrace(trace);
-  const auto circuit        = scene.getCircuit();
   const auto traceFile      = fstTraceFile;
   const bool tracingEnabled = liveTracingEnabled;
 
@@ -226,14 +249,8 @@ bool DiagramSceneSimulationController::enterSimulationMode()
   startJob(
       [this, circuit, resolver, trace = std::move(trace), traceFile,
        tracingEnabled]() mutable {
-        const auto isCancelled = [this]() {
-#ifdef __EMSCRIPTEN__
-          // The web build has no worker thread, so periodically service the dialog and
-          // cancellation button while simulation runs cooperatively on the GUI thread.
-          QApplication::processEvents();
-#endif
-          return isJobCancellationRequested();
-        };
+        const auto isCancelled =
+            simulationCheckpoint([this] { return isJobCancellationRequested(); });
 
         simulator = std::make_unique<SILICON::simulation::Session>(
             circuit, isCancelled, resolver, executionMode);
@@ -292,12 +309,8 @@ void DiagramSceneSimulationController::handleInputToggled(Bus               targ
   startJob(
       [this, targetBus = std::move(targetBus), value, duration,
        source = std::move(source)]() mutable {
-        const auto isCancelled = [this]() {
-#ifdef __EMSCRIPTEN__
-          QApplication::processEvents();
-#endif
-          return isJobCancellationRequested();
-        };
+        const auto isCancelled =
+            simulationCheckpoint([this] { return isJobCancellationRequested(); });
         if (duration) {
           const auto advanced = simulator->runSlice(
               duration, std::numeric_limits<uint64_t>::max(), isCancelled);
@@ -445,28 +458,38 @@ void DiagramSceneSimulationController::clearWaveformTrace()
   scene.waveformTraceReset({}, 0, {}, 0);
 }
 
-void DiagramSceneSimulationController::simulateCoreWaveform(
+Simulator::RunResult DiagramSceneSimulationController::WaveformReplay::run(
+    Session& runtime, Simulator::TraceSink sink,
+    const Simulator::CancellationCheck& cancellationCheck) const
+{
+  configureTrace(runtime, trace.buses, traceFile, std::move(sink), true);
+  return runtime.simulateWaveform(duration, inputs, trace.inputDrivers,
+                                  cancellationCheck);
+}
+
+void DiagramSceneSimulationController::simulateEditedWaveform(
     const qulonglong duration, std::vector<Sample> inputSnapshots)
 {
-  const auto circuit = scene.getCircuit();
+  const bool graphical = scene.hasVisualDiagram();
+  if (graphical && !isJobFinished()) {
+    queuedReplay = std::pair{duration, std::move(inputSnapshots)};
+    queuedInputs.clear();
+    return;
+  }
+
+  auto circuit = graphical ? prepareGraphicalCircuit(scene) : scene.getCircuit();
   if (!circuit)
     return;
 
-  // Take a project snapshot so the job can resolve subcircuits and memory images
-  // even when a different project is active by the time it runs.
-  std::vector<SILICON::project::Document> projectDocuments;
-  if (const auto* documents = scene.documentStore()) {
-    for (const auto& document : documents->getDocuments()) {
-      if (document.getType() == SILICON::project::DocumentType::Circuit
-          || document.getType() == SILICON::project::DocumentType::RawBinary)
-        projectDocuments.push_back(document);
-    }
+  if (graphical) {
+    scene.setCircuit(circuit);
+  } else {
+    for (const auto vertex : circuit->getComponentToVertex() | std::views::values)
+      ensureClockOutput(circuit->getComponentByVertexId(vertex));
   }
-  for (const auto vertex : circuit->getComponentToVertex() | std::views::values)
-    ensureClockOutput(circuit->getComponentByVertexId(vertex));
 
-  auto trace = collectTraceConfiguration(circuit.get());
-  if (inputSnapshots.empty()) {
+  auto trace = collectTraceConfiguration(graphical ? nullptr : circuit.get());
+  if (!graphical && inputSnapshots.empty()) {
     Sample start{.time = 0, .values = {}};
     start.values.reserve(trace.inputDrivers.size());
     for (const auto& driver : trace.inputDrivers) {
@@ -477,12 +500,49 @@ void DiagramSceneSimulationController::simulateCoreWaveform(
     inputSnapshots.push_back(std::move(start));
   }
 
-  const auto revision = ++coreWaveformRevision;
   resetTrace(trace);
-  auto job = [this, context = QPointer(completionContext.get()), revision, circuit,
-              projectDocuments = std::move(projectDocuments), trace = std::move(trace),
-              traceFile      = fstTraceFile, duration,
-              inputSnapshots = std::move(inputSnapshots)]() mutable {
+  WaveformReplay replay{.trace     = std::move(trace),
+                        .inputs    = std::move(inputSnapshots),
+                        .traceFile = fstTraceFile,
+                        .duration  = duration};
+
+  if (!graphical) {
+    runCoreWaveform(std::move(circuit), std::move(replay));
+    return;
+  }
+
+  completedTime = 0;
+  liveCredit    = 0;
+  startJob(
+      [this, circuit = std::move(circuit), resolver = scene.circuitResolver(),
+       replay = std::move(replay)] {
+        const auto isCancelled =
+            simulationCheckpoint([this] { return isJobCancellationRequested(); });
+        simulator =
+            std::make_unique<Session>(circuit, isCancelled, resolver, executionMode);
+        recordingEnabled = true;
+        return replay.run(*simulator, liveSnapshotSink(), isCancelled);
+      },
+      true, true);
+}
+
+void DiagramSceneSimulationController::runCoreWaveform(std::shared_ptr<Circuit> circuit,
+                                                       WaveformReplay           replay)
+{
+  // Resolve dependencies against the project the run started in.
+  std::vector<SILICON::project::Document> projectDocuments;
+  if (const auto* documents = scene.documentStore()) {
+    for (const auto& document : documents->getDocuments()) {
+      if (document.getType() == SILICON::project::DocumentType::Circuit
+          || document.getType() == SILICON::project::DocumentType::RawBinary)
+        projectDocuments.push_back(document);
+    }
+  }
+
+  auto job = [this, context = QPointer(completionContext.get()),
+              revision = ++coreWaveformRevision, circuit = std::move(circuit),
+              projectDocuments = std::move(projectDocuments),
+              replay           = std::move(replay)]() mutable {
     QList<QPair<qulonglong, std::vector<BusValue>>> snapshots;
     qulonglong                                      completed = 0;
     QString                                         error;
@@ -491,43 +551,21 @@ void DiagramSceneSimulationController::simulateCoreWaveform(
       project.setDocuments(std::move(projectDocuments));
       const SILICON::project::ProjectCircuitResolver resolver(
           project, ComponentRegistry::instance());
-      for (const auto vertex : circuit->getComponentToVertex() | std::views::values) {
-        const auto memory =
-            std::dynamic_pointer_cast<Memory>(circuit->getComponentByVertexId(vertex));
-        if (!memory)
-          continue;
+      resolver.loadMemoryContents(*circuit);
 
-        const auto slug = memory->getPropertyValue<std::string>("binaryContents");
-        memory->refreshBinaryContents(
-            slug ? SILICON::project::binaryContentsSnapshot(project.documents(), *slug)
-                 : nullptr);
-      }
-
-      Simulator::CancellationCheck serviceEvents;
-#ifdef __EMSCRIPTEN__
-      // Web simulation runs on the GUI thread. Yield to events without cancelling.
-      serviceEvents = [] {
-        QApplication::processEvents();
-        return false;
-      };
-#endif
-      SILICON::simulation::Session runtime(circuit, serviceEvents, &resolver);
-      runtime.setLiveTracingEnabled(true);
-      runtime.setTraceBuses(trace.buses);
-      runtime.setTraceSink(
+      const auto checkpoint = simulationCheckpoint();
+      Session    runtime(circuit, checkpoint, &resolver);
+      const auto result = replay.run(
+          runtime,
           [&snapshots](uint64_t time, const std::vector<BusValue>& values) {
             snapshots.emplace_back(time, values);
-          });
-      configureFstWriter(runtime, trace.buses, traceFile);
-      const auto result = runtime.simulateWaveform(duration, inputSnapshots,
-                                                   trace.inputDrivers, serviceEvents);
+          },
+          checkpoint);
       if (result == Simulator::RunResult::StepLimitReached)
         simulationUiLog.error("Simulation stopped at the configured step limit");
       completed = runtime.getCurrentTime();
-    } catch (const std::exception& exception) {
-      error = QString::fromUtf8(exception.what());
     } catch (...) {
-      error = QObject::tr("Simulation failed with an unknown error");
+      error = simulationError(std::current_exception());
     }
 
     if (!context)
@@ -566,65 +604,6 @@ void DiagramSceneSimulationController::simulateCoreWaveform(
 #endif
 }
 
-void DiagramSceneSimulationController::simulateEditedWaveform(
-    const qulonglong duration, std::vector<Sample> inputSnapshots)
-{
-  if (!scene.hasVisualDiagram()) {
-    simulateCoreWaveform(duration, std::move(inputSnapshots));
-    return;
-  }
-  if (!isJobFinished()) {
-    queuedReplay = std::pair{duration, std::move(inputSnapshots)};
-    queuedInputs.clear();
-    return;
-  }
-
-  if (!scene.calculateWiresForComponents())
-    return;
-  for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
-    simulationUiLog.warning(warning);
-  for (const auto& wire : scene.getWireManager().wires())
-    wire->clearBusState();
-
-  Component_set coreComps;
-  for (auto* item : scene.items()) {
-    if (auto* output = category_cast<GraphicalIO>(item, OUTPUT_CATEGORY))
-      output->resetSimulationState();
-    if (const auto* graphical =
-            category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
-        graphical && graphical->getComponent()) {
-      ensureClockOutput(graphical->getComponent());
-      coreComps.insert(graphical->getComponent());
-    }
-  }
-
-  const auto circuit = std::make_shared<Circuit>(coreComps, false);
-  scene.setCircuit(circuit);
-  auto trace = collectTraceConfiguration();
-  resetTrace(trace);
-  const auto traceFile = fstTraceFile;
-  completedTime        = 0;
-  liveCredit           = 0;
-  const auto* resolver = scene.circuitResolver();
-
-  startJob(
-      [this, circuit, resolver, trace = std::move(trace), traceFile, duration,
-       inputSnapshots = std::move(inputSnapshots)] {
-        const auto isCancelled = [this]() {
-#ifdef __EMSCRIPTEN__
-          QApplication::processEvents();
-#endif
-          return isJobCancellationRequested();
-        };
-        simulator = std::make_unique<SILICON::simulation::Session>(
-            circuit, isCancelled, resolver, executionMode);
-        configureSimulatorTrace(trace, traceFile, true);
-        return simulator->simulateWaveform(duration, inputSnapshots, trace.inputDrivers,
-                                           isCancelled);
-      },
-      true, true);
-}
-
 void DiagramSceneSimulationController::refreshTraceConfiguration()
 {
   if (!simulator)
@@ -645,13 +624,16 @@ void DiagramSceneSimulationController::refreshTraceConfiguration()
 void DiagramSceneSimulationController::resetTrace(const TraceConfiguration& trace)
 {
   QStringList names;
-  names.reserve(static_cast<qsizetype>(trace.buses.size()));
+  QList<int>  widths;
+  const auto  signalCount = static_cast<qsizetype>(trace.buses.size());
+  names.reserve(signalCount);
+  widths.reserve(signalCount);
   for (const auto& [name, bus] : trace.buses) {
-    Q_UNUSED(bus);
     names.push_back(QString::fromStdString(name));
+    widths.push_back(static_cast<int>(bus.size()));
   }
-  scene.waveformTraceReset(names, trace.inputCount, trace.widths,
-                           trace.editableInputCount);
+  scene.waveformTraceReset(names, trace.inputCount, widths,
+                           static_cast<int>(trace.inputDrivers.size()));
 }
 
 void DiagramSceneSimulationController::configureSimulatorTrace(
@@ -659,18 +641,18 @@ void DiagramSceneSimulationController::configureSimulatorTrace(
     const bool tracingEnabled)
 {
   recordingEnabled = tracingEnabled;
-  simulator->setLiveTracingEnabled(tracingEnabled);
-  simulator->setTraceBuses(trace.buses);
-  simulator->setTraceSink([this](uint64_t time, const std::vector<BusValue>& values) {
+  configureTrace(*simulator, trace.buses, traceFile, liveSnapshotSink(), tracingEnabled);
+}
+
+Simulator::TraceSink DiagramSceneSimulationController::liveSnapshotSink()
+{
+  return [this](uint64_t time, const std::vector<BusValue>& values) {
     // Collect snapshots on the worker instead of posting one GUI event per timestamp.
-    // finishJob() publishes the completed batch before the next operation.
     if (!foregroundJob && executionMode == ExecutionMode::Continuous
         && pendingWaveformSnapshots.size() == 10000)
       pendingWaveformSnapshots.pop_front();
     pendingWaveformSnapshots.emplace_back(time, values);
-  });
-
-  configureFstWriter(*simulator, trace.buses, traceFile);
+  };
 }
 
 void DiagramSceneSimulationController::dispatch(std::function<void()> job)
@@ -861,14 +843,7 @@ void DiagramSceneSimulationController::finishJob(const double consumedCredit)
       simulationUiLog.error("Simulation stopped at the configured step limit");
     return;
   }
-  QString message;
-  try {
-    std::rethrow_exception(jobException);
-  } catch (const std::exception& error) {
-    message = QString::fromUtf8(error.what());
-  } catch (...) {
-    message = QObject::tr("Simulation failed with an unknown error");
-  }
+  const auto message = simulationError(jobException);
   jobException = nullptr;
   simulationUiLog.error(message.toStdString());
   if (foregroundJob) {
@@ -1063,12 +1038,9 @@ DiagramSceneSimulationController::collectTraceConfiguration(
       const auto& bus = component->outputBuses().front();
       trace.buses.emplace_back(
           componentNameOr(component, QString("input_%1").arg(index).toStdString()), bus);
-      trace.widths.push_back(static_cast<int>(bus.size()));
       ++trace.inputCount;
-      if (!std::dynamic_pointer_cast<Clock>(component)) {
-        ++trace.editableInputCount;
+      if (!std::dynamic_pointer_cast<Clock>(component))
         trace.inputDrivers.push_back({bus, component->weak_from_this()});
-      }
     }
   }
 
@@ -1077,7 +1049,6 @@ DiagramSceneSimulationController::collectTraceConfiguration(
       const auto& bus = component->inputBuses().front();
       trace.buses.emplace_back(
           componentNameOr(component, QString("output_%1").arg(index).toStdString()), bus);
-      trace.widths.push_back(static_cast<int>(bus.size()));
     }
   }
 

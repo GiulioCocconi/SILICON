@@ -143,11 +143,20 @@ public:
 private:
   /** @brief Ordered buses and group metadata used by waveform tracing. */
   struct TraceConfiguration {
-    std::vector<CircuitWriter::NamedBus> buses;          /**< Buses to sample */
+    std::vector<CircuitWriter::NamedBus>        buses;
     std::vector<Simulator::WaveformInputDriver> inputDrivers;
-    QList<int>                           widths;         /**< Bus widths */
-    int                                  inputCount = 0; /**< Leading input buses */
-    int                                  editableInputCount = 0; /**< Manual inputs */
+    int                                         inputCount = 0;
+  };
+
+  struct WaveformReplay {
+    TraceConfiguration         trace;
+    std::vector<Sample>        inputs;
+    std::optional<std::string> traceFile;
+    qulonglong                 duration;
+
+    [[nodiscard]] Simulator::RunResult
+    run(Session& runtime, Simulator::TraceSink sink,
+        const Simulator::CancellationCheck& cancellationCheck) const;
   };
 
   /**
@@ -160,7 +169,7 @@ private:
    */
   [[nodiscard]] TraceConfiguration
   collectTraceConfiguration(const Circuit* coreCircuit = nullptr) const;
-  void simulateCoreWaveform(qulonglong duration, std::vector<Sample> inputSnapshots);
+  void runCoreWaveform(std::shared_ptr<Circuit> circuit, WaveformReplay replay);
 
   /**
    * @brief Starts one cancellable simulation operation and its progress UI.
@@ -206,6 +215,7 @@ private:
   void configureSimulatorTrace(const TraceConfiguration&         trace,
                                const std::optional<std::string>& traceFile,
                                bool                              tracingEnabled);
+  [[nodiscard]] Simulator::TraceSink liveSnapshotSink();
 
   /** @brief Host scene that owns the graphical items and Qt signals */
   DiagramScene& scene;
