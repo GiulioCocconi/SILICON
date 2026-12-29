@@ -18,6 +18,7 @@
 #pragma once
 
 #ifndef __EMSCRIPTEN__
+  #include <QThreadPool>
   #include <condition_variable>
   #include <mutex>
   #include <thread>
@@ -125,7 +126,6 @@ public:
    * @brief Clears waveform state after the scene has been fully emptied.
    */
   void clearWaveformTrace();
-  void stopCoreWaveform();
   void setWaveformEditing(bool editing);
 
   /**
@@ -160,6 +160,7 @@ private:
    */
   [[nodiscard]] TraceConfiguration
   collectTraceConfiguration(const Circuit* coreCircuit = nullptr) const;
+  void simulateCoreWaveform(qulonglong duration, std::vector<Sample> inputSnapshots);
 
   /**
    * @brief Starts one cancellable simulation operation and its progress UI.
@@ -226,14 +227,17 @@ private:
 #endif
 
   std::unique_ptr<QObject> completionContext;
+  uint64_t                 coreWaveformRevision = 0;
+#ifdef __EMSCRIPTEN__
+  std::shared_ptr<std::deque<std::function<void()>>> coreWaveformJobs =
+      std::make_shared<std::deque<std::function<void()>>>();
+#else
+  QThreadPool coreWaveformWorker;
+#endif
   uint64_t                 jobGeneration             = 0;
   bool                     finishingJob              = false;
   bool                     foregroundJob             = false;
   bool                     waveformEditing           = false;
-  bool                     coreWaveform              = false;
-#ifdef __EMSCRIPTEN__
-  bool discardCoreWaveform = false;
-#endif
   bool                     traceConfigurationPending = false;
   std::optional<std::pair<qulonglong, std::vector<Sample>>> queuedReplay;
 

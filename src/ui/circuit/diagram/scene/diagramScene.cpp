@@ -1746,11 +1746,6 @@ void DiagramScene::simulateEditedWaveform(const qulonglong    duration,
   simulationController->simulateEditedWaveform(duration, std::move(inputSnapshots));
 }
 
-void DiagramScene::stopCoreWaveform()
-{
-  simulationController->stopCoreWaveform();
-}
-
 void DiagramScene::openMemoryInspector(const Component_ptr& source)
 {
   if (getInteractionMode() == InteractionMode::SIMULATION_MODE)
@@ -2308,7 +2303,6 @@ void DiagramScene::updateSceneAfterEdit()
 
 void DiagramScene::clear(const bool clearUndoStack, const bool clearLogs)
 {
-  stopCoreWaveform();
   cancelComponentResize();
   cancelMixedDrag();
   cancelWireDrag();

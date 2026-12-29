@@ -50,7 +50,6 @@ private:
                                    SILICON::project::DocumentCategory category);
   /** @brief Hides the viewer and leaves the scene in a non-simulating state. */
   void closeViewer();
-  void stopCoreTrace();
   void setTraceActionChecked(bool checked);
 
   DiagramScene&            scene;

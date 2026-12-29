@@ -60,9 +60,7 @@ WaveformController::WaveformController(ProjectSession& session, DiagramScene& sc
 
   callbacks.connect(this->window.get(), &QDialog::finished, [this] {
     setTraceActionChecked(false);
-    if (showingCoreTrace)
-      stopCoreTrace();
-    else
+    if (!showingCoreTrace)
       this->viewer->setEditMode(false);
   });
   connect(&this->scene, &DiagramScene::waveformTraceReset, this->viewer,
@@ -111,18 +109,16 @@ void WaveformController::toggle(const bool enabled)
   }
 
   window->setVisible(enabled);
-  if (!enabled) {
-    if (showingCoreTrace)
-      stopCoreTrace();
+  if (!enabled)
     return;
-  }
 
+  const bool needsCoreTrace = !showingCoreTrace && !scene.hasVisualDiagram();
   showingCoreTrace = !scene.hasVisualDiagram();
   window->raise();
   window->activateWindow();
-  if (showingCoreTrace)
+  if (needsCoreTrace)
     scene.simulateEditedWaveform(1, {});
-  else
+  else if (!showingCoreTrace)
     scene.setInteractionMode(DiagramScene::InteractionMode::SIMULATION_MODE);
 }
 
@@ -153,27 +149,16 @@ void WaveformController::setTraceActionChecked(const bool checked)
 
 void WaveformController::closeViewer()
 {
-  if (showingCoreTrace)
-    stopCoreTrace();
-
   // Avoid committing input edits after the active document has changed.
   const QSignalBlocker viewerSignals(viewer);
   if (window->isVisible())
     window->close();
 
+  showingCoreTrace = false;
   setTraceActionChecked(false);
   viewer->setEditMode(false);
   scene.setIoInteractionsEnabled(true);
   scene.setInteractionMode(DiagramScene::InteractionMode::NORMAL_MODE);
-}
-
-void WaveformController::stopCoreTrace()
-{
-  showingCoreTrace = false;
-  const QSignalBlocker blocker(viewer);
-  viewer->setEditMode(false);
-  scene.setIoInteractionsEnabled(true);
-  scene.stopCoreWaveform();
 }
 
 }  // namespace SILICON::ui
