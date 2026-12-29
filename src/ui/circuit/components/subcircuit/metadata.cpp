@@ -299,13 +299,6 @@ parseGraphicalSubcircuitMetadata(const nlohmann::json& document)
   }
 }
 
-bool subcircuitHasGraphicalMetadata(std::string_view sceneJson)
-{
-  return parseGraphicalSubcircuitMetadata(
-             nlohmann::json::parse(sceneJson, nullptr, false))
-      .has_value();
-}
-
 GraphicalSubcircuitMetadata synchronizeGraphicalSubcircuitMetadata(
     const nlohmann::json& document, const GraphicalSubcircuitMetadata& fallbackMetadata,
     const CircuitResolver* resolver)

@@ -32,10 +32,6 @@
 #endif
 
 #include <core/circuit.hpp>
-#include <ui/circuit/components/subcircuit/metadata.hpp>
-#include <ui/circuit/components/subcircuit/utils.hpp>
-#include <ui/circuit/diagram/scene/diagramScene.hpp>
-#include <ui/serialization/gui_component_factory.hpp>
 
 namespace SILICON::ui {
 namespace {
@@ -52,20 +48,10 @@ namespace {
     if (auto* source = std::get_if<SILICON::conversion::BinarySource>(&document.payload))
       return {std::move(document.path), std::move(source->contents)};
 
-    auto circuit =
-        std::make_shared<Circuit>(std::get<Circuit>(std::move(document.payload)));
-    const auto slug = SILICON::project::documentSlugForPath(document.path);
-    if (!slug)
-      throw std::invalid_argument("Converted circuit has an invalid document path");
-    DiagramScene scene;
-    scene.setSubcircuitDocumentMode(true);
-    scene.loadCircuit(std::move(circuit), GUIComponentFactory::instance(), false);
-
-    auto sceneJson                  = scene.serialize();
-    auto completed                  = nlohmann::ordered_json::parse(sceneJson);
-    completed["graphicalComponent"] = graphicalSubcircuitMetadataToJson(
-        synchronizeGraphicalSubcircuitMetadata(completed, GraphicalSubcircuitMetadata{}));
-    return {std::move(document.path), completed.dump(2)};
+    const auto&            circuit = std::get<Circuit>(document.payload);
+    nlohmann::ordered_json contents{
+        {"circuit", nlohmann::ordered_json::parse(circuit.serialize())}};
+    return {std::move(document.path), contents.dump(2)};
   }
 
 #ifdef __EMSCRIPTEN__

@@ -198,7 +198,7 @@ void CircuitEditor::generateDiagram()
     staged.setDocumentStore(&project->documents());
     staged.setCircuitResolver(&session.circuitResolver());
     staged.setSubcircuitDocumentMode(true);
-    if (!staged.loadCircuit(circuit, factory, true, editorPages->window())
+    if (!staged.loadCircuit(circuit, factory, editorPages->window())
         || loadRevision != revision || session.activeDocumentPath != path
         || project.get() != &session.projectContext())
       return;

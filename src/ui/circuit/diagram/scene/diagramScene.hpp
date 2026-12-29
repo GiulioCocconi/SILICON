@@ -428,8 +428,7 @@ public:
 
   /** Replaces the scene with an autoplaced view of an existing core circuit. */
   bool loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,
-                   bool     resolveSubcircuitMetadata = true,
-                   QWidget* progressParent            = nullptr);
+                   QWidget* progressParent = nullptr);
 
   /**
    * @brief Inserts a clipboard selection payload into the current scene.
