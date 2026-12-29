@@ -46,10 +46,15 @@ ProjectCircuitResolver::resolve(const std::string_view slug) const
 
   auto definition =
       SILICON::core::parseCircuitDocument(document->getContents(), registry, this);
-  for (const auto& vertex :
-       definition.circuit.getComponentToVertex() | std::views::values) {
+  loadMemoryContents(definition.circuit);
+  return definition;
+}
+
+void ProjectCircuitResolver::loadMemoryContents(SILICON::core::Circuit& circuit) const
+{
+  for (const auto& vertex : circuit.getComponentToVertex() | std::views::values) {
     const auto memory = std::dynamic_pointer_cast<SILICON::core::Memory>(
-        definition.circuit.getComponentByVertexId(vertex));
+        circuit.getComponentByVertexId(vertex));
     if (!memory)
       continue;
 
@@ -58,7 +63,6 @@ ProjectCircuitResolver::resolve(const std::string_view slug) const
         binarySlug ? binaryContentsSnapshot(project.documents(), *binarySlug) : nullptr;
     memory->refreshBinaryContents(contents);
   }
-  return definition;
 }
 
 }  // namespace SILICON::project

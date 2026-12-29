@@ -38,6 +38,9 @@ public:
   [[nodiscard]] SILICON::core::SubcircuitDefinition
   resolve(std::string_view slug) const override;
 
+  /** Loads binary initialization documents for memories in this circuit. */
+  void loadMemoryContents(SILICON::core::Circuit& circuit) const;
+
 private:
   const ProjectContext&                   project;
   const SILICON::core::ComponentRegistry& registry;
