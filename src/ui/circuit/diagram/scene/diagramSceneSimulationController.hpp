@@ -125,6 +125,7 @@ public:
    * @brief Clears waveform state after the scene has been fully emptied.
    */
   void clearWaveformTrace();
+  void stopCoreWaveform();
   void setWaveformEditing(bool editing);
 
   /**
@@ -143,6 +144,7 @@ private:
   /** @brief Ordered buses and group metadata used by waveform tracing. */
   struct TraceConfiguration {
     std::vector<CircuitWriter::NamedBus> buses;          /**< Buses to sample */
+    std::vector<Simulator::WaveformInputDriver> inputDrivers;
     QList<int>                           widths;         /**< Bus widths */
     int                                  inputCount = 0; /**< Leading input buses */
     int                                  editableInputCount = 0; /**< Manual inputs */
@@ -156,7 +158,8 @@ private:
   /**
    * @brief Collects ordered trace buses and their input count.
    */
-  [[nodiscard]] TraceConfiguration collectTraceConfiguration() const;
+  [[nodiscard]] TraceConfiguration
+  collectTraceConfiguration(const Circuit* coreCircuit = nullptr) const;
 
   /**
    * @brief Starts one cancellable simulation operation and its progress UI.
@@ -227,6 +230,10 @@ private:
   bool                     finishingJob              = false;
   bool                     foregroundJob             = false;
   bool                     waveformEditing           = false;
+  bool                     coreWaveform              = false;
+#ifdef __EMSCRIPTEN__
+  bool discardCoreWaveform = false;
+#endif
   bool                     traceConfigurationPending = false;
   std::optional<std::pair<qulonglong, std::vector<Sample>>> queuedReplay;
 

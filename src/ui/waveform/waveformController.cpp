@@ -60,7 +60,10 @@ WaveformController::WaveformController(ProjectSession& session, DiagramScene& sc
 
   callbacks.connect(this->window.get(), &QDialog::finished, [this] {
     setTraceActionChecked(false);
-    this->viewer->setEditMode(false);
+    if (showingCoreTrace)
+      stopCoreTrace();
+    else
+      this->viewer->setEditMode(false);
   });
   connect(&this->scene, &DiagramScene::waveformTraceReset, this->viewer,
           &waveform::Viewer::resetTrace);
@@ -85,6 +88,10 @@ WaveformController::WaveformController(ProjectSession& session, DiagramScene& sc
       [this](const QString& path, SILICON::project::DocumentCategory category) {
         handleActiveDocumentChanged(path, category);
       });
+  callbacks.connect(&scene, &DiagramScene::visualDiagramChanged, [this](bool available) {
+    if (available && showingCoreTrace)
+      closeViewer();
+  });
 }
 
 void WaveformController::bindActions(const WaveformActions& actions)
@@ -104,12 +111,19 @@ void WaveformController::toggle(const bool enabled)
   }
 
   window->setVisible(enabled);
-  if (!enabled)
+  if (!enabled) {
+    if (showingCoreTrace)
+      stopCoreTrace();
     return;
+  }
 
-  scene.setInteractionMode(DiagramScene::InteractionMode::SIMULATION_MODE);
+  showingCoreTrace = !scene.hasVisualDiagram();
   window->raise();
   window->activateWindow();
+  if (showingCoreTrace)
+    scene.simulateEditedWaveform(1, {});
+  else
+    scene.setInteractionMode(DiagramScene::InteractionMode::SIMULATION_MODE);
 }
 
 void WaveformController::handleActiveDocumentChanged(
@@ -119,9 +133,7 @@ void WaveformController::handleActiveDocumentChanged(
   activeDocumentPath          = path;
   activeIsDiagram             = category == SILICON::project::DocumentCategory::Diagram;
 
-  if (!activeIsDiagram) {
-    // Waveforms only exist for diagram documents: a code, binary, or architecture
-    // document has no scene to trace.
+  if (!activeIsDiagram || showingCoreTrace || !scene.hasVisualDiagram()) {
     closeViewer();
     return;
   }
@@ -141,13 +153,27 @@ void WaveformController::setTraceActionChecked(const bool checked)
 
 void WaveformController::closeViewer()
 {
-  // Closing emits finished(), which already unchecks the action and leaves edit mode.
+  if (showingCoreTrace)
+    stopCoreTrace();
+
+  // Avoid committing input edits after the active document has changed.
+  const QSignalBlocker viewerSignals(viewer);
   if (window->isVisible())
     window->close();
 
   setTraceActionChecked(false);
   viewer->setEditMode(false);
+  scene.setIoInteractionsEnabled(true);
   scene.setInteractionMode(DiagramScene::InteractionMode::NORMAL_MODE);
+}
+
+void WaveformController::stopCoreTrace()
+{
+  showingCoreTrace = false;
+  const QSignalBlocker blocker(viewer);
+  viewer->setEditMode(false);
+  scene.setIoInteractionsEnabled(true);
+  scene.stopCoreWaveform();
 }
 
 }  // namespace SILICON::ui
