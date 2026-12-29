@@ -34,6 +34,10 @@
 
 #include <cmath>
 #include <core/circuit.hpp>
+#include <core/memory.hpp>
+#include <core/projectCircuitResolver.hpp>
+#include <core/projectContext.hpp>
+#include <core/serialization/component_registry.hpp>
 #include <core/simulationSession.hpp>
 #include <core/simulator.hpp>
 #include <limits>
@@ -140,7 +144,7 @@ DiagramSceneSimulationController::~DiagramSceneSimulationController()
 
 bool DiagramSceneSimulationController::enterSimulationMode()
 {
-  if (!scene.calculateWiresForComponents())
+  if (!isJobFinished() || !scene.calculateWiresForComponents())
     return false;
   for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
     simulationUiLog.warning(warning);
@@ -306,7 +310,7 @@ void DiagramSceneSimulationController::setFstTraceFile(
 void DiagramSceneSimulationController::setLiveTracingEnabled(const bool enabled)
 {
   liveTracingEnabled = enabled;
-  if (isJobFinished() && simulator && recordingEnabled != enabled)
+  if (!coreWaveform && isJobFinished() && simulator && recordingEnabled != enabled)
     startJob([] { return Simulator::RunResult::Completed; }, false);
 }
 
@@ -417,6 +421,27 @@ void DiagramSceneSimulationController::clearWaveformTrace()
   scene.waveformTraceReset({}, 0, {}, 0);
 }
 
+void DiagramSceneSimulationController::stopCoreWaveform()
+{
+  if (!coreWaveform)
+    return;
+
+  coreWaveform    = false;
+  waveformEditing = false;
+#ifdef __EMSCRIPTEN__
+  if (!isJobFinished()) {
+    // The cooperative job can service GUI events before its call stack unwinds.
+    // Its completion will discard samples and release the runtime.
+    discardCoreWaveform = true;
+    queuedReplay.reset();
+    requestJobCancellation();
+    return;
+  }
+#endif
+  cancelAndWait();
+  simulator.reset();
+}
+
 void DiagramSceneSimulationController::simulateEditedWaveform(
     const qulonglong duration, std::vector<Sample> inputSnapshots)
 {
@@ -426,58 +451,61 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
     return;
   }
 
-  if (!scene.calculateWiresForComponents())
-    return;
-  for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
-    simulationUiLog.warning(warning);
-
-  for (const auto& wire : scene.getWireManager().wires())
-    wire->clearBusState();
-
-  std::vector<GraphicalIO*> inputs;
-  std::vector<GraphicalIO*> outputs;
-  Component_set             coreComps;
-
-  for (auto* item : scene.items()) {
-    if (auto* input = category_cast<GraphicalIO>(item, INPUT_CATEGORY))
-      inputs.push_back(input);
-    else if (auto* output = category_cast<GraphicalIO>(item, OUTPUT_CATEGORY))
-      outputs.push_back(output);
-
-    if (const auto* component =
-            category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
-        component && component->getComponent()) {
-      ensureClockOutput(component->getComponent());
-      coreComps.insert(component->getComponent());
+  coreWaveform = !scene.hasVisualDiagram();
+  std::optional<std::vector<SILICON::project::Document>> projectDocuments;
+  if (coreWaveform) {
+    const auto circuit = scene.getCircuit();
+    if (!circuit)
+      return;
+    if (const auto* documents = scene.documentStore()) {
+      // The worker can elaborate subcircuits while the document store changes.
+      projectDocuments.emplace();
+      for (const auto& document : documents->getDocuments()) {
+        if (document.getType() == SILICON::project::DocumentType::Circuit
+            || document.getType() == SILICON::project::DocumentType::RawBinary)
+          projectDocuments->push_back(document);
+      }
     }
+    for (const auto vertex : circuit->getComponentToVertex() | std::views::values)
+      ensureClockOutput(circuit->getComponentByVertexId(vertex));
+
+    liveEnabled   = false;
+    executionMode = ExecutionMode::Continuous;
+  } else {
+    if (!scene.calculateWiresForComponents())
+      return;
+    for (const auto& warning : scene.currentConnectionReport().connectivityWarnings)
+      simulationUiLog.warning(warning);
+    for (const auto& wire : scene.getWireManager().wires())
+      wire->clearBusState();
+
+    Component_set coreComps;
+    for (auto* item : scene.items()) {
+      if (auto* output = category_cast<GraphicalIO>(item, OUTPUT_CATEGORY))
+        output->resetSimulationState();
+      if (const auto* graphical =
+              category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
+          graphical && graphical->getComponent()) {
+        ensureClockOutput(graphical->getComponent());
+        coreComps.insert(graphical->getComponent());
+      }
+    }
+    scene.setCircuit(std::make_shared<Circuit>(coreComps, false));
   }
 
-  const auto byPosition = [](const auto* a, const auto* b) {
-    if (a->scenePos().y() != b->scenePos().y())
-      return a->scenePos().y() < b->scenePos().y();
-    return a->scenePos().x() < b->scenePos().x();
-  };
-
-  std::ranges::sort(inputs, byPosition);
-  std::ranges::sort(outputs, byPosition);
-
-  for (auto* output : outputs)
-    output->resetSimulationState();
-
-  std::vector<Simulator::WaveformInputDriver> inputDrivers;
-  inputDrivers.reserve(inputs.size());
-  for (auto* input : inputs) {
-    const auto component = input->getComponent();
-    if (!component || std::dynamic_pointer_cast<Clock>(component)
-        || component->getOutputs().empty())
-      continue;
-    inputDrivers.push_back({component->getOutputs()[0], component->weak_from_this()});
+  const auto circuit = scene.getCircuit();
+  auto       trace   = collectTraceConfiguration(coreWaveform ? circuit.get() : nullptr);
+  if (coreWaveform && inputSnapshots.empty()) {
+    Sample start{.time = 0, .values = {}};
+    start.values.reserve(trace.inputDrivers.size());
+    for (const auto& driver : trace.inputDrivers) {
+      const auto component = driver.source.lock();
+      start.values.push_back(component->getPropertyValue<BusValue>("startValue")
+                                 .value_or(BusValue(driver.bus.size(), State::LOW)));
+    }
+    inputSnapshots.push_back(std::move(start));
   }
-
-  scene.setCircuit(std::make_shared<Circuit>(coreComps, false));
-  auto trace = collectTraceConfiguration();
   resetTrace(trace);
-  const auto circuit        = scene.getCircuit();
   const auto traceFile      = fstTraceFile;
   const bool tracingEnabled = true;
   completedTime             = 0;
@@ -486,8 +514,8 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
 
   startJob(
       [this, circuit, resolver, trace = std::move(trace), traceFile,
-       inputDrivers   = std::move(inputDrivers), duration,
-       inputSnapshots = std::move(inputSnapshots)]() mutable {
+       projectDocuments = std::move(projectDocuments), duration,
+       inputSnapshots   = std::move(inputSnapshots)]() mutable {
         const auto isCancelled = [this]() {
 #ifdef __EMSCRIPTEN__
           QApplication::processEvents();
@@ -495,11 +523,31 @@ void DiagramSceneSimulationController::simulateEditedWaveform(
           return isJobCancellationRequested();
         };
 
+        SILICON::project::ProjectContext                        snapshot;
+        std::optional<SILICON::project::ProjectCircuitResolver> snapshotResolver;
+        if (projectDocuments) {
+          snapshot.setDocuments(std::move(*projectDocuments));
+          snapshotResolver.emplace(snapshot, ComponentRegistry::instance());
+          for (const auto vertex : circuit->getComponentToVertex() | std::views::values) {
+            const auto memory = std::dynamic_pointer_cast<Memory>(
+                circuit->getComponentByVertexId(vertex));
+            if (!memory)
+              continue;
+
+            const auto binarySlug =
+                memory->getPropertyValue<std::string>("binaryContents");
+            memory->refreshBinaryContents(binarySlug
+                                              ? SILICON::project::binaryContentsSnapshot(
+                                                    snapshot.documents(), *binarySlug)
+                                              : nullptr);
+          }
+        }
         simulator = std::make_unique<SILICON::simulation::Session>(
-            circuit, isCancelled, resolver, executionMode);
+            circuit, isCancelled, snapshotResolver ? &*snapshotResolver : resolver,
+            executionMode);
         configureSimulatorTrace(trace, traceFile, tracingEnabled);
 
-        return simulator->simulateWaveform(duration, inputSnapshots, inputDrivers,
+        return simulator->simulateWaveform(duration, inputSnapshots, trace.inputDrivers,
                                            isCancelled);
       },
       true, true);
@@ -510,7 +558,8 @@ void DiagramSceneSimulationController::refreshTraceConfiguration()
   if (!simulator)
     return;
 
-  auto trace = collectTraceConfiguration();
+  auto trace =
+      collectTraceConfiguration(coreWaveform ? scene.getCircuit().get() : nullptr);
   resetTrace(trace);
   const auto file    = fstTraceFile;
   const bool enabled = liveTracingEnabled;
@@ -636,6 +685,14 @@ void DiagramSceneSimulationController::startJob(std::function<Simulator::RunResu
       finishJob(time >= startTime ? std::min(credit, double(time - startTime)) : 0);
     };
 #ifdef __EMSCRIPTEN__
+    if (discardCoreWaveform) {
+      discardCoreWaveform = false;
+      pendingWaveformSnapshots.clear();
+      recordingEnabled = false;
+      simulator.reset();
+      jobResult    = Simulator::RunResult::Cancelled;
+      jobException = nullptr;
+    }
     complete();
 #else
     QMetaObject::invokeMethod(completionContext.get(), complete, Qt::QueuedConnection);
@@ -729,7 +786,7 @@ void DiagramSceneSimulationController::finishJob(const double consumedCredit)
       refreshTraceConfiguration();
       return;
     }
-    if (recordingEnabled != liveTracingEnabled) {
+    if (!coreWaveform && recordingEnabled != liveTracingEnabled) {
       setLiveTracingEnabled(liveTracingEnabled);
       return;
     }
@@ -875,6 +932,7 @@ void DiagramSceneSimulationController::cancelAndWait()
   jobResult    = Simulator::RunResult::Cancelled;
   queuedInputs.clear();
   queuedReplay.reset();
+  pendingWaveformSnapshots.clear();
   traceConfigurationPending = false;
   finishJob();
 }
@@ -900,61 +958,72 @@ void DiagramSceneSimulationController::resetJobCancellation()
 }
 
 DiagramSceneSimulationController::TraceConfiguration
-DiagramSceneSimulationController::collectTraceConfiguration() const
+DiagramSceneSimulationController::collectTraceConfiguration(
+    const Circuit* coreCircuit) const
 {
-  std::vector<const GraphicalLogicComponent*> inputs;
-  std::vector<const GraphicalLogicComponent*> outputs;
-
-  for (auto* item : scene.items()) {
-    const auto* component =
-        category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
-    if (!component || !component->getComponent())
-      continue;
-
-    switch (component->getComponent()->metadata().portRole) {
+  std::vector<Component_ptr> inputs;
+  std::vector<Component_ptr> outputs;
+  const auto                 collect = [&](const Component_ptr& component) {
+    if (!component)
+      return;
+    switch (component->metadata().portRole) {
       case PortRole::Input: inputs.push_back(component); break;
       case PortRole::Output: outputs.push_back(component); break;
       case PortRole::None: break;
     }
-  }
-
-  const auto byPosition = [](const auto* a, const auto* b) {
-    if (a->scenePos().y() != b->scenePos().y())
-      return a->scenePos().y() < b->scenePos().y();
-    return a->scenePos().x() < b->scenePos().x();
   };
 
-  std::ranges::sort(inputs, byPosition);
-  std::ranges::sort(outputs, byPosition);
+  if (coreCircuit) {
+    const auto& graph = coreCircuit->getGraph();
+    for (const auto vertex : boost::make_iterator_range(boost::vertices(graph)))
+      collect(graph[vertex].component);
+  } else {
+    std::vector<const GraphicalLogicComponent*> graphicalPorts;
+    for (auto* item : scene.items()) {
+      const auto* graphical =
+          category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent);
+      if (graphical && graphical->getComponent()
+          && graphical->getComponent()->metadata().portRole != PortRole::None)
+        graphicalPorts.push_back(graphical);
+    }
+    std::ranges::stable_sort(graphicalPorts, [](const auto* a, const auto* b) {
+      if (a->scenePos().y() != b->scenePos().y())
+        return a->scenePos().y() < b->scenePos().y();
+      return a->scenePos().x() < b->scenePos().x();
+    });
+    for (const auto* graphical : graphicalPorts)
+      collect(graphical->getComponent());
+  }
+
   // Keep manually driven inputs first to match the edited-waveform columns.
   // Autonomous clocks still belong to the input group.
-  std::ranges::stable_partition(inputs, [](const GraphicalLogicComponent* input) {
-    return !std::dynamic_pointer_cast<Clock>(input->getComponent());
+  std::ranges::stable_partition(inputs, [](const Component_ptr& input) {
+    return !std::dynamic_pointer_cast<Clock>(input);
   });
 
   TraceConfiguration trace;
   trace.buses.reserve(inputs.size() + outputs.size());
 
-  for (const auto& [index, input] : inputs | SILICON::views::enumerate) {
-    const auto component = input->getComponent();
-    if (component && !component->getOutputs().empty()) {
+  for (const auto& [index, component] : inputs | SILICON::views::enumerate) {
+    if (!component->outputBuses().empty()) {
+      const auto& bus = component->outputBuses().front();
       trace.buses.emplace_back(
-          componentNameOr(component, QString("input_%1").arg(index).toStdString()),
-          component->getOutputs()[0]);
-      trace.widths.push_back(static_cast<int>(component->getOutputs()[0].size()));
+          componentNameOr(component, QString("input_%1").arg(index).toStdString()), bus);
+      trace.widths.push_back(static_cast<int>(bus.size()));
       ++trace.inputCount;
-      if (!std::dynamic_pointer_cast<Clock>(component))
+      if (!std::dynamic_pointer_cast<Clock>(component)) {
         ++trace.editableInputCount;
+        trace.inputDrivers.push_back({bus, component->weak_from_this()});
+      }
     }
   }
 
-  for (const auto& [index, output] : outputs | SILICON::views::enumerate) {
-    const auto component = output->getComponent();
-    if (component && !component->getInputs().empty()) {
+  for (const auto& [index, component] : outputs | SILICON::views::enumerate) {
+    if (!component->inputBuses().empty()) {
+      const auto& bus = component->inputBuses().front();
       trace.buses.emplace_back(
-          componentNameOr(component, QString("output_%1").arg(index).toStdString()),
-          component->getInputs()[0]);
-      trace.widths.push_back(static_cast<int>(component->getInputs()[0].size()));
+          componentNameOr(component, QString("output_%1").arg(index).toStdString()), bus);
+      trace.widths.push_back(static_cast<int>(bus.size()));
     }
   }
 

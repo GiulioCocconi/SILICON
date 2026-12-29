@@ -211,11 +211,12 @@ void WindowActions::updateCodeAction()
                                    != SILICON::project::DocumentCategory::Diagram;
   const bool hasCanvas =
       !nonGraphical && workspace.circuitEditor().scene()->hasVisualDiagram();
-  setActionsEnabled(
-      {circuit.setNormalMode, circuit.setPanMode, circuit.setWireCreationMode,
-       circuit.setSimulationMode, waveform.toggleTrace, circuit.openComponentCatalog,
-       circuit.setComponentPlacingMode, circuit.autoPlace, circuit.centerView},
-      hasCanvas);
+  setActionsEnabled({circuit.setNormalMode, circuit.setPanMode,
+                     circuit.setWireCreationMode, circuit.setSimulationMode,
+                     circuit.openComponentCatalog, circuit.setComponentPlacingMode,
+                     circuit.autoPlace, circuit.centerView},
+                    hasCanvas);
+  waveform.toggleTrace->setEnabled(!nonGraphical);
   circuit.selectAll->setEnabled(type.has_value() && hasCanvas);
 
   updateDocumentActionVisibility();
