@@ -2240,12 +2240,9 @@ void DiagramScene::setDocumentCircuit(std::shared_ptr<Circuit> newCircuit,
 }
 
 bool DiagramScene::loadCircuit(std::shared_ptr<Circuit> circuit,
-                               GUIComponentFactory&     guiFactory,
-                               const bool               resolveSubcircuitMetadata,
-                               QWidget*                 progressParent)
+                               GUIComponentFactory& guiFactory, QWidget* progressParent)
 {
-  return serializer->loadCircuit(std::move(circuit), guiFactory,
-                                 resolveSubcircuitMetadata, progressParent);
+  return serializer->loadCircuit(std::move(circuit), guiFactory, progressParent);
 }
 
 bool DiagramScene::insertSelection(const nlohmann::json&    payload,

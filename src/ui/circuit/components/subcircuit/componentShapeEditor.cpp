@@ -466,13 +466,14 @@ void editGraphicalSubcircuitShape(const std::string& slug, ProjectSession& sessi
   if (!document)
     return;
 
-  const auto json     = nlohmann::json::parse(document->getContents(), nullptr, false);
-  auto       metadata = parseGraphicalSubcircuitMetadata(json);
-  if (!metadata)
+  const auto json = nlohmann::json::parse(document->getContents(), nullptr, false);
+  if (!json.is_object())
     return;
-  metadata =
-      synchronizeGraphicalSubcircuitMetadata(json, *metadata, &session.circuitResolver());
-  auto draft = std::make_shared<GraphicalSubcircuitMetadata>(*metadata);
+  auto draft = std::make_shared<GraphicalSubcircuitMetadata>(
+      synchronizeGraphicalSubcircuitMetadata(
+          json,
+          parseGraphicalSubcircuitMetadata(json).value_or(GraphicalSubcircuitMetadata{}),
+          &session.circuitResolver()));
   sanitizePortPositions(*draft);
 
   auto* dialog = new QDialog(parent);
@@ -655,25 +656,35 @@ void editGraphicalSubcircuitShape(const std::string& slug, ProjectSession& sessi
           if (!currentDocument)
             return;
 
-          const auto oldSceneJson    = currentDocument->getContents();
-          auto       json            = nlohmann::json::parse(oldSceneJson);
-          json["graphicalComponent"] = graphicalSubcircuitMetadataToJson(*draft);
-          const auto newSceneJson    = json.dump(2);
-          if (newSceneJson == oldSceneJson)
+          const auto json     = nlohmann::json::parse(currentDocument->getContents());
+          const auto previous = json.find("graphicalComponent");
+          const auto next     = nlohmann::json(graphicalSubcircuitMetadataToJson(*draft));
+          if (previous != json.end() && *previous == next)
             return;
 
-          // Shape edits are registry document edits, so route them through the window
-          // undo stack.
+          auto apply = [path, projectHandle](const std::string& metadataJson) {
+            const auto project = projectHandle.lock();
+            if (!project)
+              return;
+            const auto* document = project->documents().find(path);
+            if (!document)
+              return;
+
+            auto contents = nlohmann::ordered_json::parse(document->getContents());
+            if (metadataJson.empty())
+              contents.erase("graphicalComponent");
+            else
+              contents["graphicalComponent"] =
+                  nlohmann::ordered_json::parse(metadataJson);
+            project->upsertDocument({path, contents.dump(2)});
+          };
           if (undoStack) {
-            auto apply = [path, projectHandle](const std::string& sceneJson) {
-              if (const auto project = projectHandle.lock())
-                project->upsertDocument(SILICON::project::Document(path, sceneJson));
-            };
-            undoStack->push(new MetadataEditCommand(QObject::tr("Edit Subcircuit Shape"),
-                                                    oldSceneJson, newSceneJson,
-                                                    std::move(apply)));
+            undoStack->push(new MetadataEditCommand(
+                QObject::tr("Edit Subcircuit Shape"),
+                previous == json.end() ? std::string{} : previous->dump(), next.dump(),
+                std::move(apply)));
           } else {
-            project->upsertDocument(SILICON::project::Document(path, newSceneJson));
+            apply(next.dump());
           }
         } catch (const std::exception& e) {
           SILICON::ui::inputDialog::warning(parent, QObject::tr("Edit shape"), e.what());

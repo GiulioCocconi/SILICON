@@ -103,13 +103,6 @@ struct GraphicalSubcircuitMetadata {
 parseGraphicalSubcircuitMetadata(const nlohmann::json& document);
 
 /**
- * @brief Checks whether a scene document contains valid graphical metadata.
- * @param sceneJson Serialized subcircuit scene JSON.
- * @return True when parseGraphicalSubcircuitMetadata() can parse the document.
- */
-[[nodiscard]] bool subcircuitHasGraphicalMetadata(std::string_view sceneJson);
-
-/**
  * @brief Reconciles saved graphical metadata with the current circuit document.
  *
  * Boundary ports are re-derived from the circuit contents while matching existing

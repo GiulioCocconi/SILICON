@@ -561,19 +561,13 @@ void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> pla
 
 bool DiagramSceneSerializer::loadCircuit(std::shared_ptr<Circuit> circuit,
                                          GUIComponentFactory&     guiFactory,
-                                         const bool resolveSubcircuitMetadata,
-                                         QWidget*   progressParent)
+                                         QWidget*                 progressParent)
 {
   scene.clear(false, false);
   scene.setDocumentCircuit(std::move(circuit));
   auto components = createAutoplacedVisualComponents(scene.getCircuit(), guiFactory);
   for (auto& component : components)
     attachProjectContext(component.get(), scene);
-  if (!resolveSubcircuitMetadata) {
-    for (auto& component : components)
-      if (auto* subcircuit = dynamic_cast<GraphicalSubcircuitComponent*>(component.get()))
-        subcircuit->useAttachedInterfaceMetadata();
-  }
   addVisualComponents(scene, std::move(components), false);
 
   return scene.autoPlaceCircuit(progressParent);

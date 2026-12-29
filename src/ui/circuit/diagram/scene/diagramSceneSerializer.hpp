@@ -109,7 +109,7 @@ public:
 
   /** Builds an autoplaced graphical scene around an already-created core circuit. */
   bool loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,
-                   bool resolveSubcircuitMetadata, QWidget* progressParent);
+                   QWidget* progressParent);
 
   /**
    * @brief Inserts a serialized selection payload into the current scene.

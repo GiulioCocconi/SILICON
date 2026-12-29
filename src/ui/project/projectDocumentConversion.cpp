@@ -241,8 +241,9 @@ void ProjectDocumentController::convertActiveDocumentTo(
     const auto* source     = store.find(sourcePath);
     if (!source)
       throw std::runtime_error("The active document no longer exists");
+    auto* scene = workspace.circuitEditor().scene();
     if (source->getType() == SILICON::project::DocumentType::Circuit
-        && !workspace.circuitEditor().scene()->currentConnectionReport().valid())
+        && scene->hasVisualDiagram() && !scene->currentConnectionReport().valid())
       throw std::runtime_error("Repair the invalid wire connections before conversion");
 
     auto prepared = prepareDocumentConversion(

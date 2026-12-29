@@ -43,7 +43,6 @@
 #include <core/projectDocument.hpp>
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
 #include <ui/circuit/components/subcircuit/graphicalSubcircuit.hpp>
-#include <ui/circuit/components/subcircuit/metadata.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/editor/componentSearchMatcher.hpp>
 #include <ui/project/projectSession.hpp>
@@ -115,8 +114,6 @@ namespace {
 
     for (const auto& document : documents.getDocuments()) {
       if (document.getType() != SILICON::project::DocumentType::Circuit)
-        continue;
-      if (!subcircuitHasGraphicalMetadata(document.getContents()))
         continue;
 
       const auto slug = SILICON::project::documentSlugForPath(document.getPath())
