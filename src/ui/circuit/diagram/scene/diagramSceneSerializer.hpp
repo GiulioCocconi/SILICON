@@ -60,7 +60,8 @@ public:
    * @brief Serializes the full editor scene to the persisted JSON format.
    * @return JSON string representation of the scene
    */
-  [[nodiscard]] std::string serialize() const;
+  [[nodiscard]] std::string
+  serialize(const Circuit* authoritativeCircuit = nullptr) const;
 
   /**
    * @brief Serializes the current selection to the clipboard payload format.
@@ -97,8 +98,8 @@ public:
   /**
    * @brief Installs a plan built by @ref prepareDeserialize.
    *
-   * Saved drawings are added to the host scene. Circuit-only plans clear the scene
-   * before autoplacement.
+   * Saved drawings are added to the host scene. A circuit-only plan installs
+   * the logical circuit without creating graphical items.
    * The host scene must use the same document store and resolver as the preparation
    * scene.
    *
@@ -107,8 +108,8 @@ public:
   void applyDeserialize(std::shared_ptr<SceneLoadPlan> plan);
 
   /** Builds an autoplaced graphical scene around an already-created core circuit. */
-  void loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,
-                   bool resolveSubcircuitMetadata = true);
+  bool loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,
+                   bool resolveSubcircuitMetadata, QWidget* progressParent);
 
   /**
    * @brief Inserts a serialized selection payload into the current scene.

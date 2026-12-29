@@ -18,14 +18,21 @@
 #include <QByteArray>
 #include <QClipboard>
 #include <QCursor>
+#include <QLabel>
 #include <QMimeData>
 #include <QPointF>
+#include <QPushButton>
+#include <QScopeGuard>
+#include <QScopedValueRollback>
+#include <QStackedWidget>
 #include <QTimer>
 #include <QUndoStack>
+#include <QVBoxLayout>
 
 #include <nlohmann/json.hpp>
 
 #include <core/circuit.hpp>
+#include <core/circuitDocument.hpp>
 #include <core/serialization/component_registry.hpp>
 #include <ui/circuit/components/subcircuit/metadata.hpp>
 #include <ui/circuit/components/subcircuit/utils.hpp>
@@ -35,6 +42,8 @@
 #include <ui/circuit/diagram/undoCommands.hpp>
 #include <ui/project/projectSession.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
+#include <ui/shell/inputDialogUtils.hpp>
+#include <ui/shell/siliconSettings.hpp>
 
 namespace SILICON::ui {
 namespace {
@@ -66,10 +75,25 @@ CircuitEditor::CircuitEditor(ProjectSession& session, QWidget* parent,
                              EditorNotifications notifications)
   : session(session),
     diagramScene(std::make_unique<DiagramScene>()),
-    diagramView(std::make_unique<DiagramView>(parent))
+    editorPages(std::make_unique<QStackedWidget>(parent)),
+    diagramView(new DiagramView(editorPages.get())),
+    generationPage(new QWidget(editorPages.get())),
+    generationPrompt(new QLabel(generationPage)),
+    generateButton(new QPushButton(QObject::tr("Generate diagram"), generationPage))
 {
   bindProjectContext();
   diagramView->setScene(diagramScene.get());
+  editorPages->addWidget(diagramView);
+  editorPages->addWidget(generationPage);
+
+  generationPrompt->setAlignment(Qt::AlignCenter);
+  generationPrompt->setWordWrap(true);
+  auto* layout = new QVBoxLayout(generationPage);
+  layout->addStretch();
+  layout->addWidget(generationPrompt);
+  layout->addWidget(generateButton, 0, Qt::AlignHCenter);
+  layout->addStretch();
+  callbacks.connect(generateButton, &QPushButton::clicked, [this] { generateDiagram(); });
 
   // Selection and interaction mode both decide which diagram commands apply, so the scene
   // reports them through the workspace. The clipboard is not observed here: the workspace
@@ -94,7 +118,7 @@ void CircuitEditor::bindProjectContext() noexcept
 
 QWidget* CircuitEditor::widget() const noexcept
 {
-  return diagramView.get();
+  return editorPages.get();
 }
 
 std::shared_ptr<PreparedEditorDocument>
@@ -117,18 +141,95 @@ void CircuitEditor::apply(const PreparedEditorDocument& prepared)
 
 void CircuitEditor::applyScene(const std::shared_ptr<SceneLoadPlan>& plan)
 {
-  diagramScene->clear(false, false);
+  const auto revision = ++loadRevision;
   bindProjectContext();
   diagramScene->setSubcircuitDocumentMode(true);
   diagramScene->applyDeserialize(plan);
 
+  if (!diagramScene->hasVisualDiagram()) {
+    const auto count = boost::num_vertices(diagramScene->getCircuit()->getGraph());
+    generationPrompt->setText(
+        QObject::tr(
+            "Should I generate the visual diagram?\n(%1 components in the design)")
+            .arg(static_cast<qulonglong>(count)));
+    editorPages->setCurrentWidget(generationPage);
+
+    const SiliconSettings store(QStringLiteral("SILICON"));
+    if (settings::value(store, settings::AutogenerateGraphicalDiagram).toString()
+        == QLatin1String(settings::AUTOGENERATE_ALWAYS)) {
+      QTimer::singleShot(
+          0, editorPages.get(), [this, revision, path = session.activeDocumentPath] {
+            if (loadRevision == revision && session.activeDocumentPath == path)
+              generateDiagram();
+          });
+    }
+    return;
+  }
+
+  editorPages->setCurrentWidget(diagramView);
   // The editor can be hidden while another document type is active. Center after the
   // workspace has made this view current, when its viewport has its final geometry.
-  QTimer::singleShot(0, diagramView.get(), &DiagramView::centerCircuit);
+  QTimer::singleShot(0, diagramView, &DiagramView::centerCircuit);
+}
+
+void CircuitEditor::generateDiagram()
+{
+  if (diagramScene->hasVisualDiagram() || generationInProgress)
+    return;
+
+  const auto  path          = session.activeDocumentPath;
+  const auto  revision      = loadRevision;
+  const auto  project       = session.projectContextHandle().lock();
+  const auto* document = project->documents().find(path);
+  if (!document)
+    return;
+
+  const auto                 original = document->getContents();
+  const QScopedValueRollback generating(generationInProgress, true);
+  generateButton->setEnabled(false);
+  const auto enableButton = qScopeGuard([this] { generateButton->setEnabled(true); });
+  try {
+    auto& registry = SILICON::core::ComponentRegistry::instance();
+    auto& factory  = GUIComponentFactory::instance();
+    auto  circuit  = std::make_shared<SILICON::core::Circuit>(
+        SILICON::core::deserializeCircuitDocument(original, registry,
+                                                    &session.circuitResolver()));
+    DiagramScene staged;
+    staged.setDocumentStore(&project->documents());
+    staged.setCircuitResolver(&session.circuitResolver());
+    staged.setSubcircuitDocumentMode(true);
+    if (!staged.loadCircuit(circuit, factory, true, editorPages->window())
+        || loadRevision != revision || session.activeDocumentPath != path
+        || project.get() != &session.projectContext())
+      return;
+
+    const auto* current = project->documents().find(path);
+    if (!current || current->getContents() != original)
+      return;
+
+    auto drawing = nlohmann::ordered_json::parse(
+        DiagramSceneSerializer(staged).serialize(circuit.get()));
+    const auto previous = nlohmann::ordered_json::parse(original);
+    if (const auto shape = previous.find("graphicalComponent"); shape != previous.end())
+      drawing["graphicalComponent"] = *shape;
+
+    auto generated = drawing.dump(2);
+    auto prepared  = diagramScene->prepareDeserialize(generated, factory, registry);
+    project->upsertDocument({path, std::move(generated)});
+    applyScene(prepared);
+    generatedDrawingDirty = true;
+  } catch (const std::exception& error) {
+    inputDialog::warning(editorPages.get(), QObject::tr("Generate diagram"),
+                         QObject::tr("Could not generate the diagram:\n%1")
+                             .arg(QString::fromUtf8(error.what())));
+  }
 }
 
 void CircuitEditor::flush(const std::string& path)
 {
+  if (!diagramScene->hasVisualDiagram())
+    return;
+
   diagramScene->cancelComponentResize();
   auto serialized = diagramScene->serialize();
   if (const auto* existing = session.projectContext().documents().find(path)) {
@@ -150,15 +251,21 @@ void CircuitEditor::flush(const std::string& path)
 
 bool CircuitEditor::isDirty() const
 {
-  return projectHistory && !projectHistory->isClean();
+  return generatedDrawingDirty || (projectHistory && !projectHistory->isClean());
 }
-void CircuitEditor::resetDirtyState() noexcept {}
+void CircuitEditor::resetDirtyState() noexcept
+{
+  generatedDrawingDirty = false;
+}
 void CircuitEditor::reset()
 {
+  ++loadRevision;
+  resetDirtyState();
   diagramScene->clear();
   diagramScene->setDocumentCircuit(std::make_shared<SILICON::core::Circuit>());
   diagramScene->setSubcircuitDocumentMode(false);
-  QTimer::singleShot(0, diagramView.get(), &DiagramView::centerCircuit);
+  editorPages->setCurrentWidget(diagramView);
+  QTimer::singleShot(0, diagramView, &DiagramView::centerCircuit);
 }
 void CircuitEditor::undo()
 {
@@ -218,6 +325,9 @@ void CircuitEditor::cut()
 
 void CircuitEditor::paste()
 {
+  if (!diagramScene->hasVisualDiagram())
+    return;
+
   const QMimeData* mimeData = QApplication::clipboard()->mimeData();
   if (!mimeData || !mimeData->hasFormat(CIRCUIT_SELECTION_MIME_TYPE))
     return;
@@ -306,6 +416,9 @@ void CircuitEditor::zoom(bool in)
 
 EditorEditState CircuitEditor::editState() const
 {
+  if (!diagramScene->hasVisualDiagram())
+    return {};
+
   const auto interactionMode = diagramScene->getInteractionMode();
   const bool normalMode      = interactionMode == InteractionMode::NORMAL_MODE;
   const auto selected        = diagramScene->selectedItems();

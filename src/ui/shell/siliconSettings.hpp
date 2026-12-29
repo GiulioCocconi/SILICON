@@ -36,6 +36,8 @@ namespace SILICON::ui {
 namespace settings {
   inline constexpr auto LIGHT_THEME = "light";
   inline constexpr auto DARK_THEME  = "dark";
+  inline constexpr auto AUTOGENERATE_ALWAYS = "always";
+  inline constexpr auto AUTOGENERATE_ASK    = "ask";
 
   using DefaultProvider = std::function<std::optional<QVariant>()>;
   /**
@@ -70,6 +72,11 @@ namespace settings {
       .name            = QStringLiteral("ui/theme"),
       .defaultProvider = systemThemeDefault,
       .defaultValue    = QString::fromLatin1(LIGHT_THEME),
+  };
+
+  inline const Definition AutogenerateGraphicalDiagram = {
+      .name         = QStringLiteral("ui/autogenerateGraphicalDiagram"),
+      .defaultValue = QString::fromLatin1(AUTOGENERATE_ASK),
   };
 
   inline const Definition ExecutionMode = {

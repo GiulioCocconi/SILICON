@@ -299,10 +299,8 @@ public:
   }
 
   /** @brief Installs an authoritative circuit. */
-  void setDocumentCircuit(std::shared_ptr<Circuit> newCircuit)
-  {
-    circuit = std::move(newCircuit);
-  }
+  void setDocumentCircuit(std::shared_ptr<Circuit> newCircuit, bool hasVisual = true);
+  [[nodiscard]] bool hasVisualDiagram() const noexcept { return visualDiagramAvailable; }
 
   /**
    * @brief Enables or disables user-triggered IO interactions in simulation mode.
@@ -429,8 +427,9 @@ public:
   void applyDeserialize(std::shared_ptr<SceneLoadPlan> plan);
 
   /** Replaces the scene with an autoplaced view of an existing core circuit. */
-  void loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,
-                   bool resolveSubcircuitMetadata = true);
+  bool loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,
+                   bool     resolveSubcircuitMetadata = true,
+                   QWidget* progressParent            = nullptr);
 
   /**
    * @brief Inserts a clipboard selection payload into the current scene.
@@ -467,7 +466,7 @@ public:
    * with libavoid-routed paths carrying the original buses. The complete candidate set
    * is compared while a cancellable progress dialog is shown.
    */
-  void autoPlaceCircuit();
+  bool autoPlaceCircuit(QWidget* progressParent = nullptr);
 
   /**
    * @brief Removes items matching a serialized selection payload from the current
@@ -531,6 +530,7 @@ public slots:
   void refreshConnections();
 
 signals:
+  void visualDiagramChanged(bool available);
   /** @brief Trace extent, independent of recorded signal changes. */
   void waveformTraceTimeAdvanced(qulonglong time);
   void componentResized();
@@ -758,6 +758,7 @@ private:
 
   /** @brief Underlying logic circuit model */
   std::shared_ptr<Circuit> circuit;
+  bool                     visualDiagramAvailable = true;
 
   /** @brief O(1) lookup table for runtime graphical items by stable UI id */
   std::unordered_map<uint64_t, GraphicalItem*> itemsByUiId;

@@ -17,8 +17,14 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include <ui/documents/documentEditor.hpp>
 #include <ui/lifetime.hpp>
+
+class QLabel;
+class QPushButton;
+class QStackedWidget;
 
 namespace SILICON::ui {
 
@@ -35,7 +41,7 @@ public:
   ~CircuitEditor() override;
 
   [[nodiscard]] DiagramScene* scene() const noexcept { return diagramScene.get(); }
-  [[nodiscard]] DiagramView*  view() const noexcept { return diagramView.get(); }
+  [[nodiscard]] DiagramView*  view() const noexcept { return diagramView; }
 
   [[nodiscard]] QWidget* widget() const noexcept override;
   [[nodiscard]] std::shared_ptr<PreparedEditorDocument>
@@ -66,11 +72,19 @@ public:
 
 private:
   void bindProjectContext() noexcept;
+  void generateDiagram();
   bool copySelectionToClipboard();
 
   ProjectSession&               session;
   std::unique_ptr<DiagramScene> diagramScene;
-  std::unique_ptr<DiagramView>  diagramView;
+  std::unique_ptr<QStackedWidget> editorPages;
+  DiagramView*                    diagramView;
+  QWidget*                        generationPage;
+  QLabel*                         generationPrompt;
+  QPushButton*                    generateButton;
+  std::uint64_t                   loadRevision          = 0;
+  bool                            generationInProgress  = false;
+  bool                            generatedDrawingDirty = false;
   CallbackScope                 callbacks;
 };
 
