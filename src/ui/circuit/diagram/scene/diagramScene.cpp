@@ -180,7 +180,7 @@ DiagramScene::DiagramScene(QObject* parent) : QGraphicsScene(parent)
 
     // Outside simulation, any user wire edit invalidates the cached logical circuit.
     // Autoplacement restores a fresh authoritative circuit after replacing all routes.
-    if (getInteractionMode() != InteractionMode::SIMULATION_MODE)
+    if (hasVisualDiagram() && getInteractionMode() != InteractionMode::SIMULATION_MODE)
       circuit.reset();
     requestConnectionsRefresh();
   });
@@ -281,25 +281,25 @@ namespace {
     return coreComponents;
   }
 
-  void applyAutoplacement(DiagramScene& scene, const Circuit& activeCircuit,
+  bool applyAutoplacement(DiagramScene& scene, const Circuit& activeCircuit,
                           std::span<GraphicalLogicComponent* const> components,
-                          const CircuitAutoplacerOptions&           options = {})
+                          const CircuitAutoplacerOptions& options, QWidget* parent)
   {
     CircuitAutoplacement result;
     try {
       result = CircuitAutoplacer::compute(activeCircuit, components, options);
     } catch (const std::exception& error) {
-      QMessageBox::warning(scene.views().isEmpty() ? nullptr : scene.views().first(),
-                           QObject::tr("Auto place"), QString::fromUtf8(error.what()));
-      return;
+      QMessageBox::warning(parent, QObject::tr("Auto place"),
+                           QString::fromUtf8(error.what()));
+      return false;
     }
     if (result.cancelled)
-      return;
+      return false;
     const auto& componentMap = result.components;
     const auto& wires        = result.wires;
 
     if (componentMap.empty())
-      return;
+      return false;
 
     const bool collisionChecksEnabled = scene.itemCollisionChecksEnabled();
     scene.setItemCollisionChecksEnabled(false);
@@ -323,6 +323,7 @@ namespace {
         std::make_shared<Circuit>(coreComponentsFor(components), false);
     scene.setCircuit(std::move(refreshedCircuit));
     scene.update();
+    return true;
   }
 
 }  // namespace
@@ -1221,6 +1222,9 @@ bool DiagramScene::cancelCurrentInteraction()
 
 void DiagramScene::setInteractionMode(const InteractionMode newMode, const bool force)
 {
+  if (!hasVisualDiagram() && newMode != InteractionMode::NORMAL_MODE)
+    return;
+
 #ifdef __EMSCRIPTEN__
   // Cooperative input jobs service GUI events while still using the session.
   // Keep the scene and session intact until the job returns to its caller.
@@ -2026,8 +2030,10 @@ void DiagramScene::addComponent(GraphicalComponent* component, QPointF pos)
   addItem(component);
 }
 
-void DiagramScene::autoPlaceCircuit()
+bool DiagramScene::autoPlaceCircuit(QWidget* progressParent)
 {
+  if (!hasVisualDiagram())
+    return false;
   setInteractionMode(InteractionMode::NORMAL_MODE);
 
   const bool hasLinks = std::ranges::any_of(items(), [](const auto* item) {
@@ -2037,12 +2043,12 @@ void DiagramScene::autoPlaceCircuit()
     QMessageBox::information(
         views().isEmpty() ? nullptr : views().first(), tr("Auto Place"),
         tr("Auto Place would replace wired Links with visible routes."));
-    return;
+    return false;
   }
 
   auto components = logicComponentsInScene(*this);
   if (components.empty())
-    return;
+    return true;
 
   // A deserialized circuit is the authoritative topology. Reconstructing it from the
   // current drawing before autoplacement can import accidental visual overlaps as real
@@ -2052,14 +2058,16 @@ void DiagramScene::autoPlaceCircuit()
   if (!authoritativeCircuit
       || boost::num_vertices(authoritativeCircuit->getGraph()) == 0) {
     if (!calculateWiresForComponents())
-      return;
+      return false;
     authoritativeCircuit =
         std::make_shared<Circuit>(coreComponentsFor(components), false);
   }
   const Circuit& activeCircuit = *authoritativeCircuit;
 
   CircuitAutoplacerOptions options;
-  auto*           parent = views().isEmpty() ? nullptr : views().first()->window();
+  auto*                    parent = progressParent;
+  if (!parent && !views().isEmpty())
+    parent = views().first()->window();
   QProgressDialog progress(tr("Finding a clean circuit layout..."), tr("Use best so far"),
                            0, options.candidateCount, parent);
   progress.setWindowTitle(tr("Auto place"));
@@ -2080,7 +2088,7 @@ void DiagramScene::autoPlaceCircuit()
     QApplication::processEvents();
   };
 
-  applyAutoplacement(*this, activeCircuit, components, options);
+  return applyAutoplacement(*this, activeCircuit, components, options, parent);
 }
 
 void DiagramScene::placeComponent(std::string_view typeName, const bool showSearchBox,
@@ -2213,15 +2221,31 @@ DiagramScene::prepareDeserialize(const std::string&       jsonStr,
 
 void DiagramScene::applyDeserialize(std::shared_ptr<SceneLoadPlan> plan)
 {
+  if (!plan)
+    throw std::invalid_argument("applyDeserialize requires a prepared scene plan");
+  clear(false, false);
   serializer->applyDeserialize(std::move(plan));
   setInteractionMode(InteractionMode::NORMAL_MODE);
 }
 
-void DiagramScene::loadCircuit(std::shared_ptr<Circuit> circuit,
-                               GUIComponentFactory&     guiFactory,
-                               const bool               resolveSubcircuitMetadata)
+void DiagramScene::setDocumentCircuit(std::shared_ptr<Circuit> newCircuit,
+                                      const bool               hasVisual)
 {
-  serializer->loadCircuit(std::move(circuit), guiFactory, resolveSubcircuitMetadata);
+  circuit = std::move(newCircuit);
+  if (visualDiagramAvailable == hasVisual)
+    return;
+
+  visualDiagramAvailable = hasVisual;
+  emit visualDiagramChanged(hasVisual);
+}
+
+bool DiagramScene::loadCircuit(std::shared_ptr<Circuit> circuit,
+                               GUIComponentFactory&     guiFactory,
+                               const bool               resolveSubcircuitMetadata,
+                               QWidget*                 progressParent)
+{
+  return serializer->loadCircuit(std::move(circuit), guiFactory,
+                                 resolveSubcircuitMetadata, progressParent);
 }
 
 bool DiagramScene::insertSelection(const nlohmann::json&    payload,

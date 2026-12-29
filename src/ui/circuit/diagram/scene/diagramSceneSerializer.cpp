@@ -352,17 +352,22 @@ public:
 
 DiagramSceneSerializer::DiagramSceneSerializer(DiagramScene& scene) : scene(scene) {}
 
-std::string DiagramSceneSerializer::serialize() const
+std::string DiagramSceneSerializer::serialize(const Circuit* authoritativeCircuit) const
 {
   uiLogger.info("Serializing the scene...");
-  nlohmann::ordered_json   j;
-  std::shared_ptr<Circuit> activeCircuit;
+  nlohmann::ordered_json j;
+  if (!scene.hasVisualDiagram()) {
+    j["circuit"] = nlohmann::json::parse(scene.getCircuit()->serialize());
+    return j.dump(2);
+  }
+
+  std::optional<Circuit> sceneCircuit;
   // The visual drawing and current component properties are the source of truth.
   // refreshConnections leaves invalid nets disconnected, so saving remains safe.
-  const auto& connectionReport = scene.currentConnectionReport();
-  if (!connectionReport.connectivityWarnings.empty())
-    j["connectivityWarnings"] = connectionReport.connectivityWarnings;
-  {
+  if (!authoritativeCircuit) {
+    const auto& connectionReport = scene.currentConnectionReport();
+    if (!connectionReport.connectivityWarnings.empty())
+      j["connectivityWarnings"] = connectionReport.connectivityWarnings;
     Component_set coreComps;
     for (auto* item : scene.items()) {
       auto* comp =
@@ -370,13 +375,14 @@ std::string DiagramSceneSerializer::serialize() const
       if (comp && comp->getComponent())
         coreComps.insert(comp->getComponent());
     }
-    activeCircuit = std::make_shared<Circuit>(coreComps, false);
+    sceneCircuit.emplace(coreComps, false);
+    authoritativeCircuit = &*sceneCircuit;
   }
 
-  j["circuit"] = nlohmann::json::parse(activeCircuit->serialize());
+  j["circuit"] = nlohmann::json::parse(authoritativeCircuit->serialize());
 
   nlohmann::ordered_json visualComponents = nlohmann::ordered_json::array();
-  const auto&            compToVertexMap  = activeCircuit->getComponentToVertex();
+  const auto&            compToVertexMap  = authoritativeCircuit->getComponentToVertex();
 
   for (auto* item : scene.items()) {
     if (auto* comp = category_cast<GraphicalComponent>(item, ItemCategory::Component)) {
@@ -507,18 +513,18 @@ DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
   auto j = nlohmann::json::parse(jsonStr);
 
   auto plan           = std::make_shared<SceneLoadPlan>();
-  plan->hasVisualPart = j.contains("visual");
+  plan->hasVisualPart = j.contains("visual") && !j["visual"].is_null();
   plan->circuit = deserializeCircuitPayload(j, coreRegistry, scene.circuitResolver());
+
+  if (!plan->circuit && !plan->hasVisualPart && j.contains("components"))
+    plan->circuit = std::make_shared<Circuit>(
+        Circuit::deserialize(jsonStr, coreRegistry, scene.circuitResolver()));
 
   if (!plan->circuit && !plan->hasVisualPart)
     throw std::runtime_error("Cannot read the file: it has no circuit or visual data");
 
-  if (!plan->hasVisualPart) {
-    plan->components = createAutoplacedVisualComponents(plan->circuit, guiFactory);
-    for (const auto& component : plan->components)
-      attachProjectContext(component.get(), scene);
+  if (!plan->hasVisualPart)
     return plan;
-  }
 
   // Graphical items are built detached from the scene, so an unknown component type or
   // a malformed wire fails here instead of leaving a half-deserialized drawing behind.
@@ -530,27 +536,19 @@ DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
 
 void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> plan)
 {
-  if (!plan)
-    throw std::invalid_argument("applyDeserialize requires a prepared scene plan");
-
   if (!plan->circuit)
     QMessageBox::warning(QApplication::activeWindow(),
                          QObject::tr("Visual circuit warning"),
                          QObject::tr("Simulation properties are not present in the "
                                      "deserialized file; defaults will be used"));
 
-  if (!plan->hasVisualPart)
-    scene.clear(false, false);
-
-  scene.setDocumentCircuit(plan->circuit);
-  const bool hasComponents = !plan->components.empty();
-  addVisualComponents(scene, std::move(plan->components), false);
-
   if (!plan->hasVisualPart) {
-    if (hasComponents)
-      scene.autoPlaceCircuit();
+    scene.setDocumentCircuit(std::move(plan->circuit), false);
     return;
   }
+
+  scene.setDocumentCircuit(plan->circuit);
+  addVisualComponents(scene, std::move(plan->components), false);
 
   // Rebuild editable connectivity from the saved geometry before simulation or export.
   auto&      wireManager = scene.getWireManager();
@@ -561,9 +559,10 @@ void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> pla
     scene.updateSceneAfterEdit();
 }
 
-void DiagramSceneSerializer::loadCircuit(std::shared_ptr<Circuit> circuit,
+bool DiagramSceneSerializer::loadCircuit(std::shared_ptr<Circuit> circuit,
                                          GUIComponentFactory&     guiFactory,
-                                         const bool resolveSubcircuitMetadata)
+                                         const bool resolveSubcircuitMetadata,
+                                         QWidget*   progressParent)
 {
   scene.clear(false, false);
   scene.setDocumentCircuit(std::move(circuit));
@@ -577,13 +576,7 @@ void DiagramSceneSerializer::loadCircuit(std::shared_ptr<Circuit> circuit,
   }
   addVisualComponents(scene, std::move(components), false);
 
-  const bool hasLogicComponents = std::ranges::any_of(scene.items(), [](auto* item) {
-    return category_cast<GraphicalLogicComponent>(item, ItemCategory::LogicComponent)
-           != nullptr;
-  });
-  if (hasLogicComponents && scene.getCircuit())
-    scene.autoPlaceCircuit();
-  scene.setInteractionMode(InteractionMode::NORMAL_MODE);
+  return scene.autoPlaceCircuit(progressParent);
 }
 
 bool DiagramSceneSerializer::insertSelection(const nlohmann::json&    payload,

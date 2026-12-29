@@ -29,6 +29,8 @@
 #include <QMenuBar>
 #include <QToolBar>
 
+#include <ui/circuit/diagram/scene/diagramScene.hpp>
+#include <ui/circuit/editor/circuitEditor.hpp>
 #include <ui/documents/documentEditor.hpp>
 #include <ui/documents/editorWorkspace.hpp>
 #include <ui/project/projectSession.hpp>
@@ -207,14 +209,14 @@ void WindowActions::updateCodeAction()
   const bool nonGraphical = type
                             && SILICON::project::categoryOf(*type)
                                    != SILICON::project::DocumentCategory::Diagram;
+  const bool hasCanvas =
+      !nonGraphical && workspace.circuitEditor().scene()->hasVisualDiagram();
   setActionsEnabled(
       {circuit.setNormalMode, circuit.setPanMode, circuit.setWireCreationMode,
        circuit.setSimulationMode, waveform.toggleTrace, circuit.openComponentCatalog,
        circuit.setComponentPlacingMode, circuit.autoPlace, circuit.centerView},
-      !nonGraphical);
-  circuit.selectAll->setEnabled(type
-                                && SILICON::project::categoryOf(*type)
-                                       == SILICON::project::DocumentCategory::Diagram);
+      hasCanvas);
+  circuit.selectAll->setEnabled(type.has_value() && hasCanvas);
 
   updateDocumentActionVisibility();
 }
@@ -250,7 +252,7 @@ void WindowActions::updateDocumentActionVisibility()
     for (auto* action :
          {circuit.setNormalMode, circuit.setPanMode, circuit.setWireCreationMode,
           circuit.setSimulationMode, waveform.toggleTrace}) {
-      if (action->isEnabled())
+      if (action->isEnabled() || action == circuit.setSimulationMode)
         toolBar->addAction(action);
     }
   }

@@ -160,6 +160,8 @@ SiliconWindow::SiliconWindow()
                     [this](const QString&, SILICON::project::DocumentCategory) {
                       refreshActiveDocumentUi();
                     });
+  callbacks.connect(circuitEditor->scene(), &DiagramScene::visualDiagramChanged,
+                    [this] { refreshActiveDocumentUi(); });
   callbacks.connect(documentController.get(),
                     &ProjectDocumentController::projectDocumentsChanged,
                     [this] { refreshProjectUi(); });
