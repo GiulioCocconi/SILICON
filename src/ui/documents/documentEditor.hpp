@@ -40,6 +40,7 @@ struct EditorEditState {
   bool canPaste  = false;
   bool canDelete = false;
   bool canRotate = false;
+  bool canFind   = false;
 };
 
 /** Operations shared by document editors hosted in EditorWorkspace. */
@@ -62,6 +63,10 @@ public:
   virtual void               cut() {}
   virtual void               paste() {}
   virtual void               deleteSelection() {}
+  /** @brief Opens the editor's find interface, if it supports searching. */
+  virtual void find() {}
+  /** @brief Dismisses transient editor UI such as a find bar. */
+  virtual void cancelInteraction() {}
   /** @brief Zooms the document in (true) or out (false) by one step. */
   virtual void zoom(bool in) = 0;
 

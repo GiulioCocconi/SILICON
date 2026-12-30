@@ -44,6 +44,7 @@ struct EditActions {
   QAction* copy   = nullptr;
   QAction* paste  = nullptr;
   QAction* remove = nullptr;
+  QAction* find   = nullptr;
 };
 
 /** Main-window actions driven by the circuit editor. */

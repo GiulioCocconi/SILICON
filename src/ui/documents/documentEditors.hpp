@@ -42,6 +42,8 @@ public:
   void                          cut() override;
   void                          paste() override;
   void                          deleteSelection() override;
+  void                          find() override;
+  void                          cancelInteraction() override;
   [[nodiscard]] EditorEditState editState() const override;
 
 private:
@@ -107,6 +109,8 @@ public:
   void                          cut() override;
   void                          paste() override;
   void                          deleteSelection() override;
+  void                          find() override;
+  void                          cancelInteraction() override;
   [[nodiscard]] EditorEditState editState() const override;
 
 private:
