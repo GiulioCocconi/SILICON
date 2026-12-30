@@ -251,8 +251,9 @@ TEST(PeriodicEvents, WaveformDataAtClockEdgeSettlesBeforeSequentialCapture)
   (void)sim.scheduleWakeup(driver, 5);
   const std::vector<Sample> samples{{5, {{State::HIGH}}}, {15, {{State::LOW}}}};
   const std::vector<Simulator::WaveformInputDriver> inputs{{Bus{data}, {}}};
-  ASSERT_EQ(sim.simulateWaveform(5, std::span(samples).first(1), inputs),
-            Simulator::RunResult::Completed);
+  ASSERT_EQ(sim.simulateWaveform(5, samples, inputs), Simulator::RunResult::Completed);
+  EXPECT_EQ(sim.getCurrentTime(), 5);
+  EXPECT_EQ(sim.nextEventTime(), 10);
   EXPECT_EQ(q->getCurrentState(), State::HIGH);
   ASSERT_EQ(sim.simulateWaveform(15, std::span(samples).subspan(1), inputs),
             Simulator::RunResult::Completed);

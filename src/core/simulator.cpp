@@ -999,8 +999,13 @@ Simulator::RunResult Simulator::simulateWaveform(
     const uint64_t duration, std::span<const Sample> inputSnapshots,
     std::span<const WaveformInputDriver> inputDrivers, CancellationCheck isCancelled)
 {
+  if (currentTime > duration)
+    return RunResult::Completed;
+
   for (std::size_t sampleIndex = 0; sampleIndex < inputSnapshots.size();) {
     const uint64_t sampleTime = inputSnapshots[sampleIndex].time;
+    if (sampleTime > duration)
+      break;
     if (sampleTime > currentTime) {
       // Inputs at a clock timestamp settle before that timestamp's clock capture,
       // just like delayed data committed together with a periodic clock edge.
