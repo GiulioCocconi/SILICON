@@ -127,6 +127,8 @@ public:
    */
   void clearWaveformTrace();
   void setWaveformEditing(bool editing);
+  [[nodiscard]] bool allowsInteractiveInputs() const;
+  [[nodiscard]] bool hasWaveformReplay() const;
 
   /**
    * @brief Runs the circuit from an edited input waveform and publishes output trace.
@@ -178,6 +180,7 @@ private:
   void startJob(std::function<Simulator::RunResult()> job, bool foreground = true,
                 bool replacesSession = false);
   void dispatch(std::function<void()> job);
+  [[nodiscard]] bool isLiveSession() const;
   void accrueLiveTime();
 
   /**
@@ -188,8 +191,8 @@ private:
   /** @brief Finalizes a completed job on the GUI thread. */
   void finishJob(double consumedCredit = 0);
 
-  /** @brief Requests cancellation and waits for the active job before teardown. */
-  void cancelAndWait();
+  /** @brief Cancels pending jobs and waits for the native worker to exit. */
+  void stopJob();
 
   /** @brief Returns whether cancellation has been requested for the active job. */
   [[nodiscard]] bool isJobCancellationRequested() const;
@@ -257,6 +260,8 @@ private:
   // Requested on the GUI thread; applied by the next serialized operation.
   bool liveTracingEnabled = true;
 
+  enum class SessionActivity { Idle, Interactive, InteractivePaused, WaveformReplay };
+  SessionActivity         activity      = SessionActivity::Idle;
   ExecutionMode           executionMode = ExecutionMode::Continuous;
   uint64_t                completedTime = 0;
   std::optional<uint64_t> completedNextEvent;
@@ -283,10 +288,9 @@ private:
   /** @brief GUI timer that prevents the progress dialog flashing for short jobs */
   QTimer* dialogTimer = nullptr;
 
-  QTimer*                               liveTimer   = nullptr;
-  bool                                  liveEnabled = false;
-  int                                   liveRate    = 10;
-  double                                liveCredit  = 0;
+  QTimer*                               liveTimer  = nullptr;
+  int                                   liveRate   = 10;
+  double                                liveCredit = 0;
   std::chrono::steady_clock::time_point lastLiveTime;
 
   /** @brief Worker-produced snapshots delivered to the viewer as one GUI batch */

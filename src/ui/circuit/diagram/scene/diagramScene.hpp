@@ -500,6 +500,7 @@ public:
    * @param inputSnapshots Input-only timestamped values ordered like waveform inputs
    */
   void simulateEditedWaveform(qulonglong duration, std::vector<Sample> inputSnapshots);
+  [[nodiscard]] bool hasWaveformReplay() const;
   void openMemoryInspector(const Component_ptr& source = {});
 
   ~DiagramScene() override;
@@ -615,9 +616,6 @@ private:
 
   /** @brief Current interaction mode */
   InteractionMode currentInteractionMode = InteractionMode::NORMAL_MODE;
-
-  /** @brief Whether simulation-mode IO clicks may mutate input state. */
-  bool ioInteractionsEnabled = true;
 
   /** @brief Whether reusable-circuit boundary I/O editing is enabled. */
   bool subcircuitDocumentMode = false;
