@@ -40,6 +40,7 @@ class QWidget;
 
 namespace SILICON::ui {
 
+class CodeFindBar;
 class CodeLineNumberArea;
 class CodeSyntaxHighlighter;
 
@@ -52,6 +53,9 @@ public:
   void clearFileType();
   /** @brief Adjusts text and line-number size by the given number of points. */
   void zoomBy(int steps);
+  /** @brief Opens the find bar, seeding it with the current selection when sensible. */
+  void showFind();
+  void hideFind();
 
   [[nodiscard]] const std::optional<SILICON::project::DocumentType>& fileType() const;
   [[nodiscard]] QString completionPrefix() const;
@@ -96,6 +100,7 @@ private:
   std::optional<SILICON::project::DocumentType> fileTypeValue;
   qreal                                         zoomFontPointSize = 0.0;
   CallbackScope                                 callbacks;
+  CodeFindBar*                                  findBar = nullptr;
 };
 
 }  // namespace SILICON::ui

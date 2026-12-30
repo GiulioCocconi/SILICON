@@ -73,6 +73,8 @@ public:
   void               cutActiveDocument();
   void               pasteActiveDocument();
   void               deleteInActiveDocument();
+  void               findInActiveDocument();
+  void               cancelInteractionInActiveDocument();
   void               zoomActiveDocument(bool in);
   [[nodiscard]] std::shared_ptr<PreparedDocument>
        prepareDocument(const SILICON::project::Document& document);

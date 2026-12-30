@@ -85,6 +85,10 @@ void WindowActions::bindEditorActions()
           &EditorWorkspace::pasteActiveDocument);
   connect(edit.remove, &QAction::triggered, &workspace,
           &EditorWorkspace::deleteInActiveDocument);
+  connect(edit.find, &QAction::triggered, &workspace,
+          &EditorWorkspace::findInActiveDocument);
+  connect(circuit.cancelInteraction, &QAction::triggered, &workspace,
+          &EditorWorkspace::cancelInteractionInActiveDocument);
 
   connect(&workspace, &EditorWorkspace::historyStateChanged, this,
           &WindowActions::updateHistoryActions);
@@ -121,6 +125,8 @@ void WindowActions::createMenus()
   editMenu->addAction(edit.cut);
   editMenu->addAction(edit.copy);
   editMenu->addAction(edit.paste);
+  editMenu->addSeparator();
+  editMenu->addAction(edit.find);
   editMenu->addAction(circuit.rotate);
   editMenu->addAction(circuit.autoPlace);
   editMenu->addAction(circuit.centerView);
@@ -323,6 +329,8 @@ void WindowActions::createActions()
       makeAction(&window, tr("&Center view"), tr("Center the view on the circuit"));
   edit.remove      = makeAction(&window, Icon("delete"), tr("&Delete"),
                                 tr("Delete selected components"));
+  edit.find        = makeAction(&window, Icon("search"), tr("&Find..."),
+                                tr("Find text in the active code editor"));
   project.about    = makeAction(&window, Icon("info"), tr("&About"),
                                 tr("Show the application's about box"));
   project.settings = makeAction(&window, Icon("settings"), tr("&Settings..."),
@@ -339,7 +347,7 @@ void WindowActions::createActions()
   edit.redo =
       makeAction(&window, Icon("redo"), tr("&Redo"), tr("Redo the last operation"));
 
-  setActionsEnabled({circuit.rotate, edit.cut, edit.copy, edit.remove}, false);
+  setActionsEnabled({circuit.rotate, edit.cut, edit.copy, edit.remove, edit.find}, false);
 
   circuit.setNormalMode       = new QAction(Icon("mouse-pointer"), "", &window);
   circuit.setPanMode          = new QAction(Icon("pan"), "", &window);
@@ -373,7 +381,8 @@ void WindowActions::createActions()
 
 void WindowActions::updateEditActions()
 {
-  if (!circuit.rotate || !edit.cut || !edit.copy || !edit.paste || !edit.remove)
+  if (!circuit.rotate || !edit.cut || !edit.copy || !edit.paste || !edit.remove
+      || !edit.find)
     return;
 
   const auto state = workspace.activeEditState();
@@ -382,6 +391,7 @@ void WindowActions::updateEditActions()
   edit.copy->setEnabled(state.canCopy);
   edit.paste->setEnabled(state.canPaste);
   edit.remove->setEnabled(state.canDelete);
+  edit.find->setEnabled(state.canFind);
 }
 
 }  // namespace SILICON::ui

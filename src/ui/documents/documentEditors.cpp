@@ -91,6 +91,7 @@ void CodeDocumentEditor::apply(const PreparedEditorDocument& prepared)
   const auto* text = dynamic_cast<const PreparedText*>(&prepared);
   if (!text)
     throw std::logic_error("Invalid prepared code document");
+  codeEditor->hideFind();
   codeEditor->setFileType(text->type);
   codeEditor->setPlainText(QString::fromStdString(text->contents));
   codeEditor->document()->setModified(false);
@@ -160,13 +161,22 @@ void CodeDocumentEditor::deleteSelection()
     cursor.deleteChar();
   codeEditor->setTextCursor(cursor);
 }
+void CodeDocumentEditor::find()
+{
+  codeEditor->showFind();
+}
+void CodeDocumentEditor::cancelInteraction()
+{
+  codeEditor->hideFind();
+}
 EditorEditState CodeDocumentEditor::editState() const
 {
   const bool hasSelection = codeEditor->textCursor().hasSelection();
   return {.canCut    = hasSelection,
           .canCopy   = hasSelection,
           .canPaste  = codeEditor->canPaste(),
-          .canDelete = hasSelection};
+          .canDelete = hasSelection,
+          .canFind   = true};
 }
 
 BinaryDocumentEditor::BinaryDocumentEditor(ProjectSession& session, QWidget* parent,
@@ -281,7 +291,9 @@ ArchitectureDocumentEditor::ArchitectureDocumentEditor(ProjectSession&     sessi
   // tab replaces editing altogether, so a tab change alters both what can be undone and
   // which editing commands apply.
   callbacks.connect(architectureWorkspace.get(), &QTabWidget::currentChanged,
-                    [historyChanged, editStateChanged](int) {
+                    [this, historyChanged, editStateChanged](int) {
+                      for (const auto& [type, editor] : architectureWorkspace->editors())
+                        editor->hideFind();
                       historyChanged();
                       editStateChanged();
                     });
@@ -353,7 +365,8 @@ EditorEditState ArchitectureDocumentEditor::editState() const
   return {.canCut    = hasSelection,
           .canCopy   = hasSelection,
           .canPaste  = editor->canPaste(),
-          .canDelete = hasSelection};
+          .canDelete = hasSelection,
+          .canFind   = true};
 }
 void ArchitectureDocumentEditor::undo()
 {
@@ -425,6 +438,17 @@ void ArchitectureDocumentEditor::deleteSelection()
   else
     cursor.deleteChar();
   editor->setTextCursor(cursor);
+}
+void ArchitectureDocumentEditor::find()
+{
+  if (!isVisualizerActive())
+    if (auto* code = dynamic_cast<CodeEditor*>(architectureWorkspace->currentWidget()))
+      code->showFind();
+}
+void ArchitectureDocumentEditor::cancelInteraction()
+{
+  for (const auto& [type, editor] : architectureWorkspace->editors())
+    editor->hideFind();
 }
 
 }  // namespace SILICON::ui

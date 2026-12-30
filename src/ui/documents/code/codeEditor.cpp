@@ -42,6 +42,7 @@
 #include <QWidget>
 
 #include <ui/documents/code/codeFilePresentation.hpp>
+#include <ui/documents/code/codeFindBar.hpp>
 #include <ui/documents/code/codeSyntaxHighlighter.hpp>
 
 namespace SILICON::ui {
@@ -114,7 +115,26 @@ CodeEditor::CodeEditor(QWidget* parent)
     lineNumberArea->update();
     completer->popup()->hide();
   });
+  findBar = new CodeFindBar(this, this);
   updateLineNumberAreaWidth();
+}
+
+void CodeEditor::showFind()
+{
+  completer->popup()->hide();
+  const QTextCursor cursor = textCursor();
+  const QString     selected =
+      cursor.hasSelection()
+              ? cursor.selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'))
+              : QString();
+  const bool singleLineSelection =
+      !selected.isEmpty() && !selected.contains(QLatin1Char('\n'));
+  findBar->open(singleLineSelection ? selected : findBar->query());
+}
+
+void CodeEditor::hideFind()
+{
+  findBar->closeAndReset();
 }
 
 void CodeEditor::setFileType(const SILICON::project::DocumentType type)
@@ -136,6 +156,7 @@ void CodeEditor::setFileType(const SILICON::project::DocumentType type)
 
 void CodeEditor::clearFileType()
 {
+  hideFind();
   fileTypeValue.reset();
   syntaxHighlighter->setSyntax(nullptr);
   completionModel->setStringList({});
@@ -522,6 +543,8 @@ void CodeEditor::contextMenuEvent(QContextMenuEvent* event)
   auto* selectAllAction =
       menu->addAction(tr("Select All"), this, &QPlainTextEdit::selectAll);
   selectAllAction->setEnabled(!document()->isEmpty());
+  menu->addSeparator();
+  menu->addAction(tr("Find..."), this, &CodeEditor::showFind);
 
   #ifdef __EMSCRIPTEN__
   menu->popup(event->globalPos());

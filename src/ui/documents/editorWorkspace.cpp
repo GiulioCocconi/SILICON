@@ -234,6 +234,16 @@ void EditorWorkspace::loadDocument(const SILICON::project::Document& document)
 {
   activateDocument(*prepareDocument(document));
 }
+void EditorWorkspace::findInActiveDocument()
+{
+  if (activeDocumentEditor)
+    activeDocumentEditor->find();
+}
+void EditorWorkspace::cancelInteractionInActiveDocument()
+{
+  if (activeDocumentEditor)
+    activeDocumentEditor->cancelInteraction();
+}
 void EditorWorkspace::zoomActiveDocument(bool in)
 {
   if (activeDocumentEditor)

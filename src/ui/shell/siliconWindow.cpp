@@ -423,7 +423,8 @@ void SiliconWindow::projectTreeSelectionChanged()
   }
 
   actionSet->setActionsEnabled({actionSet->circuit.rotate, actionSet->edit.cut,
-                                actionSet->edit.copy, actionSet->edit.remove},
+                                actionSet->edit.copy, actionSet->edit.remove,
+                                actionSet->edit.find},
                                false);
   updatePropertyDock();
 }
