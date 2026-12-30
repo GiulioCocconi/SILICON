@@ -27,7 +27,47 @@
 #include <QObject>
 #include <QWidget>
 
+#ifdef __EMSCRIPTEN__
+  #include <emscripten/emscripten.h>
+#endif
+
 namespace SILICON::ui::fileDialog {
+
+#ifdef __EMSCRIPTEN__
+namespace {
+  EM_JS_DEPS(fileDownload, "$UTF8ToString");
+
+  // clang-format off
+  EM_JS(bool, downloadInBrowser,
+        (const char* name, const char* mimeType, const char* data, std::size_t size), {
+    try {
+      const bytes = HEAPU8.slice(data, data + size);
+      const url = URL.createObjectURL(new Blob([bytes], {type: UTF8ToString(mimeType)}));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = UTF8ToString(name);
+      document.body.appendChild(anchor);
+      try {
+        anchor.click();
+      } finally {
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      return true;
+    } catch (error) {
+      return false;
+    }
+  })
+  // clang-format on
+}  // namespace
+
+bool downloadFileContent(const QString& fileName, const QByteArray& content,
+                         const char* mimeType)
+{
+  return downloadInBrowser(fileName.toUtf8().constData(), mimeType, content.constData(),
+                           static_cast<std::size_t>(content.size()));
+}
+#endif
 
 void openFileContent(QWidget* parent, const QString& caption, const QString& filter,
                      OpenContentCallback callback, QObject* context)

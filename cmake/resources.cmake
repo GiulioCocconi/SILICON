@@ -28,4 +28,7 @@ function(add_silicon_resources target)
 
     qt_add_resources(${target} "theme" BASE ${resources_dir}
             FILES ${resources_dir}/palette.json)
+
+    qt_add_resources(${target} "worksheets" PREFIX "/worksheets" BASE ${resources_dir}
+            FILES ${resources_dir}/silicon_template.kikad_wks)
 endfunction()

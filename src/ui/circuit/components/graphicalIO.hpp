@@ -94,11 +94,12 @@ protected:
   [[nodiscard]] QRectF componentNameRect(const QString& name) const;
 
 public:
-  /**
-   * @brief Shared, highly-optimized UI font for all IO components.
-   * Using an inline static font prevents allocating a QFont object for every component.
-   */
-  static inline const QFont UI_FONT{"NovaMono", 12};
+  /** Shared font sized in scene units to match both item bounds and PDF painting. */
+  static inline const QFont UI_FONT = [] {
+    QFont font(QStringLiteral("NovaMono"));
+    font.setPixelSize(16);
+    return font;
+  }();
 
   /** @brief Returns the local port position for a proposed cardinal side. */
   [[nodiscard]] QPoint portPositionFor(PortSide side) const;

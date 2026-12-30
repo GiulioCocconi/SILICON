@@ -13,6 +13,27 @@
 #  You should have received a copy of the GNU General Public License
 #  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 enable_testing()
+
+add_executable(worksheet_parser_tests worksheetParser.cpp)
+set_target_properties(worksheet_parser_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+target_link_libraries(worksheet_parser_tests PRIVATE GTest::gtest_main silicon_worksheet)
+target_compile_definitions(worksheet_parser_tests PRIVATE
+        SILICON_WORKSHEET_SAMPLE="${resources_dir}/silicon_template.kikad_wks"
+        QICAD_WORKSHEET_FIXTURE="${CMAKE_SOURCE_DIR}/vendor/libqicad/tests/full.kicad_wks")
+gtest_discover_tests(worksheet_parser_tests DISCOVERY_MODE PRE_TEST)
+
+add_executable(worksheet_renderer_tests worksheetRenderer.cpp)
+set_target_properties(worksheet_renderer_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+target_link_libraries(worksheet_renderer_tests PRIVATE GTest::gtest silicon_worksheet_qt)
+target_compile_definitions(worksheet_renderer_tests PRIVATE
+        SILICON_WORKSHEET_SAMPLE="${resources_dir}/silicon_template.kikad_wks")
+gtest_discover_tests(worksheet_renderer_tests DISCOVERY_MODE PRE_TEST)
+
+add_executable(project_pdf_tests projectPdf.cpp)
+set_target_properties(project_pdf_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+target_link_libraries(project_pdf_tests PRIVATE GTest::gtest silicon_ui silicon_worksheet_qt)
+gtest_discover_tests(project_pdf_tests DISCOVERY_MODE PRE_TEST)
+
 add_executable(logic_tests logic.cpp highImpedance.cpp)
 add_executable(bus_value_tests busValue.cpp busValueAllocation.cpp busValueArithmetic.cpp busValueArithmeticHeader.cpp busValueNumericHeader.cpp packedBits.cpp)
 add_executable(periodic_event_tests periodicEvents.cpp)

@@ -23,6 +23,7 @@
 #include <QColor>
 #include <QJsonObject>
 #include <QPalette>
+#include <QScopedValueRollback>
 #include <QStringView>
 
 namespace SILICON::ui::theme {
@@ -88,7 +89,21 @@ public:
   static ThemeEngine&        instance();
   static void                apply(QApplication& app, theme::Mode mode);
   static const theme::Theme& current();
-  static theme::Mode         mode() { return instance().currentMode; }
+  static theme::Mode         mode()
+  {
+    const auto& engine = instance();
+    return engine.renderMode.value_or(engine.currentMode);
+  }
+  static std::optional<theme::Mode> renderingMode() { return instance().renderMode; }
+
+  // Use only for synchronous creation and painting of offscreen circuit graphics.
+  class ScopedRenderTheme {
+  public:
+    explicit ScopedRenderTheme(theme::Mode mode) : restore(instance().renderMode, mode) {}
+
+  private:
+    QScopedValueRollback<std::optional<theme::Mode>> restore;
+  };
   static const QColor&       getColor(theme::ColorToken token)
   {
     return current().colors[token];
@@ -101,6 +116,7 @@ signals:
 private:
   explicit ThemeEngine(QObject* parent);
   theme::Mode currentMode = theme::Mode::Light;
+  std::optional<theme::Mode> renderMode;
 };
 
 }  // namespace SILICON::ui

@@ -150,8 +150,22 @@ namespace {
   // Re-use static fonts to prevent allocations
   const QFont& getWidthFont()
   {
-    static const QFont font("NovaMono", 8);
+    static const QFont font = [] {
+      QFont result(QStringLiteral("NovaMono"));
+      result.setPixelSize(11);
+      return result;
+    }();
     return font;
+  }
+
+  void drawIoName(QPainter& painter, const QRectF& rect, const QString& name,
+                  Qt::Alignment horizontalAlignment)
+  {
+    painter.save();
+    painter.setFont(GraphicalIO::UI_FONT);
+    painter.setPen(ThemeEngine::getColor(theme::ColorToken::Ink));
+    painter.drawText(rect, horizontalAlignment | Qt::AlignVCenter, name);
+    painter.restore();
   }
 
   QRectF busIoNameRect(const QRectF& shapeRect, const QString& name)
@@ -563,10 +577,9 @@ void GraphicalClock::setState(const State state)
 void GraphicalClock::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
                            QWidget* widget)
 {
-  painter->setFont(UI_FONT);
   const auto name = getComponentName();
   if (!name.isEmpty())
-    painter->drawText(componentNameRect(name), Qt::AlignLeft | Qt::AlignVCenter, name);
+    drawIoName(*painter, componentNameRect(name), name, Qt::AlignLeft);
   GraphicalLogicComponent::paint(painter, option, widget);
 }
 
@@ -833,11 +846,9 @@ void GraphicalInput::resetSimulationState()
 void GraphicalInput::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
                            QWidget* widget)
 {
-  painter->setFont(UI_FONT);
   const QString name = getComponentName();
-  if (!name.isEmpty()) {
-    painter->drawText(componentNameRect(name), Qt::AlignLeft | Qt::AlignVCenter, name);
-  }
+  if (!name.isEmpty())
+    drawIoName(*painter, componentNameRect(name), name, Qt::AlignLeft);
   GraphicalLogicComponent::paint(painter, option, widget);
 }
 
@@ -1053,12 +1064,12 @@ void GraphicalBusInput::refreshFromComponent()
 void GraphicalBusInput::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
                               QWidget* widget)
 {
-  painter->setFont(UI_FONT);
   const QString name = getComponentName();
   if (!name.isEmpty()) {
     if (const auto* shape = getBusIoShape(getItemShape(), "GraphicalBusInput::paint")) {
-      painter->drawText(busIoNameRect(shape->boundingRect(), name, isPortOrientationUp()),
-                        Qt::AlignRight | Qt::AlignVCenter, name);
+      drawIoName(*painter,
+                 busIoNameRect(shape->boundingRect(), name, isPortOrientationUp()), name,
+                 Qt::AlignRight);
     }
   }
   GraphicalLogicComponent::paint(painter, option, widget);
@@ -1115,11 +1126,9 @@ void GraphicalOutputSingle::resetSimulationState()
 void GraphicalOutputSingle::paint(QPainter*                       painter,
                                   const QStyleOptionGraphicsItem* option, QWidget* widget)
 {
-  painter->setFont(UI_FONT);
   const QString name = getComponentName();
-  if (!name.isEmpty()) {
-    painter->drawText(componentNameRect(name), Qt::AlignLeft | Qt::AlignVCenter, name);
-  }
+  if (!name.isEmpty())
+    drawIoName(*painter, componentNameRect(name), name, Qt::AlignLeft);
   GraphicalLogicComponent::paint(painter, option, widget);
 }
 
@@ -1230,12 +1239,12 @@ void GraphicalBusOutput::resetSimulationState()
 void GraphicalBusOutput::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
                                QWidget* widget)
 {
-  painter->setFont(UI_FONT);
   const QString name = getComponentName();
   if (!name.isEmpty()) {
     if (const auto* shape = getBusIoShape(getItemShape(), "GraphicalBusOutput::paint")) {
-      painter->drawText(busIoNameRect(shape->boundingRect(), name, isPortOrientationUp()),
-                        Qt::AlignRight | Qt::AlignVCenter, name);
+      drawIoName(*painter,
+                 busIoNameRect(shape->boundingRect(), name, isPortOrientationUp()), name,
+                 Qt::AlignRight);
     }
   }
   GraphicalLogicComponent::paint(painter, option, widget);

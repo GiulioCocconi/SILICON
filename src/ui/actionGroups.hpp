@@ -20,7 +20,7 @@ struct ProjectActions {
   QAction* save              = nullptr;
   QAction* exportProject     = nullptr;
   QAction* importProjectText = nullptr;
-  QAction* exportImage       = nullptr;
+  QAction* exportPdf           = nullptr;
   QAction* exit              = nullptr;
   QAction* settings          = nullptr;
   QAction* about             = nullptr;
