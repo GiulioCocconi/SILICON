@@ -1237,7 +1237,10 @@ void DiagramScene::setInteractionMode(const InteractionMode newMode, const bool 
   cancelWireDrag();
   cancelComponentDrag();
   const auto currentMode = getInteractionMode();
-  if (currentMode == newMode && !force)
+  const bool restartingReplay = currentMode == InteractionMode::SIMULATION_MODE
+                                && newMode == currentMode && hasWaveformReplay();
+  if (currentMode == newMode && !force
+      && (!restartingReplay || !simulationController->isJobFinished()))
     return;
 
   if (!force && views().size() != 1)
@@ -1562,7 +1565,7 @@ void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent* mouseEvent)
       break;
     }
     case InteractionMode::SIMULATION_MODE: {
-      if (!ioInteractionsEnabled)
+      if (!simulationController->allowsInteractiveInputs())
         break;
 
       const auto itemsAtPos = items(cursorPos);
@@ -1736,7 +1739,6 @@ bool DiagramScene::isFstTracingEnabled() const
 
 void DiagramScene::setIoInteractionsEnabled(const bool enabled)
 {
-  ioInteractionsEnabled = enabled;
   simulationController->setWaveformEditing(!enabled);
 }
 
@@ -1744,6 +1746,11 @@ void DiagramScene::simulateEditedWaveform(const qulonglong    duration,
                                           std::vector<Sample> inputSnapshots)
 {
   simulationController->simulateEditedWaveform(duration, std::move(inputSnapshots));
+}
+
+bool DiagramScene::hasWaveformReplay() const
+{
+  return simulationController->hasWaveformReplay();
 }
 
 void DiagramScene::openMemoryInspector(const Component_ptr& source)

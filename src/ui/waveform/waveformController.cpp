@@ -118,7 +118,7 @@ void WaveformController::toggle(const bool enabled)
   window->activateWindow();
   if (needsCoreTrace)
     scene.simulateEditedWaveform(1, {});
-  else if (!showingCoreTrace)
+  else if (!showingCoreTrace && !scene.hasWaveformReplay())
     scene.setInteractionMode(DiagramScene::InteractionMode::SIMULATION_MODE);
 }
 
