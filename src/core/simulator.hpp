@@ -182,7 +182,8 @@ public:
    * values are ignored, mirroring the viewer's input-only waveform behavior.
    *
    * @param duration Total simulation duration in time units
-   * @param inputSnapshots Timestamped input values ordered like inputDrivers
+   * @param inputSnapshots Input samples in timestamp order, with values ordered like
+   * inputDrivers. Samples after duration are ignored.
    * @param inputDrivers Ordered buses to drive from each snapshot
    * @param isCancelled Optional cooperative cancellation callback
    * @return Completion, cancellation, or step-limit outcome
