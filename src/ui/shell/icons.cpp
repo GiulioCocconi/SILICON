@@ -365,6 +365,8 @@ ThemedSvgItem::ThemedSvgItem(QByteArray source, std::shared_ptr<QSvgRenderer> re
 void ThemedSvgItem::initialize(std::shared_ptr<QSvgRenderer> renderer)
 {
   applyRenderer(std::move(renderer));
+  if (ThemeEngine::renderingMode())
+    return;
   callbacks.connect(&ThemeEngine::instance(), &ThemeEngine::themeChanged, [this] {
     applyRenderer(source.isEmpty() ? svg::renderer(path) : svg::rendererFromData(source));
   });

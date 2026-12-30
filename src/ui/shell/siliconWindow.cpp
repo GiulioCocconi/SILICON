@@ -51,12 +51,14 @@
 #include <ui/circuit/editor/propertyPanel.hpp>
 #include <ui/documents/architecture/architectureController.hpp>
 #include <ui/documents/editorWorkspace.hpp>
+#include <ui/export/projectExportDialog.hpp>
 #include <ui/project/projectDocumentController.hpp>
 #include <ui/project/projectFileController.hpp>
 #include <ui/project/projectSession.hpp>
 #include <ui/project/projectTree.hpp>
 #include <ui/shell/aboutDialog.hpp>
 #include <ui/shell/icons.hpp>
+#include <ui/shell/inputDialogUtils.hpp>
 #include <ui/shell/logging/graphicalLogStream.hpp>
 #include <ui/shell/logging/logSideView.hpp>
 #include <ui/shell/simulationSpeedControl.hpp>
@@ -259,8 +261,8 @@ void SiliconWindow::wireActions()
           &ProjectFileController::exportProject);
   connect(actionSet->project.importProjectText, &QAction::triggered, fileController.get(),
           &ProjectFileController::importProjectText);
-  callbacks.connect(actionSet->project.exportImage, &QAction::triggered,
-                    [this] { exportImage(); });
+  callbacks.connect(actionSet->project.exportPdf, &QAction::triggered,
+                    [this] { exportPdf(); });
   callbacks.connect(actionSet->project.exit, &QAction::triggered, [this] { close(); });
   connect(actionSet->project.settings, &QAction::triggered, actionSet.get(),
           &WindowActions::openSettings);
@@ -286,6 +288,16 @@ void SiliconWindow::wireActions()
   // window to stay reachable from anywhere rather than from a focused child widget.
   addAction(actionSet->circuit.setComponentPlacingMode);
   addAction(actionSet->circuit.cancelInteraction);
+}
+
+void SiliconWindow::exportPdf()
+{
+  try {
+    workspace->flushActiveDocument();
+    openProjectExportDialog(projectSession, this);
+  } catch (const std::exception& error) {
+    inputDialog::critical(this, tr("PDF Export Error"), QString::fromUtf8(error.what()));
+  }
 }
 
 void SiliconWindow::about() const

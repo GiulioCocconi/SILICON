@@ -37,4 +37,10 @@ std::optional<QString> saveFileContent(QWidget* parent, const QString& caption,
                                        const QString& suggestedFileName,
                                        const QString& filter, const QByteArray& content);
 
+#ifdef __EMSCRIPTEN__
+/** Starts a direct browser download from a user action. */
+[[nodiscard]] bool downloadFileContent(const QString& fileName, const QByteArray& content,
+                                       const char* mimeType);
+#endif
+
 }  // namespace SILICON::ui::fileDialog

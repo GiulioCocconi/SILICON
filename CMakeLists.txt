@@ -137,6 +137,8 @@ set(UI_SOURCE_FILES
         ${src_dir}/ui/shell/logging/logSideView.cpp
         ${src_dir}/ui/shell/fileDialogUtils.cpp
         ${src_dir}/ui/shell/inputDialogUtils.cpp
+        ${src_dir}/ui/export/projectPdf.cpp
+        ${src_dir}/ui/export/projectExportDialog.cpp
         ${src_dir}/ui/circuit/editor/componentSearchMatcher.cpp
         ${src_dir}/ui/circuit/editor/componentSearchBox.cpp
         ${src_dir}/ui/circuit/diagram/boundaryIoPlacement.cpp
@@ -468,6 +470,12 @@ if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
 endif ()
 qt_standard_project_setup()
 
+add_subdirectory(vendor/libqicad)
+add_library(silicon_worksheet_qt STATIC ${src_dir}/ui/export/worksheetRenderer.cpp)
+set_target_properties(silicon_worksheet_qt PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+target_link_libraries(silicon_worksheet_qt PUBLIC silicon_worksheet Qt6::Gui)
+target_include_directories(silicon_worksheet_qt PUBLIC "${src_dir}")
+
 add_library(silicon_style STATIC ${SILICON_STYLE_SOURCE_FILES})
 target_link_libraries(silicon_style PUBLIC Qt6::Widgets Qt6::SvgWidgets)
 target_compile_options(silicon_style PRIVATE -Werror)
@@ -493,7 +501,7 @@ target_compile_options(silicon_ui PRIVATE -Werror)
 target_include_directories(silicon_ui PUBLIC "${src_dir}")
 target_link_libraries(silicon_ui
         PUBLIC silicon_core silicon_style Qt6::Widgets Qt6::SvgWidgets avoid
-        PRIVATE OGDF JKQTPlotter6::JKQTMathText6)
+        PRIVATE OGDF JKQTPlotter6::JKQTMathText6 silicon_worksheet_qt)
 
 # Qt propagates static-library resource objects to each consuming executable.
 # https://doc.qt.io/qt-6/qt-add-resources.html

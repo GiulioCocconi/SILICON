@@ -534,9 +534,10 @@ DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
   return plan;
 }
 
-void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> plan)
+void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> plan,
+                                              bool warnMissingCircuit)
 {
-  if (!plan->circuit)
+  if (!plan->circuit && warnMissingCircuit)
     QMessageBox::warning(QApplication::activeWindow(),
                          QObject::tr("Visual circuit warning"),
                          QObject::tr("Simulation properties are not present in the "

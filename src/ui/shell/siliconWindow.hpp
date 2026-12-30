@@ -98,8 +98,7 @@ protected:
   void closeEvent(QCloseEvent* event) override;
 
 private slots:
-  /** @brief Placeholder slot for exporting the diagram as an image. */
-  void exportImage() {}
+  void exportPdf();
 
   /** @brief Shows the application about dialog. */
   void about() const;

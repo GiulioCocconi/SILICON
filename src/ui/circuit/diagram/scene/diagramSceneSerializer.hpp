@@ -105,7 +105,8 @@ public:
    *
    * @param plan Plan produced by @ref prepareDeserialize, consumed by this call
    */
-  void applyDeserialize(std::shared_ptr<SceneLoadPlan> plan);
+  void applyDeserialize(std::shared_ptr<SceneLoadPlan> plan,
+                        bool                           warnMissingCircuit = true);
 
   /** Builds an autoplaced graphical scene around an already-created core circuit. */
   bool loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,

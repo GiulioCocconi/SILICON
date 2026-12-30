@@ -20,6 +20,7 @@ Each font is licensed under `OFL`
 - Boost Graph, under BSL, _Copyright 2002 Indiana University_
 - Boost Log, under BSL, _Copyright 2007-2015 Andrey Semashev_
 - libavoid, under LGPL, _Copyright (C) 2004-2013  Monash University_
+- libqicad, under GPL, _Copyright (C) 2026 Tom Davie and libqicad contributors_
 - OGDF, under GPL, _Copyright (C) 1999–2025_
 - Json for Modern C++, under MIT, _Copyright (c) 2013-2026 Niels Lohmann_
 - TOML++, under MIT, _Copyright (c) Mark Gillard <mark.gillard@outlook.com.au>_
@@ -28,11 +29,27 @@ Each font is licensed under `OFL`
 ### Syntax Specifications
 
 ### Notes
-We made some modification to libavoid. To display them run:
+We made some modification to libavoid. To display them run from the SILICON root:
 ```bash
 git clone --depth 1 --branch v1.0.6 https://github.com/Aksem/adaptagrams /tmp/adaptagrams_orig
 git diff --no-index /tmp/adaptagrams_orig/cola/libavoid ./vendor/libavoid
 rm -rf /tmp/adaptagrams_orig
+```
+
+We adapted libqicad's worksheet reader. Run these commands from the SILICON root to see the changes against the vendored upstream revision.
+
+```bash
+libqicad_orig=$(mktemp -d)
+git -C "$libqicad_orig" init --quiet
+git -C "$libqicad_orig" fetch --depth 1 https://github.com/beelsebob/libqicad e198acfa3ccb9f6cc5577231454a56a1b2d7c935
+git -C "$libqicad_orig" checkout --detach FETCH_HEAD
+find vendor/libqicad/include vendor/libqicad/src -type f | while IFS= read -r vendored; do
+    upstream="$libqicad_orig/${vendored#vendor/libqicad/}"
+    if [ -f "$upstream" ]; then
+        git --no-pager diff --no-index -- "$upstream" "$vendored" || test "$?" -eq 1
+    fi
+done
+rm -rf -- "$libqicad_orig"
 ```
 
 We also use the [`git-clang-format`](ci/git-clang-format) script from the [LLVM project](https://github.com/llvm/llvm-project) (Apache License with LLVM Exceptions) and the [`pmgen`](vendor/yosys/pmgen.py) script from [YOSYS](https://github.com/yosyshq/yosys) (ISC license), their (eventual) modifications are documented within this repository. 

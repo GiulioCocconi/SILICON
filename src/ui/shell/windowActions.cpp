@@ -113,7 +113,7 @@ void WindowActions::createMenus()
   fileMenu->addAction(project.save);
   fileMenu->addAction(project.importProjectText);
   fileMenu->addAction(project.exportProject);
-  fileMenu->addAction(project.exportImage);
+  fileMenu->addAction(project.exportPdf);
   fileMenu->addAction(waveform.toggleTrace);
   fileMenu->addSeparator();
   fileMenu->addAction(project.exit);
@@ -310,8 +310,9 @@ void WindowActions::createActions()
       makeAction(&window, Icon("export"), tr("Export Project Text..."),
                  tr("Export the project as compressed text"));
 #endif
-  project.exportImage = makeAction(&window, Icon("export"), tr("&Export..."),
-                                   tr("Export the circuit as an image"));
+  project.exportPdf =
+      makeAction(&window, Icon("export"), tr("&Export Project as image..."),
+                 tr("Lay out circuit diagrams and export a project PDF/svg"));
   project.exit =
       makeAction(&window, Icon("xmark"), tr("E&xit"), tr("Exit the application"));
   edit.cut  = makeAction(&window, Icon("cut"), tr("Cu&t"),
