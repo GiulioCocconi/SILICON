@@ -34,7 +34,7 @@
     "svgo": "4.1.0",
     "tailwindcss": "^4.2.1",
     "typescript": "^5.8.3",
-    "vite": "^7.3.1",
+    "vite": "^8.4.6",
     "vite-tsconfig-paths": "^6.0.2",
     "vitepress": "^1.6.4"
   }
