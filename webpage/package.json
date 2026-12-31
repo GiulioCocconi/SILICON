@@ -27,7 +27,7 @@
     "@types/node": "^22.16.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "^5.0.4",
+    "@vitejs/plugin-react": "^6.4.0",
     "fflate": "0.8.4",
     "globals": "^15.15.0",
     "markdown-it-mathjax3": "^5",
