@@ -19,7 +19,6 @@
 
 #include <QApplication>
 #include <QBuffer>
-#include <QFontDatabase>
 #include <QImage>
 #include <QPainter>
 #include <QRegularExpression>
@@ -92,7 +91,6 @@ TEST(ProjectPdf, PaintsDerivedPageNumbersAndReportsBlankEditableFields)
   EXPECT_EQ(fields.first().variable, QStringLiteral("AUTHOR"));
   EXPECT_FALSE(fields.first().areaMm.isEmpty());
 }
-
 
 }  // namespace
 
