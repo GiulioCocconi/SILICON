@@ -29,7 +29,7 @@
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.4",
     "fflate": "0.8.4",
-    "globals": "^15.15.0",
+    "globals": "^17.15.1",
     "markdown-it-mathjax3": "^5",
     "svgo": "4.1.0",
     "tailwindcss": "^4.2.1",
