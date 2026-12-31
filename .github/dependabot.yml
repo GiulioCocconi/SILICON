@@ -18,5 +18,10 @@ updates:
     directory: "/webpage"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 1
+    groups:
+      webpage-dependencies:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore(npm): "
