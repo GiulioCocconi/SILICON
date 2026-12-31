@@ -29,12 +29,14 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QComboBox>
+#include <QContextMenuEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPersistentModelIndex>
@@ -43,6 +45,7 @@
 #include <QSaveFile>
 #include <QShortcut>
 #include <QStyledItemDelegate>
+#include <QSvgGenerator>
 #include <QToolButton>
 
 #include <ui/export/projectPdf.hpp>
@@ -155,8 +158,19 @@ namespace {
 
     std::function<void()>               placementChanged;
     std::function<void(const QString&)> editField;
+    std::function<void(const QPoint&)>  circuitMenuRequested;
 
   protected:
+    void contextMenuEvent(QContextMenuEvent* event) override
+    {
+      if (page && page->viewportMm().contains(toPaper(event->pos()))) {
+        event->accept();
+        circuitMenuRequested(event->globalPos());
+      } else {
+        event->ignore();
+      }
+    }
+
     void paintEvent(QPaintEvent*) override
     {
       QPainter painter(this);
@@ -377,6 +391,8 @@ namespace {
     void    refreshThumbnail(int row);
     void    setPageTheme();
     void    editVariable(const QString& variable);
+    void    showCircuitMenu(const QPoint& globalPosition);
+    void    exportSvg(const PdfPage& page);
     void    exportAll();
     QString fieldLabel(const QString& variable) const;
 
@@ -534,6 +550,8 @@ namespace {
         callbacks.guard([this] { refreshThumbnail(pageList->currentRow()); });
     preview->editField =
         callbacks.guard([this](const QString& variable) { editVariable(variable); });
+    preview->circuitMenuRequested = callbacks.guard(
+        [this](const QPoint& globalPosition) { showCircuitMenu(globalPosition); });
     previewHelp->hide();
     syncSelection();
     add->setFocus();
@@ -743,6 +761,77 @@ namespace {
           }
         },
         callbacks.context());
+  }
+
+  void ProjectExportDialog::showCircuitMenu(const QPoint& globalPosition)
+  {
+    const auto* item = pageList->currentItem();
+    if (!item)
+      return;
+
+    const auto id     = item->data(Qt::UserRole).toInt();
+    auto*      menu   = new QMenu(preview);
+    auto*      action = menu->addAction(Icon("export"), tr("Export SVG"));
+    callbacks.connect(action, &QAction::triggered, [this, id] {
+      if (const auto page = pages.find(id); page != pages.end())
+        exportSvg(page->second);
+    });
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    menu->popup(globalPosition);
+  }
+
+  void ProjectExportDialog::exportSvg(const PdfPage& page)
+  {
+    const auto showError = [this](const QString& error) {
+      inputDialog::critical(this, tr("SVG Export Error"), error);
+    };
+    const auto suggestedName =
+        QString(page.documentTitle)
+            .replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|])")),
+                     QStringLiteral("_"))
+        + QStringLiteral(".svg");
+
+    QByteArray    bytes;
+    QBuffer       buffer(&bytes);
+    QSvgGenerator generator;
+    generator.setOutputDevice(&buffer);
+    generator.setTitle(page.documentTitle);
+    const auto&  bounds = page.diagram.bounds;
+    const auto   size   = bounds.isEmpty() ? QSizeF(1, 1) : bounds.size();
+    const QRectF target(QPointF(0, 0), size);
+    generator.setSize(size.toSize().expandedTo(QSize(1, 1)));
+    generator.setViewBox(target);
+
+    QPainter painter;
+    if (!painter.begin(&generator)) {
+      showError(tr("Cannot start writing the SVG."));
+      return;
+    }
+    if (!bounds.isEmpty()) {
+      const ThemeEngine::ScopedRenderTheme useTheme(page.theme);
+      page.diagram.scene->render(&painter, target, bounds, Qt::IgnoreAspectRatio);
+    }
+    if (!painter.end()) {
+      showError(tr("Cannot finish writing the SVG."));
+      return;
+    }
+
+#ifdef __EMSCRIPTEN__
+    if (!fileDialog::downloadFileContent(suggestedName, bytes, "image/svg+xml"))
+      showError(tr("Cannot start the SVG download."));
+#else
+    QFileDialog dialog(this, tr("Export SVG"), {}, tr("SVG files (*.svg)"));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setDefaultSuffix(QStringLiteral("svg"));
+    dialog.selectFile(suggestedName);
+    if (dialog.exec() != QDialog::Accepted)
+      return;
+
+    QSaveFile destination(dialog.selectedFiles().constFirst());
+    if (!destination.open(QIODevice::WriteOnly)
+        || destination.write(bytes) != bytes.size() || !destination.commit())
+      showError(destination.errorString());
+#endif
   }
 
   void ProjectExportDialog::exportAll()
