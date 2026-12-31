@@ -30,7 +30,7 @@
     "@vitejs/plugin-react": "^5.0.4",
     "fflate": "0.8.4",
     "globals": "^15.15.0",
-    "markdown-it-mathjax3": "^4",
+    "markdown-it-mathjax3": "^5",
     "svgo": "4.1.0",
     "tailwindcss": "^4.2.1",
     "typescript": "^5.8.3",
