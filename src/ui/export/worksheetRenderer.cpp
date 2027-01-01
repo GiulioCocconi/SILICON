@@ -18,6 +18,7 @@
 #include "worksheetRenderer.hpp"
 
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QFontMetricsF>
 #include <QImage>
 #include <QImageReader>
@@ -39,6 +40,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace SILICON::ui::worksheet {
 
@@ -160,22 +162,29 @@ namespace {
     return QPen(ink, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
   }
 
+  template <typename Shape> const auto& segmentCoordinates(const Shape& shape)
+  {
+    if constexpr (std::is_same_v<Shape, qicad::Line>)
+      return shape.line;
+    else
+      return shape.box;
+  }
+
+  template <typename Shape>
+  double segmentWidth(const Shape& shape, const qicad::worksheet::Setup& setup)
+  {
+    const auto width = shape.lineWidth.value_or(setup.lineWidth);
+    if (positive(width))
+      return width;
+    return positive(setup.lineWidth) ? setup.lineWidth : defaultLineWidth;
+  }
+
   template <typename Shape>
   void drawSegment(QPainter& painter, const Shape& shape,
                    const qicad::worksheet::GeometryItem& item, const Placement& placement)
   {
-    const auto& segment = [&]() -> const auto& {
-      if constexpr (std::is_same_v<Shape, qicad::Line>)
-        return shape.line;
-      else
-        return shape.box;
-    }();
-    auto width = shape.lineWidth.value_or(placement.setup.lineWidth);
-    if (!positive(width))
-      width = positive(placement.setup.lineWidth) ? placement.setup.lineWidth
-                                                  : defaultLineWidth;
-
-    painter.setPen(linePen(width, placement.ink));
+    const auto& segment = segmentCoordinates(shape);
+    painter.setPen(linePen(segmentWidth(shape, placement.setup), placement.ink));
     painter.setBrush(Qt::NoBrush);
     for (std::int64_t copy = 0; copy < copyCount(item); ++copy) {
       const auto start = placement.at(segment.start, item.anchor, item, copy);
@@ -189,8 +198,7 @@ namespace {
     }
   }
 
-  void drawPolygon(QPainter& painter, const qicad::Polygon& polygon,
-                   const qicad::worksheet::GeometryItem& item, const Placement& placement)
+  QPainterPath polygonPath(const qicad::Polygon& polygon)
   {
     QPainterPath path;
     path.setFillRule(Qt::OddEvenFill);
@@ -203,6 +211,13 @@ namespace {
       path.closeSubpath();
     }
 
+    return path;
+  }
+
+  void drawPolygon(QPainter& painter, const qicad::Polygon& polygon,
+                   const qicad::worksheet::GeometryItem& item, const Placement& placement)
+  {
+    const auto path     = polygonPath(polygon);
     const auto position = polygon.placement.value_or(qicad::geo::RigidTransform{});
     const auto width    = polygon.lineWidth.value_or(0);
     painter.setPen(positive(width) ? linePen(width, placement.ink) : QPen(Qt::NoPen));
@@ -244,9 +259,17 @@ namespace {
     return defaultImagePpi;
   }
 
-  std::expected<void, QString> drawBitmap(QPainter& painter, const qicad::Bitmap& bitmap,
-                                          const qicad::worksheet::GeometryItem& item,
-                                          const Placement&                      placement)
+  struct WorksheetImage {
+    QImage image;
+    QSizeF size;
+
+    QRectF at(const QPointF& center) const
+    {
+      return {center - QPointF(size.width() / 2, size.height() / 2), size};
+    }
+  };
+
+  std::expected<WorksheetImage, QString> loadBitmap(const qicad::Bitmap& bitmap)
   {
     const auto scale = bitmap.scale.value_or(1);
     if (!positive(scale))
@@ -261,7 +284,7 @@ namespace {
     if (format != "png" && format != "jpeg")
       return std::unexpected(
           QStringLiteral("A worksheet bitmap is not a PNG or JPEG image."));
-    const auto image = reader.read();
+    auto image = reader.read();
     if (image.isNull())
       return std::unexpected(QStringLiteral("Cannot decode a worksheet bitmap: %1")
                                  .arg(reader.errorString()));
@@ -271,12 +294,21 @@ namespace {
     if (!positive(size.width()) || !positive(size.height()))
       return std::unexpected(
           QStringLiteral("A worksheet bitmap has an invalid physical size."));
+    return WorksheetImage{std::move(image), size};
+  }
+
+  std::expected<void, QString> drawBitmap(QPainter& painter, const qicad::Bitmap& bitmap,
+                                          const qicad::worksheet::GeometryItem& item,
+                                          const Placement&                      placement)
+  {
+    const auto image = loadBitmap(bitmap);
+    if (!image)
+      return std::unexpected(image.error());
     for (std::int64_t copy = 0; copy < copyCount(item); ++copy) {
       const auto point = placement.at(bitmap.position.value_or(qicad::Point2d{}),
                                       item.anchor, item, copy);
       if (placement.visible(point, copy))
-        painter.drawImage(
-            QRectF(point - QPointF(size.width() / 2, size.height() / 2), size), image);
+        painter.drawImage(image->at(point), image->image);
     }
     return {};
   }
@@ -376,17 +408,57 @@ namespace {
     }
   }
 
+  Placement placeWorksheet(const qicad::worksheet::Setup& setup, const Page& page)
+  {
+    return {setup,
+            {page.sizeMm.width(), page.sizeMm.height()},
+            QRectF(QPointF(setup.leftMargin, setup.topMargin),
+                   QPointF(page.sizeMm.width() - setup.rightMargin,
+                           page.sizeMm.height() - setup.bottomMargin)),
+            page.ink};
+  }
+
+  std::expected<QRectF, QString>
+  geometryBounds(const qicad::worksheet::GeometryItem& item, const Placement& placement)
+  {
+    return std::visit(
+        [&](const auto& shape) -> std::expected<QRectF, QString> {
+          using Shape = std::decay_t<decltype(shape)>;
+          if constexpr (std::is_same_v<Shape, qicad::Bitmap>) {
+            const auto bitmap = loadBitmap(shape);
+            if (!bitmap)
+              return std::unexpected(bitmap.error());
+            return bitmap->at(placement.at(shape.position.value_or(qicad::Point2d{}),
+                                           item.anchor, item, 0));
+          } else if constexpr (std::is_same_v<Shape, qicad::Polygon>) {
+            const auto position = shape.placement.value_or(qicad::geo::RigidTransform{});
+            const auto point    = placement.at(position.position, item.anchor, item, 0);
+            QTransform transform;
+            transform.translate(point.x(), point.y());
+            transform.rotate(-position.angle.degrees());
+            const auto path      = polygonPath(shape);
+            const auto width     = shape.lineWidth.value_or(0);
+            const auto halfWidth = positive(width) ? width / 2 : 0;
+            return transform.map(path).boundingRect().adjusted(-halfWidth, -halfWidth,
+                                                               halfWidth, halfWidth);
+          } else {
+            const auto& segment   = segmentCoordinates(shape);
+            const auto  start     = placement.at(segment.start, item.anchor, item, 0);
+            const auto  end       = placement.at(segment.end, item.endAnchor, item, 0);
+            const auto  halfWidth = segmentWidth(shape, placement.setup) / 2;
+            return QRectF(start, end)
+                .normalized()
+                .adjusted(-halfWidth, -halfWidth, halfWidth, halfWidth);
+          }
+        },
+        item.geometry);
+  }
+
   std::expected<void, QString> drawItems(QPainter&                        painter,
                                          const qicad::worksheet::Content& worksheet,
                                          const Page& page, QList<TextField>* fields)
   {
-    const auto&     setup = worksheet.setup;
-    const Placement placement{setup,
-                              {page.sizeMm.width(), page.sizeMm.height()},
-                              QRectF(QPointF(setup.leftMargin, setup.topMargin),
-                                     QPointF(page.sizeMm.width() - setup.rightMargin,
-                                             page.sizeMm.height() - setup.bottomMargin)),
-                              page.ink};
+    const auto placement = placeWorksheet(worksheet.setup, page);
     for (const auto& item : worksheet.items) {
       if (const auto* text = std::get_if<qicad::worksheet::TextItem>(&item);
           text && visibleOnPage(*text, page.number)) {
@@ -413,6 +485,39 @@ namespace {
     return {};
   }
 }  // namespace
+
+std::expected<void, QString>
+validateWorksheetLayout(const qicad::worksheet::Content& worksheet, const QSizeF& sizeMm)
+{
+  Page page;
+  page.sizeMm = sizeMm;
+  if (const auto valid = validatePage(page, worksheet.setup); !valid)
+    return valid;
+  const auto   placement = placeWorksheet(worksheet.setup, page);
+  const QRectF paper(QPointF{}, sizeMm);
+  const auto   outside = [] {
+    return std::unexpected(QCoreApplication::translate(
+        "WorksheetRenderer",
+        "The worksheet does not fit this page size and orientation."));
+  };
+
+  // Check base placements on both first and subsequent pages so pages can be reordered.
+  // Additional repeats are generated according to the available space.
+  for (const auto& item : worksheet.items) {
+    if (const auto* text = std::get_if<qicad::worksheet::TextItem>(&item)) {
+      if (!paper.contains(placement.at(text->placement.position, text->anchor, *text, 0)))
+        return outside();
+    } else if (const auto* geometry =
+                   std::get_if<qicad::worksheet::GeometryItem>(&item)) {
+      const auto bounds = geometryBounds(*geometry, placement);
+      if (!bounds)
+        return std::unexpected(bounds.error());
+      if (!paper.contains(bounds->topLeft()) || !paper.contains(bounds->bottomRight()))
+        return outside();
+    }
+  }
+  return {};
+}
 
 std::expected<void, QString> paintWorksheet(QPainter& painter, const QRectF& target,
                                             const qicad::worksheet::Content& worksheet,

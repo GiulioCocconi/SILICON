@@ -16,6 +16,7 @@
 */
 
 #include <array>
+#include <vector>
 
 #include <QApplication>
 #include <QBuffer>
@@ -59,6 +60,49 @@ TEST(ProjectPdf, WritesMixedPaperSizesInListOrder)
   EXPECT_EQ(QSize(a3.captured(1).toInt(), a3.captured(2).toInt()),
             QPageSize(QPageSize::A3).sizePoints().transposed());
   EXPECT_FALSE(matches.hasNext());
+}
+
+TEST(ProjectPdf, RejectsPageLayoutsThatClipTheWorksheet)
+{
+  const auto worksheet = loadExportWorksheet();
+  ASSERT_TRUE(worksheet.has_value());
+
+  PdfPage page;
+  page.size        = QPageSize::A5;
+  page.orientation = QPageLayout::Portrait;
+  const std::array<const PdfPage*, 1> pages{&page};
+  QBuffer                             output;
+  ASSERT_TRUE(output.open(QIODevice::WriteOnly));
+  EXPECT_FALSE(writeProjectPdf(output, QStringLiteral("Circuit"), *worksheet, pages));
+  EXPECT_TRUE(output.data().isEmpty());
+
+  page.orientation = QPageLayout::Landscape;
+  EXPECT_TRUE(writeProjectPdf(output, QStringLiteral("Circuit"), *worksheet, pages));
+  EXPECT_TRUE(output.data().startsWith("%PDF-"));
+
+  // Check that the logo can also reject a layout independently of the title block.
+  auto logoWorksheet = *worksheet;
+  std::erase_if(logoWorksheet.items, [](const auto& item) {
+    const auto* geometry = std::get_if<qicad::worksheet::GeometryItem>(&item);
+    return !geometry || !std::holds_alternative<qicad::Bitmap>(geometry->geometry);
+  });
+  ASSERT_EQ(logoWorksheet.items.size(), 1);
+  EXPECT_TRUE(worksheet::validateWorksheetLayout(logoWorksheet, page.paperSizeMm()));
+  page.orientation = QPageLayout::Portrait;
+  EXPECT_FALSE(worksheet::validateWorksheetLayout(logoWorksheet, page.paperSizeMm()));
+
+  const auto smallerWorksheet = qicad::parseWorksheet(
+      R"((kicad_wks (version 20231118) (rect (start 100 25) (end 2 2))))");
+  ASSERT_TRUE(smallerWorksheet.has_value());
+  EXPECT_TRUE(worksheet::validateWorksheetLayout(*smallerWorksheet, page.paperSizeMm()));
+
+  const auto tallerWorksheet = qicad::parseWorksheet(
+      R"((kicad_wks (version 20231118) (rect (start 100 250) (end 2 2))))");
+  ASSERT_TRUE(tallerWorksheet.has_value());
+  page.size = QPageSize::A4;
+  EXPECT_TRUE(worksheet::validateWorksheetLayout(*tallerWorksheet, page.paperSizeMm()));
+  page.orientation = QPageLayout::Landscape;
+  EXPECT_FALSE(worksheet::validateWorksheetLayout(*tallerWorksheet, page.paperSizeMm()));
 }
 
 TEST(ProjectPdf, PaintsDerivedPageNumbersAndReportsBlankEditableFields)

@@ -529,21 +529,31 @@ namespace {
     });
     callbacks.connect(pageList->model(), &QAbstractItemModel::rowsMoved,
                       [this] { refreshPages(); });
-    callbacks.connect(pageSize, &QComboBox::activated, [this] {
-      if (auto* page = selectedPage()) {
-        page->size = static_cast<QPageSize::PageSizeId>(pageSize->currentData().toInt());
+    const auto setPageLayout = [this] {
+      auto* page = selectedPage();
+      if (!page)
+        return;
+
+      PdfPage candidate;
+      candidate.size =
+          static_cast<QPageSize::PageSizeId>(pageSize->currentData().toInt());
+      candidate.orientation =
+          static_cast<QPageLayout::Orientation>(orientation->currentData().toInt());
+      if (const auto valid =
+              worksheet::validateWorksheetLayout(frame, candidate.paperSizeMm());
+          !valid) {
         syncSelection();
-        refreshThumbnail(pageList->currentRow());
+        inputDialog::warning(this, tr("Page Layout"), valid.error());
+        return;
       }
-    });
-    callbacks.connect(orientation, &QComboBox::activated, [this] {
-      if (auto* page = selectedPage()) {
-        page->orientation =
-            static_cast<QPageLayout::Orientation>(orientation->currentData().toInt());
-        syncSelection();
-        refreshThumbnail(pageList->currentRow());
-      }
-    });
+
+      page->size        = candidate.size;
+      page->orientation = candidate.orientation;
+      syncSelection();
+      refreshThumbnail(pageList->currentRow());
+    };
+    callbacks.connect(pageSize, &QComboBox::activated, setPageLayout);
+    callbacks.connect(orientation, &QComboBox::activated, setPageLayout);
     callbacks.connect(pageTheme, &QComboBox::activated, [this] { setPageTheme(); });
     callbacks.connect(exportButton, &QPushButton::clicked, [this] { exportAll(); });
     preview->placementChanged =
