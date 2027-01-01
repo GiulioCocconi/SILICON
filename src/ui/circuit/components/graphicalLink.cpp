@@ -28,6 +28,7 @@
 #include <QTextOption>
 
 #include <ui/circuit/diagram/grid.hpp>
+#include <ui/circuit/diagram/sceneFont.hpp>
 #include <ui/shell/theme.hpp>
 
 namespace SILICON::ui {
@@ -97,7 +98,7 @@ namespace {
   private:
     QString           name;
     theme::ColorToken color;
-    QFont             font{"Quicksand", 8, QFont::Bold};
+    static inline const QFont font = sceneFont("Quicksand", 11, QFont::Bold);
     QPainterPath      outline;
   };
 

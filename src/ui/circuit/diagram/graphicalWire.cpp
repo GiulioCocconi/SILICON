@@ -16,7 +16,6 @@
  */
 
 #include "graphicalWire.hpp"
-#include <QFontInfo>
 
 #include "utils/ranges_wrapper.hpp"
 
@@ -30,6 +29,7 @@
 #include <unordered_set>
 
 #include <core/wire.hpp>  // Gives access to State enum for coloring
+#include <ui/circuit/diagram/sceneFont.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
 #include <ui/circuit/diagram/wireManager.hpp>
 #include <ui/circuit/diagram/wireRouting.hpp>
@@ -317,9 +317,7 @@ void GraphicalWireSegment::paint(QPainter*                       painter,
     return;
 
   painter->setPen(QPen(color, 2.0));
-  QFont font("NovaMono");
-  // Resolve pixel-sized application fonts before scaling the bus label.
-  font.setPointSizeF(QFontInfo(painter->font()).pointSizeF() * 0.8);
+  static const QFont font = sceneFont("NovaMono", 11);
   painter->setFont(font);
 
   const QString   sizeText = QString::number(size);

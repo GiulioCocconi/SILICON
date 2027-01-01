@@ -17,11 +17,11 @@
 
 #include "graphicalArithmetic.hpp"
 
+#include <ui/circuit/diagram/sceneFont.hpp>
 #include <ui/shell/icons.hpp>
 #include <ui/shell/theme.hpp>
 #include <ui/shell/themedSvgItem.hpp>
 
-#include <QFont>
 #include <QTextOption>
 
 #include <stdexcept>
@@ -85,7 +85,8 @@ namespace {
 
       painter->save();
       painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
-      painter->setFont(QFont("Quicksand", 12, QFont::Bold));
+      static const QFont modeFont = sceneFont("Quicksand", 16, QFont::Bold);
+      painter->setFont(modeFont);
       painter->drawText(QRect(QPoint(40, 30), QPoint(60, 40)), mode,
                         QTextOption(Qt::AlignCenter));
       painter->restore();
