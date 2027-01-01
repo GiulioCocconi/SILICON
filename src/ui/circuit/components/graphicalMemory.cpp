@@ -27,6 +27,7 @@
 #include <QTextOption>
 
 #include <core/projectDocument.hpp>
+#include <ui/circuit/diagram/sceneFont.hpp>
 #include <ui/shell/theme.hpp>
 
 namespace SILICON::ui {
@@ -79,7 +80,8 @@ namespace {
       painter->setBrush(ThemeEngine::getColor(theme::ColorToken::Internal));
       painter->drawRect(rect());
       painter->setPen(ink);
-      painter->setFont(QFont("Quicksand", 10, QFont::Bold));
+      static const QFont headerFont = sceneFont("Quicksand", 13, QFont::Bold);
+      painter->setFont(headerFont);
       painter->drawText(
           QRectF(0, memoryTop(*memory) + 4, MemoryWidth, 22),
           QString::fromStdString(memory->getPropertyValue<std::string>("type").value()),
@@ -91,7 +93,8 @@ namespace {
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(bounds);
         painter->setPen(ink);
-        painter->setFont(QFont("Quicksand", 9, QFont::Bold));
+        static const QFont sectionFont = sceneFont("Quicksand", 12, QFont::Bold);
+        painter->setFont(sectionFont);
         painter->drawText(QRectF(bounds.left(), top + 4, bounds.width(), 20), title,
                           QTextOption(Qt::AlignCenter));
       };

@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <QAbstractTextDocumentLayout>
+#include <QFontInfo>
 #include <QFontMetricsF>
 #include <QGraphicsTextItem>
 #include <QImage>
@@ -62,9 +63,10 @@ namespace {
 
     bool insert(QTextCursor& cursor, QStringView source, const QTextCharFormat& format)
     {
-      auto math = std::make_unique<JKQTMathText>();
-      math->setFontSize(cursor.document()->defaultFont().pointSizeF());
-      math->setFontRoman(cursor.document()->defaultFont().family());
+      const auto font = cursor.document()->defaultFont();
+      auto       math = std::make_unique<JKQTMathText>();
+      math->setFontSizePixels(QFontInfo(font).pixelSize());
+      math->setFontRoman(font.family());
       math->setFontOption(JKQTMathText::BaseFontBold, format.fontWeight() >= QFont::Bold);
       math->setFontOption(JKQTMathText::BaseFontItalic, format.fontItalic());
       if (!math->parse(source.toString()))

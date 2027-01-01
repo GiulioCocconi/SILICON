@@ -20,6 +20,7 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QGraphicsScene>
 #include <QImage>
 #include <QPainter>
 #include <QRegularExpression>

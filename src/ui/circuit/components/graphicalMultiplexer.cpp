@@ -24,6 +24,7 @@
 #include <QGraphicsRectItem>
 #include <QPainter>
 
+#include <ui/circuit/diagram/sceneFont.hpp>
 #include <ui/shell/theme.hpp>
 #include <ui/shell/themedSvgItem.hpp>
 
@@ -71,7 +72,8 @@ namespace {
       painter->drawRect(rect());
 
       painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
-      painter->setFont(QFont("NovaMono", 9));
+      static const QFont labelFont = sceneFont("NovaMono", 12);
+      painter->setFont(labelFont);
       painter->drawText(rect().adjusted(6, 6, -6, -6), label,
                         QTextOption(Qt::AlignCenter));
       painter->restore();

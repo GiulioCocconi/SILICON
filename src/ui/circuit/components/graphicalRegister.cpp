@@ -25,6 +25,7 @@
 #include <QPainter>
 #include <QTextOption>
 
+#include <ui/circuit/diagram/sceneFont.hpp>
 #include <ui/shell/theme.hpp>
 
 namespace SILICON::ui {
@@ -66,7 +67,8 @@ namespace {
       painter->drawRect(rect());
 
       painter->setPen(QPen(ThemeEngine::getColor(theme::ColorToken::Ink)));
-      painter->setFont(QFont("Quicksand", 8, QFont::Bold));
+      static const QFont labelFont = sceneFont("Quicksand", 11, QFont::Bold);
+      painter->setFont(labelFont);
       painter->drawText(rect().adjusted(6, 26, -6, -6), label,
                         QTextOption(Qt::AlignCenter));
       painter->restore();

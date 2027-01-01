@@ -17,7 +17,6 @@
 
 #include "graphicalComponent.hpp"
 
-#include <QFontInfo>
 #include <map>
 
 #include <algorithm>
@@ -36,6 +35,7 @@
 #include <QPainterPathStroker>
 #include <QTextOption>
 
+#include <ui/circuit/diagram/sceneFont.hpp>
 #include <ui/documents/documentNavigator.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
 #include <ui/shell/theme.hpp>
@@ -76,11 +76,9 @@ namespace {
     }
   };
 
-  QFont portMarkerFont(const QFont& baseFont)
+  const QFont& portMarkerFont()
   {
-    QFont font("NovaMono");
-    // Application fonts use pixels; pointSize() would return -1 for those fonts.
-    font.setPointSizeF(QFontInfo(baseFont).pointSizeF());
+    static const QFont font = sceneFont("NovaMono", 14);
     return font;
   }
 
@@ -664,30 +662,20 @@ QRectF Port::boundingRect() const
   if (!printName && size == 1)
     return rect;
 
-  const auto includeLabelBounds = [&](const QFont& baseFont) {
-    const QFont markerFont = portMarkerFont(baseFont);
-    if (printName) {
-      const auto labelRect = portNameBounds(
-          portNameRect(portLine, name, side, markerFont, labelInset), name);
-      rect = rect.united(labelTransform(labelRect, true).mapRect(labelRect));
-    }
-    if (size != 1) {
-      const QFontMetricsF metrics(markerFont);
-      const QRectF        textRect =
-          metrics.boundingRect(QString::number(size)).adjusted(-4.0, -2.0, 4.0, 2.0);
-      const auto labelRect = portSizeLabelRect(portLine.center(), textRect, side);
-      rect = rect.united(labelTransform(labelRect, false).mapRect(labelRect))
-                 .united(strokedLineRect(portSlash(portLine), SlashPenWidth));
-    }
-  };
-
-  // Each view's painter inherits its viewport font. Measure those same fonts.
-  const auto views = scene() ? scene()->views() : QList<QGraphicsView*>{};
-  if (views.isEmpty())
-    includeLabelBounds(QApplication::font());
-  else
-    for (const auto* view : views)
-      includeLabelBounds(view->viewport()->font());
+  const QFont& markerFont = portMarkerFont();
+  if (printName) {
+    const auto labelRect =
+        portNameBounds(portNameRect(portLine, name, side, markerFont, labelInset), name);
+    rect = rect.united(labelTransform(labelRect, true).mapRect(labelRect));
+  }
+  if (size != 1) {
+    const QFontMetricsF metrics(markerFont);
+    const QRectF        textRect =
+        metrics.boundingRect(QString::number(size)).adjusted(-4.0, -2.0, 4.0, 2.0);
+    const auto labelRect = portSizeLabelRect(portLine.center(), textRect, side);
+    rect = rect.united(labelTransform(labelRect, false).mapRect(labelRect))
+               .united(strokedLineRect(portSlash(portLine), SlashPenWidth));
+  }
 
   return rect;
 }
@@ -751,7 +739,7 @@ void Port::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
 
   const bool   isBusPort  = (size != 1);
   const QLineF portLine   = connectionLine();
-  const QFont  markerFont = portMarkerFont(painter->font());
+  const QFont& markerFont = portMarkerFont();
   const QColor portColor  = inputAssignmentError
                                 ? ThemeEngine::getColor(theme::ColorToken::Error)
                                 : ThemeEngine::getColor(theme::ColorToken::Ink);
@@ -788,7 +776,7 @@ void Port::paint(QPainter* painter, const QStyleOptionGraphicsItem* option,
       painter->drawText(labelRect, label, textOption);
     }
     if (inverted && !label.isEmpty()) {
-      const QFontMetricsF metrics(markerFont, painter->device());
+      const QFontMetricsF metrics(markerFont);
       const QRectF textBounds = painter->boundingRect(labelRect, label, textOption);
       // Follow the visible glyph tops instead of the font's high overline position.
       const qreal y = textBounds.top() + metrics.ascent()
