@@ -179,6 +179,13 @@ std::expected<void, QString> writeProjectPdf(QIODevice& destination, const QStri
   if (pages.empty())
     return std::unexpected(QObject::tr("Add at least one page to export."));
 
+  for (std::size_t row = 0; row < pages.size(); ++row) {
+    const auto valid =
+        worksheet::validateWorksheetLayout(frame, pages[row]->paperSizeMm());
+    if (!valid)
+      return std::unexpected(QObject::tr("Page %1: %2").arg(row + 1).arg(valid.error()));
+  }
+
   QPdfWriter writer(&destination);
   writer.setTitle(title);
   writer.setCreator(QStringLiteral("SILICON"));

@@ -45,6 +45,10 @@ struct TextField {
   QPainterPath areaMm;
 };
 
+// Checks fixed geometry and text anchors against the physical paper.
+[[nodiscard]] std::expected<void, QString>
+validateWorksheetLayout(const qicad::worksheet::Content& worksheet, const QSizeF& sizeMm);
+
 // Fits the page in target at its physical aspect ratio and paints the worksheet over the
 // caller's background. Optional text fields are reported in worksheet millimetres.
 [[nodiscard]] std::expected<void, QString>
