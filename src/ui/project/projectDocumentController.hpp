@@ -26,7 +26,6 @@ class QPoint;
 
 namespace SILICON::ui {
 
-class ComponentCatalogOverlay;
 class EditorWorkspace;
 struct ProjectSession;
 class ProjectTree;
@@ -37,8 +36,8 @@ class ProjectDocumentController : public QObject, public DocumentNavigator {
 
 public:
   ProjectDocumentController(ProjectSession& session, EditorWorkspace& workspace,
-                            ProjectTree& tree, ComponentCatalogOverlay& catalog,
-                            QUndoStack& undoStack, QWidget* dialogParent);
+                            ProjectTree& tree, QUndoStack& undoStack,
+                            QWidget* dialogParent);
 
   [[nodiscard]] const std::string& currentDocumentPath() const noexcept override;
   bool                             activateDocument(const std::string& path) override;
@@ -110,12 +109,11 @@ private:
   /** @brief Reports a rejected document activation to the user. */
   void reportLoadFailure(SILICON::project::DocumentType type, const std::string& reason);
 
-  ProjectSession&          session;
-  EditorWorkspace&         workspace;
-  ProjectTree*             projectTree;
-  ComponentCatalogOverlay& catalog;
-  QUndoStack*              undoStack;
-  QWidget*                 dialogParent;
+  ProjectSession&  session;
+  EditorWorkspace& workspace;
+  ProjectTree*     projectTree;
+  QUndoStack*      undoStack;
+  QWidget*         dialogParent;
 };
 
 }  // namespace SILICON::ui

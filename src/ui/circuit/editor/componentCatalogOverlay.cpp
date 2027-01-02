@@ -26,6 +26,7 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QEvent>
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QHeaderView>
@@ -200,10 +201,13 @@ ComponentCatalogOverlay::ComponentCatalogOverlay(DiagramScene*         scene,
                            session.projectContext().documents());
   rebuildRows();
   hide();
+  viewportFilter.reset(parent, this);
 }
 
 void ComponentCatalogOverlay::open()
 {
+  if (const auto* viewport = parentWidget())
+    setGeometry(viewport->rect());
   catalogRows =
       componentCatalogRows(diagramScene && diagramScene->isSubcircuitDocumentMode(),
                            session.projectContext().documents());
@@ -215,6 +219,13 @@ void ComponentCatalogOverlay::open()
   raise();
   searchInput->setFocus(Qt::OtherFocusReason);
   selectFirstComponentRow();
+}
+
+bool ComponentCatalogOverlay::eventFilter(QObject* watched, QEvent* event)
+{
+  if (watched == viewportFilter.target() && event->type() == QEvent::Resize)
+    setGeometry(parentWidget()->rect());
+  return QWidget::eventFilter(watched, event);
 }
 
 void ComponentCatalogOverlay::keyPressEvent(QKeyEvent* event)

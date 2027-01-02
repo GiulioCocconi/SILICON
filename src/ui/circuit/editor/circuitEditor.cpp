@@ -40,6 +40,7 @@
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/scene/diagramSceneSerializer.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
+#include <ui/circuit/editor/componentCatalogOverlay.hpp>
 #include <ui/project/projectSession.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
 #include <ui/shell/inputDialogUtils.hpp>
@@ -109,6 +110,28 @@ CircuitEditor::CircuitEditor(ProjectSession& session, QWidget* parent,
 }
 
 CircuitEditor::~CircuitEditor() = default;
+
+void CircuitEditor::openComponentCatalog()
+{
+  if (!componentCatalog)
+    componentCatalog =
+        new ComponentCatalogOverlay(diagramScene.get(), session, diagramView->viewport());
+  componentCatalog->open();
+}
+
+void CircuitEditor::dismissComponentCatalog()
+{
+  if (componentCatalog)
+    componentCatalog->dismiss();
+}
+
+void CircuitEditor::cancelDiagramInteraction()
+{
+  if (componentCatalog && componentCatalog->isVisible())
+    componentCatalog->dismiss();
+  else
+    diagramScene->cancelCurrentInteraction();
+}
 
 void CircuitEditor::bindProjectContext() noexcept
 {
