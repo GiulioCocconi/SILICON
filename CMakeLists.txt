@@ -489,7 +489,7 @@ endif()
 add_library(silicon_ui STATIC ${UI_SOURCE_FILES})
 if (NOT EMSCRIPTEN)
     # GitHub release paired with this SILICON version.
-    set(SILICON_OSS_CAD_SUITE_VERSION "release-2026-12-27")
+    set(SILICON_OSS_CAD_SUITE_VERSION "release-2027-01-02")
     set(oss_cad_suite_installer ${src_dir}/ui/shell/ossCadSuiteInstaller.cpp)
     set_source_files_properties(${oss_cad_suite_installer} PROPERTIES
             COMPILE_DEFINITIONS SILICON_OSS_CAD_SUITE_VERSION="${SILICON_OSS_CAD_SUITE_VERSION}")
