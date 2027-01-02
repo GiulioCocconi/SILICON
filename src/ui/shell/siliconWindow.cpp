@@ -189,12 +189,9 @@ SiliconWindow::SiliconWindow()
   zoomToolBar->setFloatable(false);
   zoomToolBar->setMovable(false);
   zoomToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
-  const auto zoomOutAct = zoomToolBar->addAction(Icon("minus"), tr("Zoom Out"));
-  const auto zoomInAct  = zoomToolBar->addAction(Icon("plus"), tr("Zoom In"));
-  callbacks.connect(zoomOutAct, &QAction::triggered,
-                    [this] { workspace->zoomActiveDocument(false); });
-  callbacks.connect(zoomInAct, &QAction::triggered,
-                    [this] { workspace->zoomActiveDocument(true); });
+  zoomToolBar->addAction(actionSet->edit.zoomOut);
+  zoomToolBar->addAction(actionSet->edit.zoomIn);
+
   const auto speedControl = new SimulationSpeedControl(this);
   callbacks.connect(circuitEditor->scene(), &DiagramScene::modeChanged,
                     [speedControl](DiagramScene::InteractionMode mode) {

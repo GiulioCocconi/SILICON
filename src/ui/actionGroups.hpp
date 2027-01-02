@@ -36,15 +36,17 @@ struct DocumentActions {
   QAction* codeConversion  = nullptr;
 };
 
-/** Clipboard, history, and deletion commands of the active editor. */
+/** Editing and zoom commands of the active editor. */
 struct EditActions {
-  QAction* undo   = nullptr;
-  QAction* redo   = nullptr;
-  QAction* cut    = nullptr;
-  QAction* copy   = nullptr;
-  QAction* paste  = nullptr;
-  QAction* remove = nullptr;
-  QAction* find   = nullptr;
+  QAction* undo    = nullptr;
+  QAction* redo    = nullptr;
+  QAction* cut     = nullptr;
+  QAction* copy    = nullptr;
+  QAction* paste   = nullptr;
+  QAction* remove  = nullptr;
+  QAction* find    = nullptr;
+  QAction* zoomIn  = nullptr;
+  QAction* zoomOut = nullptr;
 };
 
 /** Main-window actions driven by the circuit editor. */

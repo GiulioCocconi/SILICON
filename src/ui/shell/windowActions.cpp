@@ -87,6 +87,10 @@ void WindowActions::bindEditorActions()
           &EditorWorkspace::deleteInActiveDocument);
   connect(edit.find, &QAction::triggered, &workspace,
           &EditorWorkspace::findInActiveDocument);
+  connect(edit.zoomIn, &QAction::triggered, this,
+          [this] { workspace.zoomActiveDocument(true); });
+  connect(edit.zoomOut, &QAction::triggered, this,
+          [this] { workspace.zoomActiveDocument(false); });
   connect(circuit.cancelInteraction, &QAction::triggered, &workspace,
           &EditorWorkspace::cancelInteractionInActiveDocument);
 
@@ -347,6 +351,8 @@ void WindowActions::createActions()
       makeAction(&window, Icon("undo"), tr("&Undo"), tr("Undo the last operation"));
   edit.redo =
       makeAction(&window, Icon("redo"), tr("&Redo"), tr("Redo the last operation"));
+  edit.zoomOut = makeAction(this, Icon("minus"), tr("Zoom Out"));
+  edit.zoomIn  = makeAction(this, Icon("plus"), tr("Zoom In"));
 
   setActionsEnabled({circuit.rotate, edit.cut, edit.copy, edit.remove, edit.find}, false);
 
