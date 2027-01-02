@@ -51,7 +51,6 @@
 #include <ui/circuit/editor/circuitEditor.hpp>
 #include <ui/documents/editorWorkspace.hpp>
 #include <ui/project/projectSession.hpp>
-#include <ui/serialization/gui_component_registration.hpp>
 #include <ui/shell/icons.hpp>
 #include <ui/shell/settingsWindow.hpp>
 #include <ui/shell/siliconWindow.hpp>
@@ -70,7 +69,6 @@ protected:
     static QApplication app(argc, argv);
     QApplication::setWindowIcon(Icon("silicon"));
     SILICON::core::registerAllComponents(SILICON::core::ComponentRegistry::instance());
-    registerAllGUIComponents(GUIComponentFactory::instance());
   }
 
   void SetUp() override

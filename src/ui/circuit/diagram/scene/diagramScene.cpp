@@ -2226,6 +2226,12 @@ DiagramScene::prepareDeserialize(const std::string&       jsonStr,
   return serializer->prepareDeserialize(jsonStr, guiFactory, coreRegistry);
 }
 
+std::shared_ptr<SceneLoadPlan>
+DiagramScene::prepareDeserialize(const std::string& jsonStr)
+{
+  return serializer->prepareDeserialize(jsonStr);
+}
+
 void DiagramScene::applyDeserialize(std::shared_ptr<SceneLoadPlan> plan)
 {
   if (!plan)
@@ -2252,6 +2258,11 @@ bool DiagramScene::loadCircuit(std::shared_ptr<Circuit> circuit,
   return serializer->loadCircuit(std::move(circuit), guiFactory, progressParent);
 }
 
+bool DiagramScene::loadCircuit(std::shared_ptr<Circuit> circuit, QWidget* progressParent)
+{
+  return loadCircuit(std::move(circuit), GUIComponentFactory::instance(), progressParent);
+}
+
 bool DiagramScene::insertSelection(const nlohmann::json&    payload,
                                    GUIComponentFactory&     guiFactory,
                                    const ComponentRegistry& coreRegistry,
@@ -2259,6 +2270,13 @@ bool DiagramScene::insertSelection(const nlohmann::json&    payload,
 {
   return serializer->insertSelection(payload, guiFactory, coreRegistry, targetOrigin,
                                      isPaste);
+}
+
+bool DiagramScene::insertSelection(const nlohmann::json& payload, QPointF targetOrigin,
+                                   const bool isPaste)
+{
+  return insertSelection(payload, GUIComponentFactory::instance(),
+                         ComponentRegistry::instance(), targetOrigin, isPaste);
 }
 
 GraphicalItem* DiagramScene::findGraphicalItemByUiId(const uint64_t uiId) const

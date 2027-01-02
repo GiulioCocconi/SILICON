@@ -22,14 +22,11 @@
 #include <map>
 #include <utility>
 
-#include <core/serialization/component_registry.hpp>
-
 #include <ui/circuit/components/graphicalLogicComponent.hpp>
 #include <ui/circuit/diagram/graphicalComponent.hpp>
 #include <ui/circuit/diagram/graphicalItem.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/documents/documentNavigator.hpp>
-#include <ui/serialization/gui_component_factory.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -492,8 +489,7 @@ void SceneSelectionCommand::undo()
     return;
   }
 
-  scene->insertSelection(selectionPayload, GUIComponentFactory::instance(),
-                         ComponentRegistry::instance(), payloadOrigin(selectionPayload));
+  scene->insertSelection(selectionPayload, payloadOrigin(selectionPayload));
 }
 
 void SceneSelectionCommand::redo()
@@ -517,9 +513,7 @@ void SceneSelectionCommand::redo()
   if (operation == Operation::Add) {
     // Redo rebuilds the serialized selection in place without generating fresh paste
     // ids.
-    scene->insertSelection(selectionPayload, GUIComponentFactory::instance(),
-                           ComponentRegistry::instance(),
-                           payloadOrigin(selectionPayload));
+    scene->insertSelection(selectionPayload, payloadOrigin(selectionPayload));
     return;
   }
 

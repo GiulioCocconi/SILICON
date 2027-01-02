@@ -94,6 +94,8 @@ public:
   [[nodiscard]] std::shared_ptr<SceneLoadPlan>
   prepareDeserialize(const std::string& jsonStr, GUIComponentFactory& guiFactory,
                      const ComponentRegistry& coreRegistry);
+  [[nodiscard]] std::shared_ptr<SceneLoadPlan>
+  prepareDeserialize(const std::string& jsonStr);
 
   /**
    * @brief Installs a plan built by @ref prepareDeserialize.

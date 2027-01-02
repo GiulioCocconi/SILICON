@@ -417,6 +417,8 @@ public:
   [[nodiscard]] std::shared_ptr<SceneLoadPlan>
   prepareDeserialize(const std::string& jsonStr, GUIComponentFactory& guiFactory,
                      const ComponentRegistry& coreRegistry);
+  [[nodiscard]] std::shared_ptr<SceneLoadPlan>
+  prepareDeserialize(const std::string& jsonStr);
 
   /**
    * @brief Replaces the scene contents with a prepared plan.
@@ -429,6 +431,7 @@ public:
   /** Replaces the scene with an autoplaced view of an existing core circuit. */
   bool loadCircuit(std::shared_ptr<Circuit> circuit, GUIComponentFactory& guiFactory,
                    QWidget* progressParent = nullptr);
+  bool loadCircuit(std::shared_ptr<Circuit> circuit, QWidget* progressParent = nullptr);
 
   /**
    * @brief Inserts a clipboard selection payload into the current scene.
@@ -448,6 +451,8 @@ public:
    */
   bool insertSelection(const nlohmann::json& payload, GUIComponentFactory& guiFactory,
                        const ComponentRegistry& coreRegistry, QPointF targetOrigin,
+                       bool isPaste = false);
+  bool insertSelection(const nlohmann::json& payload, QPointF targetOrigin,
                        bool isPaste = false);
 
   /**

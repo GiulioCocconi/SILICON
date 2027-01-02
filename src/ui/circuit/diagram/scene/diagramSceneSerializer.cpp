@@ -534,6 +534,13 @@ DiagramSceneSerializer::prepareDeserialize(const std::string&       jsonStr,
   return plan;
 }
 
+std::shared_ptr<SceneLoadPlan>
+DiagramSceneSerializer::prepareDeserialize(const std::string& jsonStr)
+{
+  return prepareDeserialize(jsonStr, GUIComponentFactory::instance(),
+                            ComponentRegistry::instance());
+}
+
 void DiagramSceneSerializer::applyDeserialize(std::shared_ptr<SceneLoadPlan> plan,
                                               bool warnMissingCircuit)
 {

@@ -18,7 +18,7 @@
 #include "reference.hpp"
 
 #include <core/serialization/component_registration.hpp>
-#include <ui/serialization/gui_component_registration.hpp>
+#include <ui/serialization/gui_component_factory.hpp>
 
 #include <QApplication>
 #include <QFontDatabase>
@@ -48,7 +48,6 @@ int main(int argc, char** argv)
     auto& registry = SILICON::core::ComponentRegistry::instance();
     SILICON::core::registerAllComponents(registry);
     auto& factory = SILICON::ui::GUIComponentFactory::instance();
-    SILICON::ui::registerAllGUIComponents(factory);
     SILICON::docs::generateReference(argv[2], registry, factory, app);
     std::cout << "Generated component reference in " << argv[2] << '\n';
     return 0;

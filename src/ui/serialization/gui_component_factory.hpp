@@ -75,7 +75,7 @@ public:
   static GUIComponentFactory empty();
 
   /**
-   * @brief Gets the global singleton factory instance.
+   * @brief Gets the global factory with built-in types registered on first use.
    * @return Reference to the singleton
    */
   static GUIComponentFactory& instance();
