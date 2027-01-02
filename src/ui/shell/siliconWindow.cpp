@@ -44,9 +44,7 @@
 
 #include <logging/logger.hpp>
 
-#include <ui/circuit/diagram/diagramView.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
-#include <ui/circuit/editor/componentCatalogOverlay.hpp>
 #include <ui/circuit/editor/diagramInteractionController.hpp>
 #include <ui/circuit/editor/propertyPanel.hpp>
 #include <ui/documents/architecture/architectureController.hpp>
@@ -139,10 +137,6 @@ SiliconWindow::SiliconWindow()
   updateStatus();
 
   layout->addWidget(workspace.get());
-  componentCatalogOverlay = new ComponentCatalogOverlay(
-      circuitEditor->scene(), projectSession, circuitEditor->view()->viewport());
-  viewportFilter.reset(circuitEditor->view()->viewport(), this);
-  updateComponentCatalogGeometry();
   initializeProjectTree();
   undoStack = std::make_unique<QUndoStack>(this);
   // The circuit scene, its document editor and the rest of the shell share one history:
@@ -150,12 +144,11 @@ SiliconWindow::SiliconWindow()
   workspace->setProjectHistory(undoStack.get());
   circuitEditor->scene()->setUndoStack(undoStack.get());
   interactionController = std::make_unique<DiagramInteractionController>(
-      projectSession, *circuitEditor, *componentCatalogOverlay, *undoStack, *this);
+      projectSession, *circuitEditor, *this);
   documentController = std::make_unique<ProjectDocumentController>(
-      projectSession, *workspace, *projectTree, *componentCatalogOverlay, *undoStack,
-      this);
-  architectureController = std::make_unique<ArchitectureController>(
-      projectSession, *workspace, *documentController, this);
+      projectSession, *workspace, *projectTree, *undoStack, this);
+  architectureController =
+      std::make_unique<ArchitectureController>(*workspace, *documentController, this);
   circuitEditor->scene()->setDocumentNavigator(documentController.get());
   callbacks.connect(documentController.get(),
                     &ProjectDocumentController::activeDocumentChanged,
@@ -330,19 +323,9 @@ void SiliconWindow::contextMenuEvent(QContextMenuEvent* event)
 }
 #endif  // QT_NO_CONTEXTMENU
 
-bool SiliconWindow::eventFilter(QObject* watched, QEvent* event)
-{
-  if (watched == viewportFilter.target() && event->type() == QEvent::Resize) {
-    updateComponentCatalogGeometry();
-  }
-
-  return QMainWindow::eventFilter(watched, event);
-}
-
 void SiliconWindow::resizeEvent(QResizeEvent* event)
 {
   QMainWindow::resizeEvent(event);
-  updateComponentCatalogGeometry();
 
   const int currentWidth  = event->size().width();
   const int currentHeight = event->size().height();
@@ -382,14 +365,6 @@ void SiliconWindow::closeEvent(QCloseEvent* event)
   QMainWindow::closeEvent(event);
 }
 
-void SiliconWindow::updateComponentCatalogGeometry()
-{
-  if (!componentCatalogOverlay || !circuitEditor->view())
-    return;
-
-  componentCatalogOverlay->setGeometry(circuitEditor->view()->viewport()->rect());
-}
-
 void SiliconWindow::updatePropertyDock()
 {
   propertyPanel->refresh();
@@ -397,7 +372,7 @@ void SiliconWindow::updatePropertyDock()
 
 void SiliconWindow::refreshActiveDocumentUi()
 {
-  componentCatalogOverlay->dismiss();
+  circuitEditor->dismissComponentCatalog();
   actionSet->updateSubcircuitShapeAction();
   actionSet->updateEditActions();
   actionSet->updateHistoryActions();

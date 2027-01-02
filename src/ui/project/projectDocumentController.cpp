@@ -19,7 +19,6 @@
 
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/editor/circuitEditor.hpp>
-#include <ui/circuit/editor/componentCatalogOverlay.hpp>
 #include <ui/documents/editorWorkspace.hpp>
 #include <ui/project/projectDocumentPolicy.hpp>
 #include <ui/project/projectSession.hpp>
@@ -29,14 +28,15 @@
 namespace SILICON::ui {
 using namespace SILICON::core;
 
-ProjectDocumentController::ProjectDocumentController(
-    ProjectSession& session, EditorWorkspace& workspace, ProjectTree& tree,
-    ComponentCatalogOverlay& catalog, QUndoStack& history, QWidget* dialogParent)
+ProjectDocumentController::ProjectDocumentController(ProjectSession&  session,
+                                                     EditorWorkspace& workspace,
+                                                     ProjectTree&     tree,
+                                                     QUndoStack&      history,
+                                                     QWidget*         dialogParent)
   : QObject(dialogParent),
     session(session),
     workspace(workspace),
     projectTree(&tree),
-    catalog(catalog),
     undoStack(&history),
     dialogParent(dialogParent)
 {
@@ -132,11 +132,11 @@ bool ProjectDocumentController::switchToDocument(const std::string& path,
   }
 
   const auto type = target->getType();
-  catalog.dismiss();
+  auto&      circuit = workspace.circuitEditor();
+  circuit.dismissComponentCatalog();
 
-  if (workspace.circuitEditor().scene()->getInteractionMode()
-      != InteractionMode::NORMAL_MODE)
-    workspace.circuitEditor().scene()->setInteractionMode(InteractionMode::NORMAL_MODE);
+  if (circuit.scene()->getInteractionMode() != InteractionMode::NORMAL_MODE)
+    circuit.scene()->setInteractionMode(InteractionMode::NORMAL_MODE);
 
   try {
     workspace.flushActiveDocument();

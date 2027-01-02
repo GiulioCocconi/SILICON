@@ -37,7 +37,6 @@
 #include <ui/documents/documentEditors.hpp>
 #include <ui/documents/editorWorkspace.hpp>
 #include <ui/project/projectDocumentController.hpp>
-#include <ui/project/projectSession.hpp>
 
 namespace SILICON::ui {
 namespace {
@@ -49,9 +48,9 @@ namespace {
    * Architecture builds and the visualizer only apply to SISL documents; other code files
    * silently have nothing to do.
    */
-  [[nodiscard]] bool isArchitectureDocument(const ProjectSession& session)
+  [[nodiscard]] bool isArchitectureDocument(std::string_view path)
   {
-    return SILICON::project::documentTypeForPath(session.activeDocumentPath)
+    return SILICON::project::documentTypeForPath(path)
            == SILICON::project::DocumentType::Sisl;
   }
 
@@ -83,11 +82,10 @@ namespace {
   }
 }  // namespace
 
-ArchitectureController::ArchitectureController(ProjectSession&            session,
-                                               EditorWorkspace&           workspace,
+ArchitectureController::ArchitectureController(EditorWorkspace&           workspace,
                                                ProjectDocumentController& documents,
                                                QObject*                   parent)
-  : QObject(parent), session(session), workspace(workspace), documents(documents)
+  : QObject(parent), documents(documents)
 {
   connect(&workspace, &EditorWorkspace::editorCreated, this,
           &ArchitectureController::configureWorkspace);
@@ -125,13 +123,14 @@ void ArchitectureController::handleTabChanged(const int index)
   if (architecture->isVisualizerTab(index))
     return;
 
-  const auto active = SILICON::project::documentTypeForPath(session.activeDocumentPath);
+  const auto& activePath = documents.currentDocumentPath();
+  const auto  active     = SILICON::project::documentTypeForPath(activePath);
   if (!active
       || SILICON::project::categoryOf(*active)
              != SILICON::project::DocumentCategory::Architecture)
     return;
 
-  const auto name = SILICON::project::documentSlugForPath(session.activeDocumentPath);
+  const auto name = SILICON::project::documentSlugForPath(activePath);
   if (!name)
     return;
 
@@ -153,7 +152,8 @@ void ArchitectureController::handleTabChanged(const int index)
 
 void ArchitectureController::visualizeActiveArchitecture()
 {
-  if (!isArchitectureDocument(session))
+  const auto& path = documents.currentDocumentPath();
+  if (!isArchitectureDocument(path))
     return;
   const auto* editor =
       architectureEditor
@@ -161,7 +161,7 @@ void ArchitectureController::visualizeActiveArchitecture()
           : nullptr;
   if (!editor)
     return;
-  const auto isa = buildEditedArchitecture(session.activeDocumentPath, *editor);
+  const auto isa = buildEditedArchitecture(path, *editor);
   if (!isa)
     return;
   architectureEditor->workspace()->showVisualization(isa->describe());
@@ -169,7 +169,8 @@ void ArchitectureController::visualizeActiveArchitecture()
 
 void ArchitectureController::buildActiveArchitecture()
 {
-  if (!isArchitectureDocument(session))
+  const auto& path = documents.currentDocumentPath();
+  if (!isArchitectureDocument(path))
     return;
   const auto* editor =
       architectureEditor
@@ -177,8 +178,8 @@ void ArchitectureController::buildActiveArchitecture()
           : nullptr;
   if (!editor)
     return;
-  if (buildEditedArchitecture(session.activeDocumentPath, *editor))
-    isaLog.info(std::format("{}: build succeeded", session.activeDocumentPath));
+  if (buildEditedArchitecture(path, *editor))
+    isaLog.info(std::format("{}: build succeeded", path));
 }
 
 }  // namespace SILICON::ui

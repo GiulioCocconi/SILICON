@@ -28,6 +28,7 @@ class QStackedWidget;
 
 namespace SILICON::ui {
 
+class ComponentCatalogOverlay;
 class DiagramScene;
 class DiagramView;
 class SceneLoadPlan;
@@ -42,6 +43,10 @@ public:
 
   [[nodiscard]] DiagramScene* scene() const noexcept { return diagramScene.get(); }
   [[nodiscard]] DiagramView*  view() const noexcept { return diagramView; }
+
+  void openComponentCatalog();
+  void dismissComponentCatalog();
+  void cancelDiagramInteraction();
 
   [[nodiscard]] QWidget* widget() const noexcept override;
   [[nodiscard]] std::shared_ptr<PreparedEditorDocument>
@@ -82,6 +87,7 @@ private:
   QWidget*                        generationPage;
   QLabel*                         generationPrompt;
   QPushButton*                    generateButton;
+  ComponentCatalogOverlay*        componentCatalog      = nullptr;
   std::uint64_t                   loadRevision          = 0;
   bool                            generationInProgress  = false;
   bool                            generatedDrawingDirty = false;

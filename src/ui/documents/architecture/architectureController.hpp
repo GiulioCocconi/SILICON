@@ -18,19 +18,18 @@ class QAction;
 
 namespace SILICON::ui {
 
-class EditorWorkspace;
 class ArchitectureDocumentEditor;
 class DocumentEditor;
+class EditorWorkspace;
 class ProjectDocumentController;
-struct ProjectSession;
 
 /** Coordinates the architecture editor tabs, builds, and the ISA visualizer. */
 class ArchitectureController : public QObject {
   Q_OBJECT
 
 public:
-  ArchitectureController(ProjectSession& session, EditorWorkspace& workspace,
-                         ProjectDocumentController& documents, QObject* parent = nullptr);
+  ArchitectureController(EditorWorkspace& workspace, ProjectDocumentController& documents,
+                         QObject* parent = nullptr);
 
   /** @brief Connects the main-window architecture actions to their commands. */
   void bindActions(const ArchitectureActions& actions);
@@ -46,8 +45,6 @@ private:
   /** @brief Activates the document owned by a newly selected architecture tab. */
   void handleTabChanged(int index);
 
-  ProjectSession&             session;
-  EditorWorkspace&            workspace;
   ArchitectureDocumentEditor* architectureEditor = nullptr;
   ProjectDocumentController&  documents;
 };

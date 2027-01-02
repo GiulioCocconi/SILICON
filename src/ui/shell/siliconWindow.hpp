@@ -28,7 +28,6 @@ class QContextMenuEvent;
 #endif
 
 class QDockWidget;
-class QEvent;
 class QCloseEvent;
 class QObject;
 class QPoint;
@@ -37,7 +36,6 @@ class QUndoStack;
 
 namespace SILICON::ui {
 class AboutDialog;
-class ComponentCatalogOverlay;
 class CircuitEditor;
 class GraphicalLogStream;
 class LogSideView;
@@ -83,14 +81,6 @@ protected:
 #endif  // QT_NO_CONTEXTMENU
 
   /**
-   * @brief Handles viewport events needed by floating child widgets.
-   * @param watched Object that received the event
-   * @param event Event being filtered
-   * @return True when the event was consumed
-   */
-  bool eventFilter(QObject* watched, QEvent* event) override;
-
-  /**
    * @brief Keeps floating overlays aligned when the main window is resized.
    * @param event Qt resize event
    */
@@ -125,9 +115,6 @@ private:
   /** Connects the application-level actions to their command handlers. */
   void wireActions();
 
-  /** @brief Repositions and resizes the component catalog overlay. */
-  void updateComponentCatalogGeometry();
-
   /** @brief Creates and wires the project tree widget shown in the project dock. */
   void initializeProjectTree();
 
@@ -147,11 +134,10 @@ private:
   QDockWidget* logDock = nullptr;
 
   /** @brief Borrowed handles into the workspace and Qt widget hierarchy. */
-  ProjectTree*             projectTree             = nullptr;
-  LogSideView*             logSideView             = nullptr;
-  CircuitEditor*           circuitEditor           = nullptr;
-  ComponentCatalogOverlay* componentCatalogOverlay = nullptr;
-  AboutDialog*             aboutDialog             = nullptr;
+  ProjectTree*   projectTree   = nullptr;
+  LogSideView*   logSideView   = nullptr;
+  CircuitEditor* circuitEditor = nullptr;
+  AboutDialog*   aboutDialog   = nullptr;
 
   /** @brief Allows the close event triggered after an accepted dirty-file prompt. */
   bool closeAfterSaveConfirmation = false;
@@ -170,7 +156,6 @@ private:
   std::unique_ptr<PropertyPanel>                propertyPanel;
   std::unique_ptr<GraphicalLogStream>           graphicalLogStream;
 
-  ScopedEventFilter               viewportFilter;
   std::unique_ptr<WindowLifetime> windowLifetime;
   // Disconnect and discard queued callbacks before any teardown emits signals.
   CallbackScope callbacks;

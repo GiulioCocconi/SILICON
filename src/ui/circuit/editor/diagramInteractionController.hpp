@@ -22,12 +22,10 @@
 #include <ui/actionGroups.hpp>
 
 class QAction;
-class QUndoStack;
 class QWidget;
 
 namespace SILICON::ui {
 
-class ComponentCatalogOverlay;
 class CircuitEditor;
 struct ProjectSession;
 
@@ -35,7 +33,6 @@ struct ProjectSession;
 class DiagramInteractionController : public QObject {
 public:
   DiagramInteractionController(ProjectSession& session, CircuitEditor& circuit,
-                               ComponentCatalogOverlay& catalog, QUndoStack& undoStack,
                                QWidget& window);
 
   /** @brief Connects the main-window diagram actions to their diagram commands. */
@@ -58,11 +55,9 @@ public:
   void cancelCurrentInteraction();
 
 private:
-  ProjectSession&          session;
-  CircuitEditor&           circuit;
-  ComponentCatalogOverlay& catalog;
-  QUndoStack&              undoStack;
-  QWidget&                 window;
+  ProjectSession& session;
+  CircuitEditor&  circuit;
+  QWidget&        window;
 };
 
 }  // namespace SILICON::ui

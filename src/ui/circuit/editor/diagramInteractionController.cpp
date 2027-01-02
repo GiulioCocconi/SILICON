@@ -35,22 +35,16 @@
 #include <ui/circuit/diagram/diagramView.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/undoCommands.hpp>
-#include <ui/circuit/editor/componentCatalogOverlay.hpp>
 #include <ui/serialization/gui_component_factory.hpp>
 #include <ui/shell/inputDialogUtils.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
 
-DiagramInteractionController::DiagramInteractionController(
-    ProjectSession& session, CircuitEditor& circuit, ComponentCatalogOverlay& catalog,
-    QUndoStack& history, QWidget& window)
-  : QObject(&window),
-    session(session),
-    circuit(circuit),
-    catalog(catalog),
-    undoStack(history),
-    window(window)
+DiagramInteractionController::DiagramInteractionController(ProjectSession& session,
+                                                           CircuitEditor&  circuit,
+                                                           QWidget&        window)
+  : QObject(&window), session(session), circuit(circuit), window(window)
 {
 }
 
@@ -117,8 +111,8 @@ void DiagramInteractionController::rotate()
       circuit.scene()->updateSceneAfterEdit();
       auto newRotation = component->rotation();
       component->setInitialRotation();
-      auto rotateCmd = new RotateItemCommand(component, oldRotation, newRotation);
-      undoStack.push(rotateCmd);
+      if (auto* history = circuit.scene()->getUndoStack())
+        history->push(new RotateItemCommand(component, oldRotation, newRotation));
       break;
     }
     case InteractionMode::COMPONENT_PLACING_MODE: {
@@ -152,7 +146,8 @@ void DiagramInteractionController::editActiveSubcircuitShape()
 
   try {
     circuit.flush(session.activeDocumentPath);
-    editGraphicalSubcircuitShape(*slug, session, &undoStack, &window);
+    editGraphicalSubcircuitShape(*slug, session, circuit.scene()->getUndoStack(),
+                                 &window);
   } catch (const std::exception& e) {
     inputDialog::warning(
         &window, window.tr("Edit shape"),
@@ -194,16 +189,12 @@ void DiagramInteractionController::setComponentPlacingMode()
 
 void DiagramInteractionController::showComponentCatalog()
 {
-  catalog.setGeometry(circuit.view()->viewport()->rect());
-  catalog.open();
+  circuit.openComponentCatalog();
 }
 
 void DiagramInteractionController::cancelCurrentInteraction()
 {
-  if (catalog.isVisible())
-    catalog.dismiss();
-  else
-    circuit.scene()->cancelCurrentInteraction();
+  circuit.cancelDiagramInteraction();
 }
 
 }  // namespace SILICON::ui
