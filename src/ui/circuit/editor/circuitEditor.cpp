@@ -42,7 +42,6 @@
 #include <ui/circuit/diagram/undoCommands.hpp>
 #include <ui/circuit/editor/componentCatalogOverlay.hpp>
 #include <ui/project/projectSession.hpp>
-#include <ui/serialization/gui_component_factory.hpp>
 #include <ui/shell/inputDialogUtils.hpp>
 #include <ui/shell/siliconSettings.hpp>
 
@@ -148,9 +147,7 @@ std::shared_ptr<PreparedEditorDocument>
 CircuitEditor::prepare(const SILICON::project::Document& document)
 {
   auto prepared  = std::make_shared<PreparedCircuit>();
-  prepared->plan = diagramScene->prepareDeserialize(
-      document.getContents(), GUIComponentFactory::instance(),
-      SILICON::core::ComponentRegistry::instance());
+  prepared->plan = diagramScene->prepareDeserialize(document.getContents());
   return prepared;
 }
 
@@ -213,7 +210,6 @@ void CircuitEditor::generateDiagram()
   const auto enableButton = qScopeGuard([this] { generateButton->setEnabled(true); });
   try {
     auto& registry = SILICON::core::ComponentRegistry::instance();
-    auto& factory  = GUIComponentFactory::instance();
     auto  circuit  = std::make_shared<SILICON::core::Circuit>(
         SILICON::core::deserializeCircuitDocument(original, registry,
                                                     &session.circuitResolver()));
@@ -221,8 +217,8 @@ void CircuitEditor::generateDiagram()
     staged.setDocumentStore(&project->documents());
     staged.setCircuitResolver(&session.circuitResolver());
     staged.setSubcircuitDocumentMode(true);
-    if (!staged.loadCircuit(circuit, factory, editorPages->window())
-        || loadRevision != revision || session.activeDocumentPath != path
+    if (!staged.loadCircuit(circuit, editorPages->window()) || loadRevision != revision
+        || session.activeDocumentPath != path
         || project.get() != &session.projectContext())
       return;
 
@@ -237,7 +233,7 @@ void CircuitEditor::generateDiagram()
       drawing["graphicalComponent"] = *shape;
 
     auto generated = drawing.dump(2);
-    auto prepared  = diagramScene->prepareDeserialize(generated, factory, registry);
+    auto prepared  = diagramScene->prepareDeserialize(generated);
     project->upsertDocument({path, std::move(generated)});
     applyScene(prepared);
     generatedDrawingDirty = true;
@@ -360,9 +356,7 @@ void CircuitEditor::paste()
     return;
 
   try {
-    auto&      guiFactory   = GUIComponentFactory::instance();
-    auto&      coreRegistry = ComponentRegistry::instance();
-    const auto payload      = nlohmann::json::from_bson(
+    const auto payload = nlohmann::json::from_bson(
         reinterpret_cast<const std::uint8_t*>(bytes.data()),
         reinterpret_cast<const std::uint8_t*>(bytes.data() + bytes.size()));
 
@@ -371,8 +365,7 @@ void CircuitEditor::paste()
 
     const QPointF targetOrigin =
         diagramView->mapToScene(diagramView->mapFromGlobal(QCursor::pos()));
-    if (!diagramScene->insertSelection(payload, guiFactory, coreRegistry, targetOrigin,
-                                       true))
+    if (!diagramScene->insertSelection(payload, targetOrigin, true))
       return;
 
     if (projectHistory)

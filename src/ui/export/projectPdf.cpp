@@ -27,7 +27,6 @@
 #include <core/projectDocument.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/diagram/scene/diagramSceneSerializer.hpp>
-#include <ui/serialization/gui_component_factory.hpp>
 
 namespace SILICON::ui {
 namespace {
@@ -79,9 +78,7 @@ PdfDiagram loadPdfDiagram(const project::Document&      document,
   scene->setSubcircuitDocumentMode(true);
 
   DiagramSceneSerializer serializer(*scene);
-  auto                   plan = serializer.prepareDeserialize(document.getContents(),
-                                                              GUIComponentFactory::instance(),
-                                                              core::ComponentRegistry::instance());
+  auto                   plan = serializer.prepareDeserialize(document.getContents());
   serializer.applyDeserialize(std::move(plan), false);
 
   QRectF bounds;

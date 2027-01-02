@@ -25,6 +25,7 @@
 #include <QIcon>
 #include <QLabel>
 #include <QMainWindow>
+#include <QScreen>
 
 #ifdef SILICON_HAS_FONTCONFIG
   #include <fontconfig/fontconfig.h>
@@ -39,9 +40,9 @@
 #endif
 
 #include <core/serialization/component_registration.hpp>
+#include <core/serialization/component_registry.hpp>
 #include <logging/logger.hpp>
 
-#include <ui/serialization/gui_component_registration.hpp>
 #include <ui/shell/icons.hpp>
 #include <ui/shell/siliconWindow.hpp>
 #include <ui/shell/style/siliconStyle.hpp>
@@ -144,12 +145,7 @@ int siliconMain(int argc, char** argv)
     QApplication::setFont(font);
 #endif
 
-    // Register all components explicitly
-    ComponentRegistry::instance();
-    registerAllComponents(ComponentRegistry::instance());
-
-    static GUIComponentFactory& guiFactory = GUIComponentFactory::instance();
-    registerAllGUIComponents(guiFactory);
+    SILICON::core::registerAllComponents(SILICON::core::ComponentRegistry::instance());
 
     {
       auto mainWindow = std::make_unique<SiliconWindow>();

@@ -16,6 +16,7 @@
  */
 
 #include <ui/serialization/gui_component_factory.hpp>
+#include <ui/serialization/gui_component_registration.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -29,7 +30,11 @@ GUIComponentFactory GUIComponentFactory::empty()
 
 GUIComponentFactory& GUIComponentFactory::instance()
 {
-  static GUIComponentFactory factory;
+  static GUIComponentFactory factory = [] {
+    GUIComponentFactory builtins;
+    registerAllGUIComponents(builtins);
+    return builtins;
+  }();
   return factory;
 }
 

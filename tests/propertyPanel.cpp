@@ -14,7 +14,6 @@
 #include <ui/circuit/editor/circuitEditor.hpp>
 #include <ui/circuit/editor/propertyPanel.hpp>
 #include <ui/project/projectSession.hpp>
-#include <ui/serialization/gui_component_registration.hpp>
 
 using namespace SILICON::ui;
 
@@ -28,7 +27,6 @@ protected:
     static char*        argv[] = {name, nullptr};
     static QApplication app(argc, argv);
     SILICON::core::registerAllComponents(SILICON::core::ComponentRegistry::instance());
-    registerAllGUIComponents(GUIComponentFactory::instance());
   }
 };
 }  // namespace

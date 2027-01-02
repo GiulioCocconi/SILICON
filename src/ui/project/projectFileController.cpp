@@ -63,7 +63,6 @@
 #include <ui/project/projectDocumentController.hpp>
 #include <ui/project/projectDocumentPolicy.hpp>
 #include <ui/project/projectSession.hpp>
-#include <ui/serialization/gui_component_factory.hpp>
 
 namespace SILICON::ui {
 using namespace SILICON::core;
@@ -243,9 +242,7 @@ void ProjectFileController::applyProject(SILICON::project::ProjectFile projectFi
   DiagramScene preparationScene;
   preparationScene.setDocumentStore(&incoming.projectContext().documents());
   preparationScene.setCircuitResolver(&incoming.circuitResolver());
-  auto prepared = preparationScene.prepareDeserialize(document->getContents(),
-                                                      GUIComponentFactory::instance(),
-                                                      ComponentRegistry::instance());
+  auto prepared = preparationScene.prepareDeserialize(document->getContents());
 
   workspace.reset();
   session.currentProjectMetadata = std::move(projectFile.metadata);
