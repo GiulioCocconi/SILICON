@@ -19,6 +19,8 @@
 
 #include <stdexcept>
 
+#include <QScrollBar>
+
 namespace SILICON::ui {
 using namespace SILICON::core;
 
@@ -44,8 +46,36 @@ void DiagramView::setScene(DiagramScene* scene)
   modeChanged(scene->getInteractionMode());
 }
 
+void DiagramView::setNavigationEnabled(bool enabled)
+{
+  if (navigationEnabled == enabled)
+    return;
+
+  navigationEnabled  = enabled;
+  wheelZoomRemainder = 0;
+  horizontalScrollBar()->setEnabled(enabled);
+  verticalScrollBar()->setEnabled(enabled);
+  if (const auto* diagram = qobject_cast<DiagramScene*>(scene()))
+    modeChanged(diagram->getInteractionMode());
+  emit navigationEnabledChanged();
+}
+
+void DiagramView::keyPressEvent(QKeyEvent* event)
+{
+  if (!navigationEnabled) {
+    event->ignore();
+    return;
+  }
+  QGraphicsView::keyPressEvent(event);
+}
+
 void DiagramView::wheelEvent(QWheelEvent* event)
 {
+  if (!navigationEnabled) {
+    event->accept();
+    return;
+  }
+
   const auto* dg = qobject_cast<DiagramScene*>(scene());
 
   if (!dg) {
@@ -94,6 +124,9 @@ void DiagramView::zoomOut()
 
 void DiagramView::zoomToRect(const QRectF& rect)
 {
+  if (!navigationEnabled)
+    return;
+
   const auto bounds    = rect.normalized();
   const auto available = viewport()->rect().adjusted(2, 2, -2, -2);
   if (bounds.isEmpty() || available.isEmpty())
@@ -108,6 +141,9 @@ void DiagramView::zoomToRect(const QRectF& rect)
 
 bool DiagramView::zoom(int level)
 {
+  if (!navigationEnabled)
+    return false;
+
   level = std::clamp(level, MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL);
 
   if (level == zoomLevel)
@@ -126,6 +162,9 @@ void DiagramView::updateZoom()
 
 void DiagramView::centerCircuit()
 {
+  if (!navigationEnabled)
+    return;
+
   const auto* currentScene = scene();
   centerOn(currentScene ? currentScene->itemsBoundingRect().center() : QPointF{});
 }
@@ -141,8 +180,10 @@ void DiagramView::modeChanged(InteractionMode mode)
     case InteractionMode::NORMAL_MODE: setDragMode(QGraphicsView::RubberBandDrag); break;
     case InteractionMode::WIRE_CREATION_MODE: setCursor(Qt::CrossCursor); break;
     case InteractionMode::PAN_MODE:
-      setDragMode(QGraphicsView::ScrollHandDrag);
-      setCursor(Qt::SizeAllCursor);
+      if (navigationEnabled) {
+        setDragMode(QGraphicsView::ScrollHandDrag);
+        setCursor(Qt::SizeAllCursor);
+      }
       break;
     case InteractionMode::COMPONENT_PLACING_MODE:
     case InteractionMode::SIMULATION_MODE: break;
