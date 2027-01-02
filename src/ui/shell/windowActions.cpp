@@ -29,6 +29,7 @@
 #include <QMenuBar>
 #include <QToolBar>
 
+#include <ui/circuit/diagram/diagramView.hpp>
 #include <ui/circuit/diagram/scene/diagramScene.hpp>
 #include <ui/circuit/editor/circuitEditor.hpp>
 #include <ui/documents/documentEditor.hpp>
@@ -100,6 +101,8 @@ void WindowActions::bindEditorActions()
           &WindowActions::updateEditActions);
   connect(&workspace, &EditorWorkspace::activeEditorChanged, this,
           &WindowActions::refreshActiveEditorActions);
+  connect(workspace.circuitEditor().view(), &DiagramView::navigationEnabledChanged, this,
+          &WindowActions::updateCodeAction);
 
   refreshActiveEditorActions();
 }
@@ -219,13 +222,14 @@ void WindowActions::updateCodeAction()
   const bool nonGraphical = type
                             && SILICON::project::categoryOf(*type)
                                    != SILICON::project::DocumentCategory::Diagram;
-  const bool hasCanvas =
-      !nonGraphical && workspace.circuitEditor().scene()->hasVisualDiagram();
-  setActionsEnabled({circuit.setNormalMode, circuit.setPanMode,
-                     circuit.setWireCreationMode, circuit.setSimulationMode,
-                     circuit.openComponentCatalog, circuit.setComponentPlacingMode,
-                     circuit.autoPlace, circuit.centerView},
+  const auto& editor    = workspace.circuitEditor();
+  const bool  hasCanvas = !nonGraphical && editor.scene()->hasVisualDiagram();
+  setActionsEnabled({circuit.setNormalMode, circuit.setWireCreationMode,
+                     circuit.setSimulationMode, circuit.openComponentCatalog,
+                     circuit.setComponentPlacingMode, circuit.autoPlace},
                     hasCanvas);
+  setActionsEnabled({circuit.setPanMode, circuit.centerView},
+                    hasCanvas && editor.view()->isNavigationEnabled());
   waveform.toggleTrace->setEnabled(!nonGraphical);
   circuit.selectAll->setEnabled(type.has_value() && hasCanvas);
 
@@ -399,6 +403,7 @@ void WindowActions::updateEditActions()
   edit.paste->setEnabled(state.canPaste);
   edit.remove->setEnabled(state.canDelete);
   edit.find->setEnabled(state.canFind);
+  setActionsEnabled({edit.zoomIn, edit.zoomOut}, state.canZoom);
 }
 
 }  // namespace SILICON::ui

@@ -221,6 +221,18 @@ void ComponentCatalogOverlay::open()
   selectFirstComponentRow();
 }
 
+void ComponentCatalogOverlay::showEvent(QShowEvent* event)
+{
+  QWidget::showEvent(event);
+  emit visibilityChanged(true);
+}
+
+void ComponentCatalogOverlay::hideEvent(QHideEvent* event)
+{
+  QWidget::hideEvent(event);
+  emit visibilityChanged(false);
+}
+
 bool ComponentCatalogOverlay::eventFilter(QObject* watched, QEvent* event)
 {
   if (watched == viewportFilter.target() && event->type() == QEvent::Resize)

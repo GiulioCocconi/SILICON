@@ -31,7 +31,14 @@ public:
   explicit DiagramView(QWidget* parent = nullptr);
   void setScene(DiagramScene* scene);
 
+  [[nodiscard]] bool isNavigationEnabled() const noexcept { return navigationEnabled; }
+  void               setNavigationEnabled(bool enabled);
+
+signals:
+  void navigationEnabledChanged();
+
 protected:
+  void keyPressEvent(QKeyEvent* event) override;
   void wheelEvent(QWheelEvent* event) override;
 
 public slots:
@@ -54,6 +61,7 @@ private:
   static constexpr int MAX_ZOOM_LEVEL     = 200;
   int                  zoomLevel          = 100;
   qreal                wheelZoomRemainder = 0;
+  bool                 navigationEnabled  = true;
 
   bool zoom(int level);
   void updateZoom();

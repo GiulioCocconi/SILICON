@@ -106,15 +106,20 @@ CircuitEditor::CircuitEditor(ProjectSession& session, QWidget* parent,
 
   callbacks.connect(diagramScene.get(), &DiagramScene::selectionChanged, reportEditState);
   callbacks.connect(diagramScene.get(), &DiagramScene::modeChanged, reportEditHistory);
+  callbacks.connect(diagramView, &DiagramView::navigationEnabledChanged, reportEditState);
 }
 
 CircuitEditor::~CircuitEditor() = default;
 
 void CircuitEditor::openComponentCatalog()
 {
-  if (!componentCatalog)
+  if (!componentCatalog) {
     componentCatalog =
         new ComponentCatalogOverlay(diagramScene.get(), session, diagramView->viewport());
+    callbacks.connect(
+        componentCatalog, &ComponentCatalogOverlay::visibilityChanged,
+        [this](bool visible) { diagramView->setNavigationEnabled(!visible); });
+  }
   componentCatalog->open();
 }
 
@@ -432,14 +437,14 @@ void CircuitEditor::zoom(bool in)
 
 EditorEditState CircuitEditor::editState() const
 {
+  EditorEditState state{.canZoom = diagramView->isNavigationEnabled()};
   if (!diagramScene->hasVisualDiagram())
-    return {};
+    return state;
 
   const auto interactionMode = diagramScene->getInteractionMode();
   const bool normalMode      = interactionMode == InteractionMode::NORMAL_MODE;
   const auto selected        = diagramScene->selectedItems();
 
-  EditorEditState state;
   state.canCut = state.canCopy = state.canDelete = normalMode && !selected.empty();
   state.canRotate                                = (normalMode && selected.size() == 1)
                     || interactionMode == InteractionMode::COMPONENT_PLACING_MODE;

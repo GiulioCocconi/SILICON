@@ -41,6 +41,7 @@ struct EditorEditState {
   bool canDelete = false;
   bool canRotate = false;
   bool canFind   = false;
+  bool canZoom   = true;  // Editors support zoom unless they suspend it.
 };
 
 /** Operations shared by document editors hosted in EditorWorkspace. */

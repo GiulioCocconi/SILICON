@@ -38,6 +38,8 @@ class DiagramScene;
 struct ProjectSession;
 
 class ComponentCatalogOverlay : public QWidget {
+  Q_OBJECT
+
 public:
   struct CatalogRow {
     std::string                          guiType;
@@ -51,7 +53,12 @@ public:
   void open();
   void dismiss();
 
+signals:
+  void visibilityChanged(bool visible);
+
 protected:
+  void showEvent(QShowEvent* event) override;
+  void hideEvent(QHideEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
 
