@@ -23,6 +23,7 @@
 #include <cmath>
 #include <utility>
 
+#include <QApplicationStatic>
 #include <QCache>
 #include <QCryptographicHash>
 #include <QDebug>
@@ -30,7 +31,6 @@
 #include <QIconEngine>
 #include <QPainter>
 #include <QPixmapCache>
-#include <QPointer>
 #include <QSvgRenderer>
 #include <QThread>
 #include <QXmlStreamReader>
@@ -113,12 +113,9 @@ namespace {
     return QStringLiteral(":/icons/%1.svg").arg(aliases.value(name, name));
   }
 
-  // QApplication owns the cache; items retain shared renderers after eviction.
-  class SvgCache : public QObject {
-  public:
-    using QObject::QObject;
-    QCache<QString, std::shared_ptr<QSvgRenderer>> renderers{256};
-  };
+  // Both SVG loaders share one cache for the lifetime of the application.
+  using SvgCache = QCache<QString, std::shared_ptr<QSvgRenderer>>;
+  Q_APPLICATION_STATIC(SvgCache, svgCache, 256)
 
   class SvgIconEngine : public QIconEngine {
   public:
@@ -274,12 +271,9 @@ static std::shared_ptr<QSvgRenderer> cachedRenderer(const QString& identity,
                                                     const auto& readSource, bool embedded)
 {
   Q_ASSERT(qApp && QThread::currentThread() == qApp->thread());
-  static QPointer<SvgCache> cache;
-  if (!cache)
-    cache = new SvgCache(qApp);
   // Preprocessing bakes in palette colors, so each theme needs its own renderer.
   const QString key = QString::number(int(ThemeEngine::mode())) + ':' + identity;
-  if (const auto* cached = cache->renderers.object(key))
+  if (const auto* cached = svgCache->object(key))
     return *cached;
   const auto raw = readSource();
   if (raw.isEmpty())
@@ -298,7 +292,7 @@ static std::shared_ptr<QSvgRenderer> cachedRenderer(const QString& identity,
       return {};
     result->setAspectRatioMode(Qt::KeepAspectRatio);
   }
-  cache->renderers.insert(key, new std::shared_ptr<QSvgRenderer>(result));
+  svgCache->insert(key, new std::shared_ptr<QSvgRenderer>(result));
   return result;
 }
 
