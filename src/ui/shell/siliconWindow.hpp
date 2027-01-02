@@ -37,7 +37,6 @@ class QUndoStack;
 namespace SILICON::ui {
 class AboutDialog;
 class CircuitEditor;
-class GraphicalLogStream;
 class LogSideView;
 class ProjectTree;
 class PropertyPanel;
@@ -154,7 +153,6 @@ private:
   std::unique_ptr<ArchitectureController>       architectureController;
   std::unique_ptr<WaveformController>           waveformController;
   std::unique_ptr<PropertyPanel>                propertyPanel;
-  std::unique_ptr<GraphicalLogStream>           graphicalLogStream;
 
   std::unique_ptr<WindowLifetime> windowLifetime;
   // Disconnect and discard queued callbacks before any teardown emits signals.
