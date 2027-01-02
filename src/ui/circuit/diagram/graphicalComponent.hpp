@@ -377,14 +377,16 @@ private:
   void setPortLine(Port* port, QImage& shapeImage);
 
   /**
-   * @brief Scans image for first non-transparent pixel.
+   * @brief Projects a port stem onto the first non-transparent pixel along its side.
    *
    * @param image Image to scan
-   * @param side
-   * @param initialPoint Starting point
-   * @return First non-transparent point
+   * @param side Side from which to start scanning
+   * @param imageOrigin Position of the raster's top-left pixel in shape coordinates
+   * @param projection Projection onto the geometric edge
+   * @return The stem endpoint in shape coordinates, falling back to the geometric edge
    */
-  QPoint scanImage(const QImage& image, PortSide side, QPoint initialPoint) const;
+  static QPoint scanImage(const QImage& image, PortSide side, QPoint imageOrigin,
+                          QPoint projection);
 
   /** @brief The visual shape item */
   QGraphicsItem* itemShape = nullptr;

@@ -514,33 +514,33 @@ void GraphicalComponent::clearPorts()
 }
 
 QPoint GraphicalComponent::scanImage(const QImage& image, const PortSide side,
-                                     const QPoint initialPoint) const
+                                     const QPoint imageOrigin, QPoint projection)
 {
-  if (!this->scanShape) {
-    return initialPoint;
-  }
+  if (image.isNull())
+    return projection;
 
   const bool horizontal = side == PortSide::LEFT || side == PortSide::RIGHT;
   const int  direction  = (side == PortSide::LEFT || side == PortSide::UP) ? 1 : -1;
+  const int  length     = horizontal ? image.width() : image.height();
+  const auto local      = projection - imageOrigin;
 
-  const int initialCoord = horizontal ? initialPoint.x() : initialPoint.y();
-
-  const QPoint topLeft     = image.rect().topLeft();
-  const QPoint bottomRight = image.rect().bottomRight();
-
-  const int leftUp    = horizontal ? topLeft.x() : topLeft.y();
-  const int rightDown = horizontal ? bottomRight.x() : bottomRight.y();
-
-  for (qreal coord = initialCoord; (direction > 0) ? coord <= rightDown : coord >= leftUp;
+  // The geometric right and bottom edges are one past the last pixel.
+  const int across = horizontal ? std::clamp(local.y(), 0, image.height() - 1)
+                                : std::clamp(local.x(), 0, image.width() - 1);
+  for (int coord = direction > 0 ? 0 : length - 1; coord >= 0 && coord < length;
        coord += direction) {
-    auto p =
-        horizontal ? QPoint(coord, initialPoint.y()) : QPoint(initialPoint.x(), coord);
+    const QPoint pixel = horizontal ? QPoint(coord, across) : QPoint(across, coord);
+    if (qAlpha(image.pixel(pixel)) == 0)
+      continue;
 
-    if (qAlpha(image.pixel(p)) != 0) {
-      return p;
-    }
+    // Keep the stem aligned with the port even when sampling a corner pixel.
+    if (horizontal)
+      projection.setX(imageOrigin.x() + coord);
+    else
+      projection.setY(imageOrigin.y() + coord);
+    break;
   }
-  return initialPoint;
+  return projection;
 }
 
 void GraphicalComponent::setPortLine(Port* port)
@@ -559,7 +559,8 @@ void GraphicalComponent::setPortLine(Port* port, QImage& shapeImage)
   if (shapeRect.isEmpty())
     throw std::logic_error("setPortLine: shape bounding rect is empty");
 
-  const auto shapeSize = shapeRect.size().toSize();
+  const auto imageRect = shapeRect.toAlignedRect();
+  const auto shapeSize = imageRect.size();
   if (shapeSize.width() <= 0 || shapeSize.height() <= 0)
     throw std::logic_error("setPortLine: shape dimensions must be positive");
 
@@ -569,7 +570,7 @@ void GraphicalComponent::setPortLine(Port* port, QImage& shapeImage)
     shapeImage.fill(Qt::transparent);
     QPainter painter(&shapeImage);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.translate(-shapeRect.topLeft());
+    painter.translate(-imageRect.topLeft());
 
     const auto options = QStyleOptionGraphicsItem();
     itemShape->paint(&painter, &options, nullptr);
@@ -584,7 +585,8 @@ void GraphicalComponent::setPortLine(Port* port, QImage& shapeImage)
 
   const auto [portSide, naiveProjection] = nearestPortSide(portPos, portRect);
 
-  const QPoint projectionOnShape = scanImage(shapeImage, portSide, naiveProjection);
+  const QPoint projectionOnShape =
+      scanImage(shapeImage, portSide, imageRect.topLeft(), naiveProjection);
 
   // Create the line from port position to the projection
   prepareGeometryChange();
