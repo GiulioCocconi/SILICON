@@ -2,6 +2,7 @@
 
 #include <QObject>
 
+#include <boost/log/core.hpp>
 #include <boost/log/sinks/sink.hpp>
 #include <boost/shared_ptr.hpp>
 
@@ -11,16 +12,16 @@ class GraphicalLogStream : public QObject {
   Q_OBJECT
 
 public:
-  explicit GraphicalLogStream(QObject* parent = nullptr);
+  static GraphicalLogStream& instance();
   ~GraphicalLogStream() override;
-
-  void attachToBoostLog();
-  void detachFromBoostLog();
 
 signals:
   void lineReceived(QString line);
 
 private:
+  explicit GraphicalLogStream(QObject* parent);
+
+  boost::shared_ptr<boost::log::core>        core;
   boost::shared_ptr<boost::log::sinks::sink> sink;
 };
 

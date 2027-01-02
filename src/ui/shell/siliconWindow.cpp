@@ -213,14 +213,12 @@ SiliconWindow::SiliconWindow()
   logSideView = new LogSideView(logDock);
   connect(circuitEditor->scene(), &DiagramScene::logsClearRequested, logSideView,
           &LogSideView::clear);
-  graphicalLogStream = std::make_unique<GraphicalLogStream>(this);
   logDock->setWidget(logSideView);
   logDock->setMinimumHeight(logSideView->minimumSizeHint().height());
   logDock->resize(width(), logSideView->sizeHint().height());
 
-  connect(graphicalLogStream.get(), &GraphicalLogStream::lineReceived, logSideView,
+  connect(&GraphicalLogStream::instance(), &GraphicalLogStream::lineReceived, logSideView,
           &LogSideView::appendLine, Qt::QueuedConnection);
-  graphicalLogStream->attachToBoostLog();
 
   resizeDocks({documentDock, propertyDock}, {320, 260}, Qt::Vertical);
   resizeDocks({logDock}, {180}, Qt::Vertical);

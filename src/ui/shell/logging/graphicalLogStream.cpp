@@ -3,11 +3,13 @@
 #include <mutex>
 #include <string>
 
+#include <QCoreApplication>
 #include <QMetaObject>
+#include <QPointer>
 #include <QString>
+#include <QThread>
 
 #include <boost/log/attributes/value_extraction.hpp>
-#include <boost/log/core.hpp>
 #include <boost/log/expressions.hpp>
 #include <boost/log/sinks/basic_sink_backend.hpp>
 #include <boost/log/sinks/sync_frontend.hpp>
@@ -68,38 +70,34 @@ namespace {
 
 }  // namespace
 
-GraphicalLogStream::GraphicalLogStream(QObject* parent) : QObject(parent) {}
-
-GraphicalLogStream::~GraphicalLogStream()
+GraphicalLogStream& GraphicalLogStream::instance()
 {
-  detachFromBoostLog();
+  auto* app = QCoreApplication::instance();
+  Q_ASSERT(app && QThread::currentThread() == app->thread());
+  static QPointer<GraphicalLogStream> stream;
+  if (!stream)
+    stream = new GraphicalLogStream(app);
+  return *stream;
 }
 
-void GraphicalLogStream::attachToBoostLog()
+GraphicalLogStream::GraphicalLogStream(QObject* parent)
+  : QObject(parent), core(logging::core::get())
 {
-  if (sink)
-    return;
-
   auto backend = boost::make_shared<GraphicalLogBackend>(this);
   auto sinkPtr = boost::make_shared<GraphicalSink>(backend);
   sinkPtr->set_formatter(makeFormatter());
-  logging::core::get()->add_sink(sinkPtr);
+  core->add_sink(sinkPtr);
   sink = sinkPtr;
 }
 
-void GraphicalLogStream::detachFromBoostLog()
+GraphicalLogStream::~GraphicalLogStream()
 {
-  if (!sink)
-    return;
-
-  logging::core::get()->remove_sink(sink);
+  core->remove_sink(sink);
 
   if (const auto typedSink = boost::dynamic_pointer_cast<GraphicalSink>(sink)) {
     typedSink->locked_backend()->disconnect();
     typedSink->flush();
   }
-
-  sink.reset();
 }
 
 }  // namespace SILICON::ui
